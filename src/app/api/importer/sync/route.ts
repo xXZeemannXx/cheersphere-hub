@@ -1,0 +1,52 @@
+import { NextRequest, NextResponse } from "next/server";
+import {
+  listGymSources,
+  listImportedListings,
+  syncGymSourceById,
+} from "@/lib/importer";
+
+export async function GET() {
+  const sources = listGymSources();
+  const results = [];
+  for (const s of sources) {
+    results.push(await syncGymSourceById(s.id));
+  }
+  return NextResponse.json({
+    synced: results,
+    sources: listGymSources(),
+    listings: listImportedListings(false),
+  });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json().catch(() => ({}))) as {
+      sourceId?: string;
+    };
+
+    if (body.sourceId) {
+      const result = await syncGymSourceById(body.sourceId);
+      return NextResponse.json({
+        synced: [result],
+        sources: listGymSources(),
+        listings: listImportedListings(false),
+      });
+    }
+
+    // Sync all active sources (also works for nightly Vercel Cron)
+    const sources = listGymSources();
+    const results = [];
+    for (const s of sources) {
+      results.push(await syncGymSourceById(s.id));
+    }
+
+    return NextResponse.json({
+      synced: results,
+      sources: listGymSources(),
+      listings: listImportedListings(false),
+    });
+  } catch (err) {
+    console.error("Importer sync error:", err);
+    return NextResponse.json({ error: "Sync failed" }, { status: 500 });
+  }
+}

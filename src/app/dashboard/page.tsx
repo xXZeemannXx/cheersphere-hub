@@ -1,0 +1,1913 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Building2,
+  Calendar,
+  CalendarClock,
+  CalendarOff,
+  Camera,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  ExternalLink,
+  Flag,
+  Globe,
+  Link2,
+  Mail,
+  MapPin,
+  MousePointerClick,
+  Plus,
+  Save,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+  UserCheck,
+  Users,
+  Wallet,
+  XCircle,
+} from "lucide-react";
+import {
+  Booking,
+  Coach,
+  CoachScheduleRule,
+  CoachSubmission,
+  GymLocation,
+  GymSource,
+  ImportedListing,
+  SkillCategory,
+} from "@/lib/types";
+import {
+  COACHES,
+  LOCATIONS,
+  SERVICES,
+  SKILL_CATEGORIES,
+  formatPrice,
+} from "@/lib/data";
+import { formatTime12h } from "@/lib/availability";
+import { CoachAvatar } from "@/components/CoachAvatar";
+
+const DAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
+
+const PAYMENT_OPTIONS = ["Venmo", "Zelle", "Cash at Lesson", "Apple Cash"];
+
+function formatHour12(hour: number): string {
+  const period = hour >= 12 ? "PM" : "AM";
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:00 ${period}`;
+}
+
+const UNMET_DEMAND_SAMPLE = [
+  { query: "Tumbling · Cherry Hill, NJ", searches: 24, gap: "No native coach yet" },
+  { query: "Coed Stunting · Frederick, MD", searches: 19, gap: "1 gym synced · 0 private coaches" },
+  { query: "Flyer Flexibility · Toms River, NJ", searches: 14, gap: "High parent interest" },
+];
+
+export default function CoachDashboardPage() {
+  const [viewMode, setViewMode] = useState<"admin" | "coach">("admin");
+  const [coachTab, setCoachTab] = useState<
+    "bookings" | "profile" | "availability"
+  >("bookings");
+  const [coaches, setCoaches] = useState<Coach[]>(COACHES);
+  const [locations, setLocations] = useState<GymLocation[]>(LOCATIONS);
+  const [selectedCoachId, setSelectedCoachId] = useState<string>(COACHES[0].id);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [sources, setSources] = useState<GymSource[]>([]);
+  const [listings, setListings] = useState<ImportedListing[]>([]);
+  const [submissions, setSubmissions] = useState<CoachSubmission[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Coach Profile & Payment Editor State
+  const [profileForm, setProfileForm] = useState({
+    photoUrl: "",
+    headline: "",
+    bio: "",
+    city: "",
+    state: "",
+    email: "",
+    instagram: "",
+    certifications: "",
+    specialties: "",
+    paymentMethods: [] as string[],
+    paymentInstructions: "",
+    cancellationPolicy: "",
+    leadTimeHours: 12,
+  });
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+
+  // Coach Weekly Availability Builder State
+  const [newRuleDay, setNewRuleDay] = useState<number>(2);
+  const [newRuleStart, setNewRuleStart] = useState<number>(16);
+  const [newRuleEnd, setNewRuleEnd] = useState<number>(20);
+  const [newRuleLocationId, setNewRuleLocationId] = useState<string>(
+    LOCATIONS[0].id
+  );
+  const [newRuleSkills, setNewRuleSkills] = useState<SkillCategory[]>([
+    "Coed Stunting",
+    "Tumbling",
+  ]);
+  const [customGym, setCustomGym] = useState({
+    name: "",
+    streetAddress: "",
+    city: "",
+    state: "",
+    zip: "",
+    waiverNote: "",
+  });
+  const [customGymError, setCustomGymError] = useState<string | null>(null);
+  const [savingSchedule, setSavingSchedule] = useState(false);
+  const [scheduleSavedMsg, setScheduleSavedMsg] = useState<string | null>(null);
+  const [copiedFeed, setCopiedFeed] = useState(false);
+  const [blockDateInput, setBlockDateInput] = useState("");
+  const [blockReasonInput, setBlockReasonInput] = useState("");
+  const [savingBlock, setSavingBlock] = useState(false);
+
+  async function loadAll() {
+    setLoading(true);
+    try {
+      const [bRes, iRes, jRes, cRes, lRes] = await Promise.all([
+        fetch("/api/bookings"),
+        fetch("/api/importer"),
+        fetch("/api/join"),
+        fetch("/api/coaches"),
+        fetch("/api/locations"),
+      ]);
+      const [bData, iData, jData, cData, lData] = await Promise.all([
+        bRes.json(),
+        iRes.json(),
+        jRes.json(),
+        cRes.json(),
+        lRes.json(),
+      ]);
+      setBookings(bData.bookings || []);
+      setSources(iData.sources || []);
+      setListings(iData.listings || []);
+      setSubmissions(jData.submissions || []);
+      if (Array.isArray(cData.coaches) && cData.coaches.length > 0) {
+        setCoaches(cData.coaches);
+      }
+      if (Array.isArray(lData.locations) && lData.locations.length > 0) {
+        setLocations(lData.locations);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const activeCoach =
+    coaches.find((c) => c.id === selectedCoachId) || coaches[0];
+
+  useEffect(() => {
+    if (!activeCoach) return;
+    setProfileForm({
+      photoUrl: activeCoach.photoUrl || "",
+      headline: activeCoach.headline || "",
+      bio: activeCoach.bio || "",
+      city: activeCoach.city || "",
+      state: activeCoach.state || "",
+      email: activeCoach.email || "",
+      instagram: activeCoach.instagram || "",
+      certifications: (activeCoach.certifications || []).join(", "),
+      specialties: (activeCoach.specialties || []).join(", "),
+      paymentMethods: activeCoach.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"],
+      paymentInstructions: activeCoach.paymentInstructions || "",
+      cancellationPolicy: activeCoach.cancellationPolicy || "",
+      leadTimeHours: activeCoach.leadTimeHours ?? 12,
+    });
+    setProfileSavedMsg(null);
+    setScheduleSavedMsg(null);
+  }, [activeCoach]);
+
+  const coachBookings = useMemo(
+    () => bookings.filter((b) => b.coachId === selectedCoachId),
+    [bookings, selectedCoachId]
+  );
+
+  const coachStats = useMemo(() => {
+    const confirmed = coachBookings.filter((b) => b.status === "confirmed");
+    const totalHours = (
+      confirmed.reduce((sum, b) => sum + b.durationMinutes, 0) / 60
+    ).toFixed(1);
+    const paidDirectlyCents = confirmed
+      .filter((b) => b.paidDirectly)
+      .reduce((sum, b) => sum + b.priceCents, 0);
+    const dueAtLessonCents = confirmed
+      .filter((b) => !b.paidDirectly)
+      .reduce((sum, b) => sum + b.priceCents, 0);
+    return {
+      confirmedCount: confirmed.length,
+      totalHours,
+      paidDirectlyCents,
+      dueAtLessonCents,
+    };
+  }, [coachBookings]);
+
+  const adminStats = useMemo(() => {
+    const publishedExternal = listings.filter(
+      (l) => l.status === "published"
+    ).length;
+    const confirmedReservations = bookings.filter(
+      (b) => b.status === "confirmed"
+    ).length;
+    const estimatedGmvCents = bookings
+      .filter((b) => b.status === "confirmed")
+      .reduce((sum, b) => sum + b.priceCents, 0);
+    return {
+      gymCount: sources.length,
+      coachCount: coaches.length,
+      totalOfferings: SERVICES.length + publishedExternal,
+      publishedExternal,
+      confirmedReservations,
+      estimatedGmvCents,
+      outboundClicks30d: 142 + sources.length * 14,
+    };
+  }, [sources, listings, bookings, coaches]);
+
+  async function handleTogglePaid(id: string) {
+    const res = await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "toggle_paid" }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setBookings((prev) =>
+        prev.map((b) => (b.id === id ? data.booking : b))
+      );
+    }
+  }
+
+  async function handleToggleFlag(id: string) {
+    const res = await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle_flag",
+        note: "Flagged unpaid / no-show by coach",
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setBookings((prev) =>
+        prev.map((b) => (b.id === id ? data.booking : b))
+      );
+    }
+  }
+
+  function handleCoachPhotoSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingPhoto(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = Math.max(0, (img.height - minDim) * 0.2);
+          ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+          setProfileForm((p) => ({ ...p, photoUrl: dataUrl }));
+        }
+        setUploadingPhoto(false);
+      };
+      img.onerror = () => setUploadingPhoto(false);
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => setUploadingPhoto(false);
+    reader.readAsDataURL(file);
+  }
+
+  async function handleSaveCoachProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProfile(true);
+    setProfileSavedMsg(null);
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          photoUrl: profileForm.photoUrl.trim() || undefined,
+          headline: profileForm.headline.trim(),
+          bio: profileForm.bio.trim(),
+          city: profileForm.city.trim(),
+          state: profileForm.state.trim(),
+          email: profileForm.email.trim(),
+          instagram: profileForm.instagram.trim(),
+          certifications: profileForm.certifications
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          specialties: profileForm.specialties
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
+          paymentMethods: profileForm.paymentMethods,
+          paymentInstructions: profileForm.paymentInstructions.trim(),
+          cancellationPolicy: profileForm.cancellationPolicy.trim(),
+          leadTimeHours: Number(profileForm.leadTimeHours) || 12,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setProfileSavedMsg(
+          "Saved! Parent confirmation emails and booking pages now use your updated details."
+        );
+      }
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function handleAddScheduleRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (newRuleEnd <= newRuleStart) return;
+    setSavingSchedule(true);
+    setScheduleSavedMsg(null);
+    setCustomGymError(null);
+
+    try {
+      let resolvedLocationId = newRuleLocationId;
+
+      if (newRuleLocationId === "__custom__") {
+        if (
+          !customGym.name.trim() ||
+          !customGym.streetAddress.trim() ||
+          !customGym.city.trim() ||
+          !customGym.state.trim()
+        ) {
+          setCustomGymError(
+            "Please enter the gym name, street address, city, and state so parents know where to go."
+          );
+          setSavingSchedule(false);
+          return;
+        }
+
+        const locRes = await fetch("/api/locations", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...customGym,
+            coachId: activeCoach.id,
+          }),
+        });
+        const locData = await locRes.json();
+        if (!locRes.ok || !locData.location) {
+          setCustomGymError(
+            locData.error || "Unable to save custom gym location."
+          );
+          setSavingSchedule(false);
+          return;
+        }
+        resolvedLocationId = locData.location.id;
+        setLocations((prev) => [...prev, locData.location]);
+        setNewRuleLocationId(resolvedLocationId);
+        setCustomGym({
+          name: "",
+          streetAddress: "",
+          city: "",
+          state: "",
+          zip: "",
+          waiverNote: "",
+        });
+      }
+
+      const nextSchedule: CoachScheduleRule[] = [
+        ...(activeCoach.schedule || []),
+        {
+          dayOfWeek: newRuleDay,
+          startHour: newRuleStart,
+          endHour: newRuleEnd,
+          locationId: resolvedLocationId,
+          skills: newRuleSkills.length > 0 ? newRuleSkills : undefined,
+        },
+      ];
+      const nextLocationIds = Array.from(
+        new Set([...(activeCoach.locationIds || []), resolvedLocationId])
+      );
+
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          schedule: nextSchedule,
+          locationIds: nextLocationIds,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setScheduleSavedMsg(
+          "Availability block added! Parents can now book this location and address on /book."
+        );
+      }
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
+
+  async function handleRemoveScheduleRule(index: number) {
+    setSavingSchedule(true);
+    setScheduleSavedMsg(null);
+    const nextSchedule = (activeCoach.schedule || []).filter(
+      (_, i) => i !== index
+    );
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          schedule: nextSchedule,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setScheduleSavedMsg("Availability block removed.");
+      }
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
+
+  async function handleCancelBooking(id: string) {
+    const res = await fetch(`/api/bookings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "cancel" }),
+    });
+    if (res.ok) {
+      loadAll();
+    }
+  }
+
+  function handleCopyCalendarFeed() {
+    const feedUrl = `${window.location.origin}/api/coaches/${activeCoach.slug}/calendar.ics`;
+    navigator.clipboard?.writeText(feedUrl).catch(() => {});
+    setCopiedFeed(true);
+    setTimeout(() => setCopiedFeed(false), 2400);
+  }
+
+  function handleSubscribeAppleCalendar() {
+    const hostPath = `${window.location.host}/api/coaches/${activeCoach.slug}/calendar.ics`;
+    window.location.href = `webcal://${hostPath}`;
+  }
+
+  async function handleAddBlockedDate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!blockDateInput) return;
+    setSavingBlock(true);
+    const existing = activeCoach.blockedDates || [];
+    const filtered = existing.filter((b) => b.date !== blockDateInput);
+    const nextBlocked = [
+      ...filtered,
+      {
+        date: blockDateInput,
+        reason: blockReasonInput.trim() || "Time off / unavailable",
+      },
+    ].sort((a, b) => a.date.localeCompare(b.date));
+
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          blockedDates: nextBlocked,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setBlockDateInput("");
+        setBlockReasonInput("");
+      }
+    } finally {
+      setSavingBlock(false);
+    }
+  }
+
+  async function handleRemoveBlockedDate(dateToRemove: string) {
+    setSavingBlock(true);
+    const nextBlocked = (activeCoach.blockedDates || []).filter(
+      (b) => b.date !== dateToRemove
+    );
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          blockedDates: nextBlocked,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+      }
+    } finally {
+      setSavingBlock(false);
+    }
+  }
+
+  function handleCopyBioLink() {
+    const url = `${window.location.origin}/coaches/${activeCoach.slug}`;
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 2000);
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      {/* Header + Admin / Coach View Switcher */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+            {viewMode === "admin"
+              ? "Platform Operations · Zach & Admins"
+              : "Personal Coach Toolkit"}
+          </p>
+          <h1 className="font-display font-extrabold text-3xl text-slate-900 mt-1">
+            {viewMode === "admin"
+              ? "CheerSphere Admin Hub"
+              : `${activeCoach.name}'s Coach Hub`}
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            {viewMode === "admin"
+              ? "Track marketplace supply, outbound gym referrals, pending coach/gym signups, and auto-importer health."
+              : "Manage your upcoming lessons, track direct-to-coach payments (Venmo/Zelle/Cash), and share your booking link."}
+          </p>
+        </div>
+
+        {/* Role View Switcher */}
+        <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
+          <button
+            type="button"
+            onClick={() => setViewMode("admin")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              viewMode === "admin"
+                ? "bg-white text-brand-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            Admin View
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("coach")}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+              viewMode === "coach"
+                ? "bg-white text-brand-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <UserCheck className="w-4 h-4" />
+            Coach View
+          </button>
+        </div>
+      </div>
+
+      {/* ===================== PLATFORM ADMIN VIEW ===================== */}
+      {viewMode === "admin" && (
+        <div className="space-y-8 animate-page-flow">
+          {/* 4 Marketplace KPIs */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Connected Gyms
+                </span>
+                <Building2 className="w-4 h-4 text-brand-600" />
+              </div>
+              <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                {adminStats.gymCount}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {adminStats.publishedExternal} auto-synced listings
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Verified Coaches
+                </span>
+                <Users className="w-4 h-4 text-indigo-600" />
+              </div>
+              <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                {adminStats.coachCount}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                {SERVICES.length} native bookable lessons
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Native Bookings
+                </span>
+                <Calendar className="w-4 h-4 text-emerald-600" />
+              </div>
+              <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                {adminStats.confirmedReservations}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Est. {formatPrice(adminStats.estimatedGmvCents)} direct-to-coach
+              </p>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Gym Referrals (30d)
+                </span>
+                <MousePointerClick className="w-4 h-4 text-amber-600" />
+              </div>
+              <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                {adminStats.outboundClicks30d}
+              </p>
+              <p className="text-xs text-slate-500 mt-1">
+                Clicks to Acuity / iClassPro / GoMotion
+              </p>
+            </div>
+          </div>
+
+          {/* 2-Column Ops Row: Auto-Importer Health + Unmet Demand Insights */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Auto-Importer Sync Health */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-brand-600" />
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    Auto-Importer Portal Health
+                  </h2>
+                </div>
+                <Link
+                  href="/importer"
+                  className="text-xs font-semibold text-brand-600 hover:underline"
+                >
+                  Manage Portals →
+                </Link>
+              </div>
+              <div className="space-y-3">
+                {sources.map((src) => (
+                  <div
+                    key={src.id}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {src.gymName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {src.city}, {src.state} ·{" "}
+                        <span className="uppercase font-semibold text-brand-700">
+                          {src.platform}
+                        </span>{" "}
+                        · {src.listingCount} listings
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 shrink-0">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Active
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Unmet Demand / Recruiting Insights */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+              <div className="flex items-center justify-between gap-2 mb-4">
+                <div className="flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-brand-600" />
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    Unmet Search Demand (Where to Recruit Next)
+                  </h2>
+                </div>
+              </div>
+              <div className="space-y-3">
+                {UNMET_DEMAND_SAMPLE.map((item) => (
+                  <div
+                    key={item.query}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {item.query}
+                      </p>
+                      <p className="text-xs text-slate-500">{item.gap}</p>
+                    </div>
+                    <span className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold shrink-0">
+                      {item.searches} searches
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Pending Coach & Gym Account Signups */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="font-display font-bold text-base text-slate-900">
+                Recent Coach &amp; Gym Account Signups ({submissions.length})
+              </h2>
+              <Link
+                href="/account"
+                className="text-xs font-semibold text-brand-600 hover:underline"
+              >
+                Preview Sign-Up Flow →
+              </Link>
+            </div>
+            {submissions.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">
+                No new coach or gym signups in this session yet. Try creating a
+                Coach or Gym account on{" "}
+                <Link href="/account" className="text-brand-600 font-semibold">
+                  /account
+                </Link>{" "}
+                to see it appear here live for Admin approval.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {submissions.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+                          Pending {sub.type}
+                        </span>
+                        <span className="font-bold text-sm text-slate-900">
+                          {sub.name}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          · {sub.city}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {sub.email}
+                        {sub.gymOrUrl ? ` · ${sub.gymOrUrl}` : ""}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl self-start sm:self-auto">
+                      Ready to Verify
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* All Platform Native Bookings */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h2 className="font-display font-bold text-base text-slate-900">
+                Platform-Wide Native Reservations ({bookings.length})
+              </h2>
+              <Link
+                href="/book"
+                className="text-xs font-semibold text-brand-600 hover:underline"
+              >
+                + New Reservation
+              </Link>
+            </div>
+            {loading ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                Loading activity...
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {bookings.map((b) => (
+                  <div
+                    key={b.id}
+                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                          {b.confirmationCode}
+                        </span>
+                        <span className="text-xs font-semibold text-brand-700">
+                          Coach {b.coachName}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          · {b.locationName}
+                        </span>
+                      </div>
+                      <p className="text-sm font-bold text-slate-900">
+                        {b.serviceTitle} ({b.durationMinutes} min) —{" "}
+                        {b.athleteName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        {b.date} · {formatTime12h(b.startTime)}–
+                        {formatTime12h(b.endTime)} ET
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-display font-bold text-slate-900">
+                        {formatPrice(b.priceCents)}
+                      </span>
+                      <Link
+                        href={`/booking/${b.id}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-white"
+                      >
+                        Details
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
+      {viewMode === "coach" && (
+        <div className="space-y-6 animate-page-flow">
+          {/* Coach Switcher + Shareable Bio Link */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-slate-500 mr-1">
+                Viewing as:
+              </span>
+              {coaches.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCoachId(c.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                    selectedCoachId === c.id
+                      ? "bg-brand-600 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                  }`}
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+              <span className="text-xs text-slate-600 truncate font-mono">
+                /coaches/{activeCoach.slug}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyBioLink}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy Bio Link
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Coach Hub Sub-Navigation */}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setCoachTab("bookings")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "bookings"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <Calendar className="w-4 h-4" />
+              Schedule &amp; Bookings ({coachBookings.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCoachTab("profile")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "profile"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <Settings2 className="w-4 h-4" />
+              Profile, Payments &amp; Policy
+            </button>
+            <button
+              type="button"
+              onClick={() => setCoachTab("availability")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "availability"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <CalendarClock className="w-4 h-4" />
+              Weekly Availability ({activeCoach.schedule?.length || 0})
+            </button>
+          </div>
+
+          {/* ---- TAB 1: SCHEDULE & BOOKINGS ---- */}
+          {coachTab === "bookings" && (
+            <>
+              {/* Coach Personal KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Upcoming Sessions
+                    </span>
+                    <Calendar className="w-5 h-5 text-brand-600" />
+                  </div>
+                  <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                    {coachStats.confirmedCount}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {coachStats.totalHours} booked floor hours
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Due at Lesson
+                    </span>
+                    <Wallet className="w-5 h-5 text-amber-600" />
+                  </div>
+                  <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                    {formatPrice(coachStats.dueAtLessonCents)}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {activeCoach.paymentMethods.join(" · ")}
+                  </p>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Marked Paid Directly
+                    </span>
+                    <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+                  </div>
+                  <p className="font-display font-extrabold text-3xl text-slate-900 mt-2">
+                    {formatPrice(coachStats.paidDirectlyCents)}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Personal coach bookkeeping only
+                  </p>
+                </div>
+              </div>
+
+              {/* Coach Personal Schedule with Direct-Pay + Unpaid Flag Controls */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    My Upcoming Schedule ({coachBookings.length})
+                  </h2>
+                  <Link
+                    href={`/coaches/${activeCoach.slug}`}
+                    className="text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    View Public Profile →
+                  </Link>
+                </div>
+
+                {coachBookings.length === 0 ? (
+                  <div className="p-10 text-center text-sm text-slate-500">
+                    No lessons booked for {activeCoach.name} yet.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {coachBookings.map((b) => (
+                      <div
+                        key={b.id}
+                        className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70"
+                      >
+                        <div className="space-y-1.5 flex-1">
+                          {b.priorUnpaidFlags && b.priorUnpaidFlags > 0 ? (
+                            <div className="mb-2 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold">
+                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                              Repeat-Booking Reminder: {b.contactEmail} has{" "}
+                              {b.priorUnpaidFlags} prior unpaid/no-show flag
+                              {b.priorUnpaidFlags > 1 ? "s" : ""} with you.
+                              Consider requesting payment upfront.
+                            </div>
+                          ) : null}
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                              {b.confirmationCode}
+                            </span>
+                            {b.status === "cancelled" ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-50 text-red-700">
+                                <XCircle className="w-3 h-3" />
+                                Cancelled
+                              </span>
+                            ) : b.paidDirectly ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Paid Directly
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200/70">
+                                <Clock className="w-3 h-3" />
+                                Pay at Lesson
+                              </span>
+                            )}
+                            {b.nonPaymentFlagged && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800 border border-red-200">
+                                <Flag className="w-3 h-3" />
+                                Flagged Unpaid · Will Remind Next Time
+                              </span>
+                            )}
+                            {b.emailNotificationPreview && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-brand-50 text-brand-700">
+                                <Mail className="w-3 h-3" />
+                                {b.emailNotificationPreview.deliveredVia ===
+                                "resend_live"
+                                  ? "Emails Sent"
+                                  : "Email Preview Ready"}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="font-display font-bold text-base text-slate-900">
+                            {b.serviceTitle} ({b.durationMinutes} min) —{" "}
+                            <span className="text-slate-700 font-semibold">
+                              {b.athleteName} (Age {b.athleteAge} ·{" "}
+                              {b.athleteLevel})
+                            </span>
+                          </h3>
+
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600">
+                            <span className="inline-flex items-center gap-1">
+                              <Calendar className="w-3.5 h-3.5 text-brand-600" />
+                              {b.date} · {formatTime12h(b.startTime)}–
+                              {formatTime12h(b.endTime)} ET
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                              {b.locationName}
+                            </span>
+                            <span>
+                              {b.contactEmail} · {b.contactPhone}
+                            </span>
+                          </div>
+
+                          {b.notes && (
+                            <p className="text-xs text-slate-500 italic pt-0.5">
+                              Athlete Goal: &ldquo;{b.notes}&rdquo;
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <span className="font-display font-extrabold text-lg text-slate-900 mr-1">
+                            {formatPrice(b.priceCents)}
+                          </span>
+                          {b.status === "confirmed" && (
+                            <button
+                              type="button"
+                              onClick={() => handleTogglePaid(b.id)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                                b.paidDirectly
+                                  ? "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                                  : "bg-white border-slate-200 text-slate-700 hover:border-brand-300"
+                              }`}
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              {b.paidDirectly ? "Paid ✓" : "Mark Paid"}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleToggleFlag(b.id)}
+                            title="Flag if parent/athlete did not pay — CheerSphere will alert you automatically if they book again."
+                            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                              b.nonPaymentFlagged
+                                ? "bg-red-50 border-red-300 text-red-700 hover:bg-red-100"
+                                : "bg-white border-slate-200 text-slate-600 hover:border-red-300 hover:text-red-700"
+                            }`}
+                          >
+                            <Flag className="w-3.5 h-3.5" />
+                            {b.nonPaymentFlagged
+                              ? "Unpaid Flagged"
+                              : "Flag Unpaid"}
+                          </button>
+                          {b.status === "confirmed" && (
+                            <button
+                              type="button"
+                              onClick={() => handleCancelBooking(b.id)}
+                              className="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          {/* ---- TAB 2: PROFILE, PAYMENTS & POLICY ---- */}
+          {coachTab === "profile" && (
+            <form
+              onSubmit={handleSaveCoachProfile}
+              className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6"
+            >
+              <div>
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  Coach Profile, Payment Instructions &amp; Cancellation Policy
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Everything here powers your public Coach profile and is
+                  automatically included in confirmation emails sent to parents
+                  when they book you.
+                </p>
+              </div>
+
+              {/* Coach Photo Uploader */}
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+                <CoachAvatar
+                  coach={{
+                    ...activeCoach,
+                    photoUrl: profileForm.photoUrl || undefined,
+                  }}
+                  size="xl"
+                  shape="rounded"
+                />
+                <div className="flex-1 space-y-2">
+                  <div>
+                    <p className="text-sm font-bold text-slate-900">
+                      Coach Profile Photo
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Upload a clear headshot or action photo from your phone or
+                      computer. Shown on /coaches, /book, and your shareable bio
+                      link.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 cursor-pointer shadow-xs transition-colors">
+                      <Camera className="w-3.5 h-3.5" />
+                      {uploadingPhoto ? "Processing..." : "Upload Photo"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleCoachPhotoSelect}
+                        className="hidden"
+                      />
+                    </label>
+                    {profileForm.photoUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfileForm((p) => ({ ...p, photoUrl: "" }))
+                        }
+                        className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      >
+                        Remove Photo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Headline
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.headline}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({ ...p, headline: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Coach Bio
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={profileForm.bio}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({ ...p, bio: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Home City
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.city}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({ ...p, city: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    State
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.state}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({ ...p, state: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Notification Email (Where New Booking Alerts Go)
+                  </label>
+                  <input
+                    type="email"
+                    value={profileForm.email}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({ ...p, email: e.target.value }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Instagram Handle
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.instagram}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({
+                        ...p,
+                        instagram: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Certifications (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.certifications}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({
+                        ...p,
+                        certifications: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Specialties (comma-separated)
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.specialties}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({
+                        ...p,
+                        specialties: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div className="md:col-span-2 pt-2 border-t border-slate-100">
+                  <label className="block text-xs font-semibold text-slate-700 mb-2">
+                    Accepted Direct Payment Methods
+                  </label>
+                  <div className="flex flex-wrap gap-2">
+                    {PAYMENT_OPTIONS.map((method) => {
+                      const active = profileForm.paymentMethods.includes(method);
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() =>
+                            setProfileForm((p) => ({
+                              ...p,
+                              paymentMethods: active
+                                ? p.paymentMethods.filter((m) => m !== method)
+                                : [...p.paymentMethods, method],
+                            }))
+                          }
+                          className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                            active
+                              ? "bg-brand-50 border-brand-500 text-brand-700"
+                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {method}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Payment Instructions Sent to Parents (Venmo handle, Zelle
+                    email/phone, cash rules)
+                  </label>
+                  <input
+                    type="text"
+                    value={profileForm.paymentInstructions}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({
+                        ...p,
+                        paymentInstructions: e.target.value,
+                      }))
+                    }
+                    placeholder="e.g., Venmo @ZachCheer · Zelle zach@cheersphere.net · Cash due at start of lesson"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                </div>
+
+                <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="md:col-span-3">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Cancellation Policy
+                    </label>
+                    <input
+                      type="text"
+                      value={profileForm.cancellationPolicy}
+                      onChange={(e) =>
+                        setProfileForm((p) => ({
+                          ...p,
+                          cancellationPolicy: e.target.value,
+                        }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Booking Lead Time (hrs)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={72}
+                      value={profileForm.leadTimeHours}
+                      onChange={(e) =>
+                        setProfileForm((p) => ({
+                          ...p,
+                          leadTimeHours: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+                >
+                  <Save className="w-4 h-4" />
+                  {savingProfile ? "Saving..." : "Save Coach Profile"}
+                </button>
+                {profileSavedMsg && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                    {profileSavedMsg}
+                  </p>
+                )}
+              </div>
+            </form>
+          )}
+
+          {/* ---- TAB 3: WEEKLY AVAILABILITY BUILDER ---- */}
+          {coachTab === "availability" && (
+            <div className="space-y-6">
+              {/* Calendar Subscribe Sync Card (Apple & Google Calendar) */}
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1 max-w-2xl">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link2 className="w-4 h-4 text-brand-600" />
+                    <h2 className="font-display font-bold text-base text-slate-900">
+                      Sync Bookings to Apple &amp; Google Calendar
+                    </h2>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      Free Feed Included
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                      Coach Pro Soon: 2-Way Auto-Block
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Subscribe once so every new CheerSphere lesson automatically
+                    appears on your phone&apos;s calendar (and disappears if
+                    cancelled). For Google Calendar: click{" "}
+                    <strong>Copy Feed URL</strong> → Google Calendar →{" "}
+                    <em>Other calendars (+) → From URL</em>.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSubscribeAppleCalendar}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors"
+                  >
+                    <Calendar className="w-3.5 h-3.5" />
+                    Subscribe in Apple Calendar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyCalendarFeed}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-brand-700 text-xs font-semibold transition-colors"
+                  >
+                    {copiedFeed ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        Copied Feed URL!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Feed URL (Google)
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+              {/* Current Schedule Blocks */}
+              <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100">
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    Active Weekly Schedule Blocks
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Parents booking on /book automatically see open slots from
+                    these blocks minus existing reservations.
+                  </p>
+                </div>
+
+                {!activeCoach.schedule || activeCoach.schedule.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    No weekly availability blocks set yet. Add one on the right.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activeCoach.schedule.map((rule, idx) => {
+                      const loc = locations.find(
+                        (l) => l.id === rule.locationId
+                      );
+                      return (
+                        <div
+                          key={`${rule.dayOfWeek}-${rule.startHour}-${rule.locationId}-${idx}`}
+                          className="px-6 py-4 flex items-center justify-between gap-3"
+                        >
+                          <div>
+                            <p className="text-sm font-bold text-slate-900">
+                              {DAY_NAMES[rule.dayOfWeek]} ·{" "}
+                              {formatHour12(rule.startHour)} –{" "}
+                              {formatHour12(rule.endHour)}
+                            </p>
+                            <p className="text-xs font-medium text-slate-700 mt-0.5">
+                              {loc ? loc.name : rule.locationId}
+                              {loc?.id.startsWith("custom-") && (
+                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                                  Rented / Custom
+                                </span>
+                              )}
+                            </p>
+                            {loc?.address && (
+                              <p className="text-[11px] text-slate-500">
+                                {loc.address}
+                              </p>
+                            )}
+                            {rule.skills && rule.skills.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5 mt-1.5">
+                                {rule.skills.map((sk) => (
+                                  <span
+                                    key={sk}
+                                    className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700"
+                                  >
+                                    {sk}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingSchedule}
+                            onClick={() => handleRemoveScheduleRule(idx)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remove
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Add Availability Block Form */}
+              <form
+                onSubmit={handleAddScheduleRule}
+                className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
+              >
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Add Availability Block
+                </h3>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Day of Week
+                  </label>
+                  <select
+                    value={newRuleDay}
+                    onChange={(e) => setNewRuleDay(Number(e.target.value))}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    {DAY_NAMES.map((day, idx) => (
+                      <option key={day} value={idx}>
+                        {day}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Start Time
+                    </label>
+                    <select
+                      value={newRuleStart}
+                      onChange={(e) => setNewRuleStart(Number(e.target.value))}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                    >
+                      {Array.from({ length: 15 }, (_, i) => i + 7).map((h) => (
+                        <option key={h} value={h}>
+                          {formatHour12(h)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      End Time
+                    </label>
+                    <select
+                      value={newRuleEnd}
+                      onChange={(e) => setNewRuleEnd(Number(e.target.value))}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                    >
+                      {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => (
+                        <option key={h} value={h}>
+                          {formatHour12(h)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Gym Location
+                  </label>
+                  <select
+                    value={newRuleLocationId}
+                    onChange={(e) => {
+                      setNewRuleLocationId(e.target.value);
+                      setCustomGymError(null);
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    {locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name} ({loc.city}, {loc.state})
+                      </option>
+                    ))}
+                    <option value="__custom__">
+                      + Add a custom / rented gym location...
+                    </option>
+                  </select>
+                </div>
+
+                {newRuleLocationId === "__custom__" && (
+                  <div className="rounded-xl bg-brand-50/60 border border-brand-200 p-4 space-y-3">
+                    <p className="text-xs font-bold text-brand-900">
+                      New Rented / Custom Gym Location
+                    </p>
+                    <p className="text-[11px] text-slate-600">
+                      Parents &amp; athletes will see this exact gym name,
+                      street address, and Google Maps link when booking and in
+                      their confirmation email.
+                    </p>
+                    <input
+                      type="text"
+                      placeholder="Gym / Facility Name (e.g., Apex Gymnastics - Rented Floor)"
+                      value={customGym.name}
+                      onChange={(e) =>
+                        setCustomGym((g) => ({ ...g, name: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Street Address (e.g., 245 Route 9 South)"
+                      value={customGym.streetAddress}
+                      onChange={(e) =>
+                        setCustomGym((g) => ({
+                          ...g,
+                          streetAddress: e.target.value,
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                    />
+                    <div className="grid grid-cols-5 gap-2">
+                      <input
+                        type="text"
+                        placeholder="City"
+                        value={customGym.city}
+                        onChange={(e) =>
+                          setCustomGym((g) => ({ ...g, city: e.target.value }))
+                        }
+                        className="col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                      <input
+                        type="text"
+                        placeholder="ST"
+                        maxLength={2}
+                        value={customGym.state}
+                        onChange={(e) =>
+                          setCustomGym((g) => ({
+                            ...g,
+                            state: e.target.value.toUpperCase(),
+                          }))
+                        }
+                        className="col-span-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs uppercase"
+                      />
+                      <input
+                        type="text"
+                        placeholder="ZIP"
+                        value={customGym.zip}
+                        onChange={(e) =>
+                          setCustomGym((g) => ({ ...g, zip: e.target.value }))
+                        }
+                        className="col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                      />
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Arrival / Check-In Note (optional, e.g., Enter side door B)"
+                      value={customGym.waiverNote}
+                      onChange={(e) =>
+                        setCustomGym((g) => ({
+                          ...g,
+                          waiverNote: e.target.value,
+                        }))
+                      }
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                    />
+                    {customGymError && (
+                      <p className="text-[11px] font-semibold text-red-600">
+                        {customGymError}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Skills Offered During This Block
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SKILL_CATEGORIES.map((cat) => {
+                      const active = newRuleSkills.includes(cat.name);
+                      return (
+                        <button
+                          key={cat.name}
+                          type="button"
+                          onClick={() =>
+                            setNewRuleSkills((prev) =>
+                              active
+                                ? prev.filter((s) => s !== cat.name)
+                                : [...prev, cat.name]
+                            )
+                          }
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            active
+                              ? "bg-brand-50 border-brand-500 text-brand-700"
+                              : "bg-white border-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {cat.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {newRuleEnd <= newRuleStart && (
+                  <p className="text-xs text-red-600 font-medium">
+                    End time must be after start time.
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={savingSchedule || newRuleEnd <= newRuleStart}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+                >
+                  <Plus className="w-4 h-4" />
+                  {savingSchedule ? "Updating..." : "Add to Weekly Schedule"}
+                </button>
+
+                {scheduleSavedMsg && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                    {scheduleSavedMsg}
+                  </p>
+                )}
+              </form>
+            </div>
+
+            {/* Time Off & Blocked Dates (Competitions, Travel, Vacations) */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <CalendarOff className="w-4 h-4 text-amber-600" />
+                    Time Off &amp; Blocked Dates (Competitions, Travel &amp;
+                    Vacations)
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Block off specific dates without changing your recurring
+                    weekly gym schedule. Parents won&apos;t see any slots on
+                    blocked dates.
+                  </p>
+                </div>
+              </div>
+
+              <form
+                onSubmit={handleAddBlockedDate}
+                className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3"
+              >
+                <div className="sm:w-48">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Date to Block
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={blockDateInput}
+                    onChange={(e) => setBlockDateInput(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  />
+                </div>
+                <div className="flex-1">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Reason (internal note for you)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Away at NCA Nationals, Holiday break, Personal day"
+                    value={blockReasonInput}
+                    onChange={(e) => setBlockReasonInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingBlock || !blockDateInput}
+                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60 shrink-0"
+                >
+                  <CalendarOff className="w-4 h-4" />
+                  {savingBlock ? "Blocking..." : "Block Date"}
+                </button>
+              </form>
+
+              {activeCoach.blockedDates &&
+              activeCoach.blockedDates.length > 0 ? (
+                <div className="flex flex-wrap gap-2.5 pt-1">
+                  {activeCoach.blockedDates.map((bd) => (
+                    <div
+                      key={bd.date}
+                      className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-xs"
+                    >
+                      <div>
+                        <span className="font-bold text-amber-950">
+                          {bd.date}
+                        </span>
+                        {bd.reason && (
+                          <span className="text-amber-800 ml-1.5">
+                            · {bd.reason}
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        disabled={savingBlock}
+                        onClick={() => handleRemoveBlockedDate(bd.date)}
+                        className="text-amber-700 hover:text-red-700 font-semibold underline"
+                      >
+                        Unblock
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400">
+                  No blocked dates set. All recurring weekly blocks above are
+                  currently open for parent bookings.
+                </p>
+              )}
+            </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

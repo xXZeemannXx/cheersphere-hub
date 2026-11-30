@@ -1,0 +1,525 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  Building2,
+  CalendarCheck,
+  CheckCircle2,
+  Globe,
+  LogOut,
+  Plus,
+  User,
+  UserCheck,
+  ArrowRight,
+} from "lucide-react";
+
+type AccountRole = "parent" | "coach" | "gym";
+
+interface LocalAccount {
+  role: AccountRole;
+  name: string;
+  email: string;
+  city: string;
+  // Parent fields
+  athleteName?: string;
+  athleteAge?: string;
+  // Coach fields
+  specialties?: string;
+  hourlyRate?: string;
+  // Gym fields
+  gymName?: string;
+  portalUrl?: string;
+}
+
+const STORAGE_KEY = "cheersphere_account_v1";
+
+function AccountPortalInner() {
+  const searchParams = useSearchParams();
+  const initialRole = (searchParams.get("role") as AccountRole) || "parent";
+
+  const [account, setAccount] = useState<LocalAccount | null>(null);
+  const [mode, setMode] = useState<"signup" | "login">("signup");
+  const [role, setRole] = useState<AccountRole>(
+    ["parent", "coach", "gym"].includes(initialRole) ? initialRole : "parent"
+  );
+
+  // Auth form fields
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [city, setCity] = useState("");
+  const [extra, setExtra] = useState("");
+
+  // Gym Floor Rental quick-list form (when signed in as Gym Owner)
+  const [rentalTitle, setRentalTitle] = useState("Full 9-Panel Spring Floor Rental");
+  const [rentalDuration, setRentalDuration] = useState("60 min");
+  const [rentalPrice, setRentalPrice] = useState("150");
+  const [rentalUrl, setRentalUrl] = useState("");
+  const [rentalSaved, setRentalSaved] = useState<string | null>(null);
+  const [savingRental, setSavingRental] = useState(false);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) setAccount(JSON.parse(raw) as LocalAccount);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  async function handleAuthSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) return;
+
+    const nextAccount: LocalAccount = {
+      role,
+      name:
+        name.trim() ||
+        email.split("@")[0].replace(/[._-]/g, " "),
+      email: email.trim(),
+      city: city.trim() || "United States",
+      ...(role === "parent" ? { athleteName: extra.trim() } : {}),
+      ...(role === "coach" ? { specialties: extra.trim() } : {}),
+      ...(role === "gym" ? { gymName: name.trim(), portalUrl: extra.trim() } : {}),
+    };
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAccount));
+    } catch {
+      // ignore
+    }
+    setAccount(nextAccount);
+
+    // Also record coach/gym onboarding submissions on the backend
+    if (role === "coach" || role === "gym") {
+      fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: role,
+          name: nextAccount.name,
+          email: nextAccount.email,
+          city: nextAccount.city,
+          gymOrUrl: extra.trim(),
+          details: `Created ${role} account`,
+        }),
+      }).catch(() => {});
+    }
+  }
+
+  function handleSignOut() {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+    setAccount(null);
+  }
+
+  async function handlePublishRental(e: React.FormEvent) {
+    e.preventDefault();
+    if (!account) return;
+    setSavingRental(true);
+    setRentalSaved(null);
+    try {
+      const res = await fetch("/api/importer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gymName: account.gymName || account.name,
+          city: account.city,
+          state: "US",
+          sourceUrl:
+            rentalUrl.trim() ||
+            account.portalUrl ||
+            "https://cheersphere-hub.vercel.app/gyms",
+          autoPublish: true,
+        }),
+      });
+      if (res.ok) {
+        setRentalSaved(
+          `Listed "${rentalTitle}" (${rentalDuration} · $${rentalPrice}) — live in Gym Rentals!`
+        );
+      }
+    } finally {
+      setSavingRental(false);
+    }
+  }
+
+  // SIGNED-IN ROLE WORKSPACE
+  if (account) {
+    return (
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              {account.role === "parent"
+                ? "Parent / Athlete Account"
+                : account.role === "coach"
+                ? "Coach Account"
+                : "Gym Owner Account"}
+            </span>
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-2">
+              Welcome, {account.name}
+            </h1>
+            <p className="text-sm text-slate-500 mt-0.5">
+              {account.email} · {account.city}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 self-start sm:self-auto"
+          >
+            <LogOut className="w-4 h-4" />
+            Sign Out
+          </button>
+        </div>
+
+        {/* PARENT VIEW */}
+        {account.role === "parent" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+              <h2 className="font-display font-bold text-lg text-slate-900">
+                Find Nearby Coaches &amp; Classes
+              </h2>
+              <p className="text-sm text-slate-600">
+                Browse independent coaches (free to reserve, pay coach directly)
+                and auto-synced gym portals on List or Map view.
+              </p>
+              <Link
+                href="/browse?view=map"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+              >
+                Explore Near Me
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+              <h2 className="font-display font-bold text-lg text-slate-900">
+                Manage My Reservations
+              </h2>
+              <p className="text-sm text-slate-600">
+                Look up any confirmation code to download calendar invites or
+                cancel up to 24 hours ahead.
+              </p>
+              <Link
+                href="/bookings"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
+              >
+                View My Bookings
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* COACH VIEW */}
+        {account.role === "coach" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+              <h2 className="font-display font-bold text-lg text-slate-900">
+                Coach Schedule &amp; Bookings
+              </h2>
+              <p className="text-sm text-slate-600">
+                View upcoming athlete reservations, lesson notes, and manage
+                cancellations from your Coach Hub.
+              </p>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+              >
+                <CalendarCheck className="w-4 h-4" />
+                Open Coach Hub
+              </Link>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+              <h2 className="font-display font-bold text-lg text-slate-900">
+                Need Floor Space to Coach?
+              </h2>
+              <p className="text-sm text-slate-600">
+                Browse gyms renting out spring floor space by the hour for your
+                private lessons or clinics.
+              </p>
+              <Link
+                href="/browse?type=Gym%20Rental"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
+              >
+                Browse Gym Rentals
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          </div>
+        )}
+
+        {/* GYM OWNER VIEW — RENT OUT SPACE + AUTO-SYNC */}
+        {account.role === "gym" && (
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8">
+              <div className="flex items-center gap-2 mb-1">
+                <Building2 className="w-5 h-5 text-brand-600" />
+                <h2 className="font-display font-bold text-xl text-slate-900">
+                  Rent Out Your Gym Floor Space
+                </h2>
+              </div>
+              <p className="text-sm text-slate-600 mb-5">
+                List open spring floor, tumble track, or stunt bay rental hours
+                so coaches, teams, and athletes can book your facility.
+              </p>
+
+              {rentalSaved && (
+                <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-sm text-emerald-900 flex items-center justify-between gap-2">
+                  <span>{rentalSaved}</span>
+                  <Link
+                    href="/browse?type=Gym%20Rental"
+                    className="font-bold text-emerald-800 underline shrink-0"
+                  >
+                    View Live →
+                  </Link>
+                </div>
+              )}
+
+              <form
+                onSubmit={handlePublishRental}
+                className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+              >
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Space Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={rentalTitle}
+                    onChange={(e) => setRentalTitle(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Duration
+                    </label>
+                    <input
+                      type="text"
+                      value={rentalDuration}
+                      onChange={(e) => setRentalDuration(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Rate ($ USD)
+                    </label>
+                    <input
+                      type="number"
+                      value={rentalPrice}
+                      onChange={(e) => setRentalPrice(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Booking / Rental Portal URL (Acuity, iClassPro, or Gym Site)
+                  </label>
+                  <input
+                    type="text"
+                    value={rentalUrl}
+                    onChange={(e) => setRentalUrl(e.target.value)}
+                    placeholder="https://app.acuityscheduling.com/..."
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                  />
+                </div>
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <Link
+                    href="/importer"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    <Globe className="w-4 h-4" />
+                    Or sync your full Acuity / iClassPro catalog →
+                  </Link>
+                  <button
+                    type="submit"
+                    disabled={savingRental}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    {savingRental ? "Publishing..." : "Publish Floor Rental"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // SIGN UP / LOG IN VIEW (3 ROLES: PARENT, COACH, GYM)
+  return (
+    <div className="max-w-xl mx-auto px-4 sm:px-6 py-12">
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10">
+        <div className="flex items-center justify-between gap-2 mb-6">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+              Free CheerSphere Account
+            </p>
+            <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-1">
+              {mode === "signup" ? "Join CheerSphere" : "Welcome Back"}
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMode(mode === "signup" ? "login" : "signup")}
+            className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
+          >
+            {mode === "signup" ? "Log in instead" : "Create account"}
+          </button>
+        </div>
+
+        {/* Role Selector */}
+        <div className="grid grid-cols-3 gap-2 mb-6">
+          {[
+            { id: "parent" as const, label: "Parent / Athlete", icon: User },
+            { id: "coach" as const, label: "Coach", icon: UserCheck },
+            { id: "gym" as const, label: "Gym Owner", icon: Building2 },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = role === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setRole(item.id)}
+                className={`p-3 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-1.5 ${
+                  active
+                    ? "border-brand-600 bg-brand-50 text-brand-800 shadow-sm"
+                    : "border-slate-200 hover:border-brand-300 text-slate-600"
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                <span className="text-xs font-bold leading-tight">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <form onSubmit={handleAuthSubmit} className="space-y-4">
+          {mode === "signup" && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {role === "gym" ? "Gym Name *" : "Full Name *"}
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  role === "gym"
+                    ? "e.g. Summit All Stars"
+                    : role === "coach"
+                    ? "e.g. Coach Jordan Lee"
+                    : "e.g. Sarah Taylor"
+                }
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Email Address *
+            </label>
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+            />
+          </div>
+
+          {mode === "signup" && (
+            <>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  City &amp; State
+                </label>
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g. Dallas, TX or Freehold, NJ"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  {role === "parent"
+                    ? "Athlete Name & Level (Optional)"
+                    : role === "coach"
+                    ? "Specialties & Rate (Optional)"
+                    : "Booking Portal URL — Acuity / iClassPro (Optional)"}
+                </label>
+                <input
+                  type="text"
+                  value={extra}
+                  onChange={(e) => setExtra(e.target.value)}
+                  placeholder={
+                    role === "parent"
+                      ? "e.g. Emma, Level 4 Flyer"
+                      : role === "coach"
+                      ? "e.g. Coed Stunting & Tumbling · $100/hr"
+                      : "https://portal.iclasspro.com/..."
+                  }
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+            </>
+          )}
+
+          <button
+            type="submit"
+            className="w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm mt-2"
+          >
+            {mode === "signup"
+              ? `Create Free ${
+                  role === "parent"
+                    ? "Parent"
+                    : role === "coach"
+                    ? "Coach"
+                    : "Gym"
+                } Account`
+              : "Sign In"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export default function AccountPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="py-16 text-center text-sm text-slate-500">
+          Loading account...
+        </div>
+      }
+    >
+      <AccountPortalInner />
+    </Suspense>
+  );
+}

@@ -1,0 +1,1008 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Calendar,
+  CalendarCheck,
+  Check,
+  CheckCircle2,
+  Clock,
+  MapPin,
+  ShieldCheck,
+  User,
+  Wallet,
+} from "lucide-react";
+import {
+  COACHES,
+  LOCATIONS,
+  SERVICES,
+  formatPrice,
+  getCoachById,
+  getServiceById,
+} from "@/lib/data";
+import { Coach, GymLocation } from "@/lib/types";
+import { AvailableSlot } from "@/lib/availability";
+import { CoachAvatar } from "./CoachAvatar";
+
+interface UpcomingDate {
+  date: string;
+  dayLabel: string;
+  monthDay: string;
+  openCount: number;
+}
+
+export function BookingWizard() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const initialServiceId = useMemo(() => {
+    const svcParam = searchParams.get("service");
+    if (svcParam && getServiceById(svcParam)) return svcParam;
+    const coachParam = searchParams.get("coach");
+    if (coachParam) {
+      const firstForCoach = SERVICES.find((s) => s.coachId === coachParam);
+      if (firstForCoach) return firstForCoach.id;
+    }
+    return SERVICES[0].id;
+  }, [searchParams]);
+
+  const [step, setStep] = useState<1 | 2 | 3>(
+    searchParams.get("service") ? 2 : 1
+  );
+  const [stepDirection, setStepDirection] = useState<"forward" | "backward">(
+    "forward"
+  );
+
+  function goToStep(next: 1 | 2 | 3) {
+    setStepDirection(next >= step ? "forward" : "backward");
+    setStep(next);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }
+
+  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
+  const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/locations").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([cData, lData]) => {
+        if (Array.isArray(cData?.coaches) && cData.coaches.length > 0) {
+          setLiveCoaches(cData.coaches);
+        }
+        if (Array.isArray(lData?.locations) && lData.locations.length > 0) {
+          setLiveLocations(lData.locations);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const [serviceId, setServiceId] = useState(initialServiceId);
+  const service = useMemo(
+    () => getServiceById(serviceId) || SERVICES[0],
+    [serviceId]
+  );
+  const coach = useMemo(
+    () =>
+      liveCoaches.find((c) => c.id === service.coachId) ||
+      getCoachById(service.coachId) ||
+      COACHES[0],
+    [service, liveCoaches]
+  );
+
+  const availableLocationIds = useMemo(() => {
+    const ids = new Set<string>(service.locationIds);
+    for (const id of coach.locationIds || []) ids.add(id);
+    for (const rule of coach.schedule || []) ids.add(rule.locationId);
+    return Array.from(ids);
+  }, [service, coach]);
+
+  const [optionId, setOptionId] = useState(() => {
+    const optParam = searchParams.get("option");
+    if (optParam && service.options.some((o) => o.id === optParam)) {
+      return optParam;
+    }
+    return service.options[0].id;
+  });
+
+  const [locationId, setLocationId] = useState(() => {
+    const locParam = searchParams.get("location");
+    if (locParam && service.locationIds.includes(locParam)) {
+      return locParam;
+    }
+    return service.locationIds[0];
+  });
+
+  useEffect(() => {
+    if (!service.options.some((o) => o.id === optionId)) {
+      setOptionId(service.options[0].id);
+    }
+    if (!availableLocationIds.includes(locationId)) {
+      setLocationId(availableLocationIds[0] || service.locationIds[0]);
+    }
+  }, [service, optionId, locationId, availableLocationIds]);
+
+  const selectedOption =
+    service.options.find((o) => o.id === optionId) || service.options[0];
+  const selectedLocation = liveLocations.find((l) => l.id === locationId);
+
+  const [upcomingDates, setUpcomingDates] = useState<UpcomingDate[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+
+  const [athleteName, setAthleteName] = useState("");
+  const [athleteAge, setAthleteAge] = useState("14");
+  const [athleteLevel, setAthleteLevel] = useState("Level 3–4");
+  const [parentName, setParentName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [guardianAttested, setGuardianAttested] = useState(true);
+  const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoadingSlots(true);
+      try {
+        const params = new URLSearchParams({
+          coachId: coach.id,
+          locationId,
+          duration: String(selectedOption.durationMinutes),
+        });
+        if (selectedDate) params.set("date", selectedDate);
+        const res = await fetch(`/api/availability?${params.toString()}`);
+        const data = await res.json();
+        if (cancelled) return;
+
+        setUpcomingDates(data.upcomingDates || []);
+        if (data.selectedDate && data.selectedDate !== selectedDate) {
+          setSelectedDate(data.selectedDate);
+        }
+        setSlots(data.slots || []);
+        setSelectedSlot(null);
+      } catch {
+        if (!cancelled) setSlots([]);
+      } finally {
+        if (!cancelled) setLoadingSlots(false);
+      }
+    }
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [coach.id, locationId, selectedOption.durationMinutes, selectedDate]);
+
+  const isMinor = Number(athleteAge) < 18;
+
+  async function handleConfirmSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    if (!selectedDate || !selectedSlot) {
+      setErrorMsg("Please select a date and time slot first.");
+      goToStep(2);
+      return;
+    }
+
+    if (!athleteName.trim() || !contactEmail.trim() || !contactPhone.trim()) {
+      setErrorMsg("Please fill in athlete name, email, and phone number.");
+      return;
+    }
+
+    if (isMinor && !guardianAttested) {
+      setErrorMsg(
+        "Parent or legal guardian consent is required for athletes under 18."
+      );
+      return;
+    }
+
+    if (!waiverAcknowledged) {
+      setErrorMsg(
+        "Please acknowledge the gym waiver and cancellation policy."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceId: service.id,
+          optionId: selectedOption.id,
+          locationId,
+          date: selectedDate,
+          startTime: selectedSlot.startTime,
+          athleteName,
+          athleteAge: Number(athleteAge) || 14,
+          athleteLevel,
+          parentName: isMinor ? parentName : undefined,
+          contactEmail,
+          contactPhone,
+          notes,
+          guardianAttested: isMinor ? guardianAttested : true,
+          waiverAcknowledged,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Unable to confirm reservation.");
+        setSubmitting(false);
+        return;
+      }
+
+      if (data.redirectUrl) {
+        router.push(data.redirectUrl);
+      }
+    } catch {
+      setErrorMsg("Network error while reserving slot. Please try again.");
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pb-24 lg:pb-0">
+      {/* LEFT: 3-STEP WIZARD */}
+      <div className="lg:col-span-8 space-y-6">
+        {/* Progress Stepper */}
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:px-6 shadow-sm space-y-3">
+          <div className="grid grid-cols-3 gap-2">
+            {[
+              { num: 1 as const, label: "Lesson & Gym", shortLabel: "Lesson" },
+              { num: 2 as const, label: "Date & Time", shortLabel: "Time" },
+              { num: 3 as const, label: "Confirm Slot", shortLabel: "Confirm" },
+            ].map((item) => {
+              const isActive = step === item.num;
+              const isDone = step > item.num;
+              return (
+                <button
+                  key={item.num}
+                  type="button"
+                  onClick={() => {
+                    if (item.num < step || (item.num === 2 && serviceId)) {
+                      goToStep(item.num);
+                    }
+                  }}
+                  className={`flex items-center justify-center sm:justify-start gap-2 p-2 rounded-xl text-left transition-all duration-300 ${
+                    isActive
+                      ? "bg-brand-50 text-brand-800"
+                      : isDone
+                      ? "text-slate-700 hover:bg-slate-50"
+                      : "text-slate-400 cursor-default"
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-all duration-300 ${
+                      isDone
+                        ? "bg-emerald-500 text-white scale-100"
+                        : isActive
+                        ? "bg-brand-600 text-white scale-105 shadow-sm"
+                        : "bg-slate-200 text-slate-600"
+                    }`}
+                  >
+                    {isDone ? (
+                      <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    ) : (
+                      item.num
+                    )}
+                  </span>
+                  <span className="text-xs font-semibold sm:hidden">
+                    {item.shortLabel}
+                  </span>
+                  <span className="hidden sm:inline text-sm font-semibold truncate">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-brand-500 to-brand-600 rounded-full transition-all duration-500 ease-out"
+              style={{ width: `${(step / 3) * 100}%` }}
+            />
+          </div>
+        </div>
+
+        {errorMsg && (
+          <div className="rounded-2xl bg-red-50 border border-red-200 p-4 flex items-start gap-3 text-sm text-red-800">
+            <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* STEP 1: LESSON, GYM & DURATION */}
+        {step === 1 && (
+          <div
+            key="step-1"
+            className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-7 ${
+              stepDirection === "forward"
+                ? "animate-step-forward"
+                : "animate-step-backward"
+            }`}
+          >
+            <div>
+              <h2 className="font-display font-bold text-xl text-slate-900">
+                1. Choose a CheerSphere coach lesson
+              </h2>
+              <p className="text-sm text-slate-500 mt-1">
+                Book directly with participating coaches — free to reserve, pay
+                your coach directly.
+              </p>
+
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {SERVICES.map((s) => {
+                  const sCoach = getCoachById(s.coachId);
+                  const selected = s.id === service.id;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setServiceId(s.id);
+                        setSelectedDate("");
+                        setSelectedSlot(null);
+                      }}
+                      className={`text-left p-4 rounded-xl border-2 transition-all ${
+                        selected
+                          ? "border-brand-600 bg-brand-50/50 shadow-sm"
+                          : "border-slate-200 hover:border-brand-300 bg-white"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                          {s.category}
+                        </span>
+                        <span className="font-display font-extrabold text-sm text-slate-900">
+                          {formatPrice(s.options[0].priceCents)}+
+                        </span>
+                      </div>
+                      <p className="font-display font-bold text-base text-slate-900 mt-1">
+                        {s.title}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Coach: {sCoach?.name}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                Training Facility
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {availableLocationIds.map((locId) => {
+                  const loc = liveLocations.find((l) => l.id === locId);
+                  if (!loc) return null;
+                  const active = loc.id === locationId;
+                  return (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => {
+                        setLocationId(loc.id);
+                        setSelectedDate("");
+                        setSelectedSlot(null);
+                      }}
+                      className={`text-left p-4 rounded-xl border-2 transition-all ${
+                        active
+                          ? "border-brand-600 bg-brand-50/50"
+                          : "border-slate-200 hover:border-brand-300"
+                      }`}
+                    >
+                      <p className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
+                        {loc.name}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1 pl-5">
+                        {loc.address}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 mb-3">
+                Session Length &amp; Coach Rate
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {service.options.map((opt) => {
+                  const active = opt.id === selectedOption.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setOptionId(opt.id);
+                        setSelectedSlot(null);
+                      }}
+                      className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
+                        active
+                          ? "border-brand-600 bg-brand-50/50"
+                          : "border-slate-200 hover:border-brand-300"
+                      }`}
+                    >
+                      <div className="text-left">
+                        <p className="font-semibold text-sm text-slate-900">
+                          {opt.label}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {opt.durationMinutes} min · Pay coach directly
+                        </p>
+                      </div>
+                      <span className="font-display font-extrabold text-lg text-brand-700">
+                        {formatPrice(opt.priceCents)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => goToStep(2)}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm transition-transform active:scale-[0.98]"
+              >
+                Choose Date &amp; Time
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 2: DATE & TIME */}
+        {step === 2 && (
+          <div
+            key="step-2"
+            className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6 ${
+              stepDirection === "forward"
+                ? "animate-step-forward"
+                : "animate-step-backward"
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display font-bold text-xl text-slate-900">
+                  2. Pick a date &amp; time
+                </h2>
+                <p className="text-sm text-slate-500 mt-0.5">
+                  All times shown in Eastern Time (ET) · Book at least{" "}
+                  {coach.leadTimeHours}h ahead.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => goToStep(1)}
+                className="text-xs font-semibold text-brand-600 hover:underline self-start sm:self-auto"
+              >
+                Change lesson or gym
+              </button>
+            </div>
+
+            {(service.locationIds.length > 1 || service.options.length > 1) && (
+              <div className="flex flex-wrap gap-2 pb-2 border-b border-slate-100">
+                {availableLocationIds.length > 1 &&
+                  availableLocationIds.map((locId) => {
+                    const loc = liveLocations.find((l) => l.id === locId);
+                    if (!loc) return null;
+                    return (
+                      <button
+                        key={loc.id}
+                        type="button"
+                        onClick={() => {
+                          setLocationId(loc.id);
+                          setSelectedDate("");
+                          setSelectedSlot(null);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                          loc.id === locationId
+                            ? "bg-brand-600 text-white border-brand-600"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:border-brand-300"
+                        }`}
+                      >
+                        {loc.shortName}
+                      </button>
+                    );
+                  })}
+
+                {service.options.length > 1 &&
+                  service.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setOptionId(opt.id);
+                        setSelectedSlot(null);
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        opt.id === selectedOption.id
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400"
+                      }`}
+                    >
+                      {opt.durationMinutes} min · {formatPrice(opt.priceCents)}
+                    </button>
+                  ))}
+              </div>
+            )}
+
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3">
+                Available Dates at {selectedLocation?.shortName}
+              </label>
+              {upcomingDates.length === 0 && !loadingSlots ? (
+                <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600">
+                  No open dates found in the next 3 weeks at this facility. Try
+                  selecting another gym location above.
+                </div>
+              ) : (
+                <div className="flex overflow-x-auto no-scrollbar snap-x snap-mandatory gap-2.5 pb-1 -mx-1 px-1 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-4 md:grid-cols-6">
+                  {upcomingDates.slice(0, 12).map((d) => {
+                    const active = d.date === selectedDate;
+                    return (
+                      <button
+                        key={d.date}
+                        type="button"
+                        onClick={() => setSelectedDate(d.date)}
+                        className={`min-w-[88px] sm:min-w-0 snap-start shrink-0 p-3 rounded-xl border-2 text-center transition-all ${
+                          active
+                            ? "border-brand-600 bg-brand-50 text-brand-900 shadow-sm"
+                            : "border-slate-200 hover:border-brand-300 bg-white text-slate-700"
+                        }`}
+                      >
+                        <span className="block text-[11px] font-semibold uppercase text-slate-500">
+                          {d.dayLabel}
+                        </span>
+                        <span className="block font-display font-bold text-sm mt-0.5">
+                          {d.monthDay}
+                        </span>
+                        <span className="block text-[10px] font-semibold text-emerald-600 mt-1">
+                          {d.openCount} open
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3">
+                Select Start Time ({selectedOption.durationMinutes} min session)
+              </label>
+              {loadingSlots ? (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                  {Array.from({ length: 8 }).map((_, i) => (
+                    <div
+                      key={i}
+                      className="h-11 rounded-xl bg-slate-100 animate-pulse"
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+                  {slots.map((slot) => {
+                    const active = selectedSlot?.startTime === slot.startTime;
+                    return (
+                      <button
+                        key={slot.startTime}
+                        type="button"
+                        disabled={!slot.available}
+                        onClick={() => setSelectedSlot(slot)}
+                        className={`py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-all ${
+                          !slot.available
+                            ? "bg-slate-50 border-slate-100 text-slate-300 line-through cursor-not-allowed"
+                            : active
+                            ? "bg-brand-600 border-brand-600 text-white shadow-sm"
+                            : "bg-white border-slate-200 text-slate-800 hover:border-brand-400"
+                        }`}
+                      >
+                        {slot.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-3 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => goToStep(1)}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+              <button
+                type="button"
+                disabled={!selectedSlot}
+                onClick={() => {
+                  setErrorMsg(null);
+                  goToStep(3);
+                }}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition-all active:scale-[0.98]"
+              >
+                Continue to Confirm
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 3: ATHLETE DETAILS & DIRECT-TO-COACH CONFIRMATION (NO ONLINE PAYMENT) */}
+        {step === 3 && (
+          <form
+            id="booking-checkout-form"
+            key="step-3"
+            onSubmit={handleConfirmSubmit}
+            className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-7 ${
+              stepDirection === "forward"
+                ? "animate-step-forward"
+                : "animate-step-backward"
+            }`}
+          >
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-xl text-slate-900">
+                  3. Athlete details &amp; confirm slot
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Free to reserve
+                </span>
+              </div>
+              <p className="text-sm text-slate-500 mt-1">
+                No credit card or account required. Reserve your time slot now
+                and pay your coach directly.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Athlete Full Name *
+                </label>
+                <input
+                  type="text"
+                  autoComplete="name"
+                  required
+                  value={athleteName}
+                  onChange={(e) => setAthleteName(e.target.value)}
+                  placeholder="e.g. Jordan Taylor"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Athlete Age *
+                  </label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={5}
+                    max={30}
+                    required
+                    value={athleteAge}
+                    onChange={(e) => setAthleteAge(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Skill Level
+                  </label>
+                  <select
+                    value={athleteLevel}
+                    onChange={(e) => setAthleteLevel(e.target.value)}
+                    className="appearance-none w-full h-11 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  >
+                    <option>Level 1–2</option>
+                    <option>Level 3–4</option>
+                    <option>Level 5–6</option>
+                    <option>Collegiate Prep</option>
+                  </select>
+                </div>
+              </div>
+
+              {isMinor && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Parent / Guardian Name *
+                  </label>
+                  <input
+                    type="text"
+                    autoComplete="name"
+                    required
+                    value={parentName}
+                    onChange={(e) => setParentName(e.target.value)}
+                    placeholder="e.g. Sarah Taylor"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Confirmation Email *
+                </label>
+                <input
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  placeholder="parent@example.com"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Mobile Phone *
+                </label>
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  inputMode="tel"
+                  required
+                  value={contactPhone}
+                  onChange={(e) => setContactPhone(e.target.value)}
+                  placeholder="(732) 555-0199"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Goals or Skills to Focus On (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g. Working on standing tuck, toss-to-hands, or college tryout video..."
+                  className="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+            </div>
+
+            {/* Direct-to-Coach Payment Info Card */}
+            <div className="rounded-2xl border border-brand-200/80 bg-brand-50/60 p-5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-display font-bold text-base text-slate-900">
+                  <Wallet className="w-5 h-5 text-brand-600" />
+                  Pay Coach Directly ({formatPrice(selectedOption.priceCents)})
+                </div>
+                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                  $0 due now
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                CheerSphere does not collect or hold payments. Settle{" "}
+                <strong className="text-slate-900">
+                  {formatPrice(selectedOption.priceCents)}
+                </strong>{" "}
+                directly with <strong>{coach.name}</strong> via{" "}
+                <strong>{coach.paymentMethods.join(", ")}</strong>.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {isMinor && (
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={guardianAttested}
+                    onChange={(e) => setGuardianAttested(e.target.checked)}
+                    className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  <span className="text-xs text-slate-600 leading-relaxed">
+                    I confirm I am the parent or legal guardian of this minor
+                    athlete and authorize participation in private cheer
+                    training.
+                  </span>
+                </label>
+              )}
+
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={waiverAcknowledged}
+                  onChange={(e) => setWaiverAcknowledged(e.target.checked)}
+                  className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                />
+                <span className="text-xs text-slate-600 leading-relaxed">
+                  I agree to the{" "}
+                  <strong className="text-slate-900">
+                    24-hour cancellation notice policy
+                  </strong>{" "}
+                  and understand first-time visitors complete{" "}
+                  {selectedLocation?.name
+                    ? selectedLocation.name.endsWith("s")
+                      ? `${selectedLocation.name}'`
+                      : `${selectedLocation.name}'s`
+                    : "the gym's"}{" "}
+                  facility waiver at check-in.
+                </span>
+              </label>
+            </div>
+
+            <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => goToStep(2)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back to Time
+              </button>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-bold text-sm shadow-md transition-all"
+              >
+                <CalendarCheck className="w-4 h-4" />
+                {submitting
+                  ? "Confirming Slot..."
+                  : "Confirm Reservation (Pay Coach Directly)"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* RIGHT: STICKY BOOKING SUMMARY */}
+      <aside className="lg:col-span-4 lg:sticky lg:top-24">
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-5">
+          <h3 className="font-display font-bold text-base text-slate-900 border-b border-slate-100 pb-3">
+            Reservation Summary
+          </h3>
+
+          <div className="flex items-start gap-3">
+            <CoachAvatar coach={coach} size="md" shape="rounded" />
+            <div>
+              <p className="font-display font-bold text-slate-900 leading-snug">
+                {service.title}
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                <User className="w-3.5 h-3.5" />
+                with {coach.name}
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3 text-xs text-slate-600 pt-2 border-t border-slate-100">
+            <div className="flex items-start gap-2.5">
+              <MapPin className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-slate-900">
+                  {selectedLocation?.name}
+                </p>
+                <p className="text-slate-500">{selectedLocation?.address}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+              <span className="font-medium text-slate-800">
+                {selectedOption.durationMinutes} min private 1-on-1 session
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
+              <span className="font-medium text-slate-800">
+                {selectedDate && selectedSlot
+                  ? `${selectedDate} at ${selectedSlot.label} ET`
+                  : "Pick your date & time in Step 2"}
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
+            <div>
+              <p className="text-xs text-slate-500">Coach Rate</p>
+              <p className="text-[11px] text-emerald-600 font-semibold">
+                Pay coach directly · $0 due online
+              </p>
+            </div>
+            <span className="font-display font-extrabold text-2xl text-slate-900">
+              {formatPrice(selectedOption.priceCents)}
+            </span>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
+            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+            <span>
+              Accepted by {coach.name.split(" ")[0]}:{" "}
+              {coach.paymentMethods.join(" · ")}
+            </span>
+          </div>
+        </div>
+      </aside>
+
+      {/* MOBILE STICKY BOTTOM ACTION BAR */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.1)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
+          <div className="min-w-0">
+            <p className="font-display font-extrabold text-lg leading-none text-slate-900">
+              {formatPrice(selectedOption.priceCents)}{" "}
+              <span className="text-[11px] font-semibold text-emerald-600">
+                at lesson
+              </span>
+            </p>
+            <p className="text-[11px] text-slate-500 truncate mt-1">
+              {selectedDate && selectedSlot
+                ? `${selectedDate} · ${selectedSlot.label} ET`
+                : `${selectedOption.durationMinutes} min · ${coach.name.split(" ")[0]}`}
+            </p>
+          </div>
+
+          {step === 1 && (
+            <button
+              type="button"
+              onClick={() => goToStep(2)}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm active:scale-[0.98] transition-transform shrink-0"
+            >
+              Pick Time
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
+          {step === 2 && (
+            <button
+              type="button"
+              disabled={!selectedSlot}
+              onClick={() => {
+                setErrorMsg(null);
+                goToStep(3);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white font-semibold text-sm shadow-sm active:scale-[0.98] transition-all shrink-0"
+            >
+              Continue
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+
+          {step === 3 && (
+            <button
+              type="submit"
+              form="booking-checkout-form"
+              disabled={submitting}
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition-all shrink-0"
+            >
+              <CalendarCheck className="w-4 h-4" />
+              {submitting ? "Confirming..." : "Confirm Slot"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

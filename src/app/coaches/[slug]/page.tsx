@@ -1,0 +1,291 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Mail,
+  MapPin,
+  ShieldCheck,
+  Star,
+} from "lucide-react";
+import {
+  formatPrice,
+  getServicesByCoach,
+} from "@/lib/data";
+import { getLiveCoachById } from "@/lib/coachStore";
+import { getLiveLocationById } from "@/lib/locationStore";
+import { CoachAvatar } from "@/components/CoachAvatar";
+
+export const dynamic = "force-dynamic";
+
+export default async function CoachProfilePage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const coach = getLiveCoachById(slug);
+  if (!coach) notFound();
+
+  const services = getServicesByCoach(coach.id);
+  const locations = coach.locationIds
+    .map((id) => getLiveLocationById(id))
+    .filter(Boolean);
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      <Link
+        href="/coaches"
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-brand-600 mb-6"
+      >
+        <ArrowLeft className="w-4 h-4" />
+        All Coaches
+      </Link>
+
+      {/* Header Card */}
+      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 mb-8">
+        <div className="flex flex-col md:flex-row md:items-center gap-6">
+          <CoachAvatar coach={coach} size="xl" shape="rounded" />
+          <div className="flex-1">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="font-display font-extrabold text-3xl text-slate-900">
+                {coach.name}
+              </h1>
+              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
+                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                {coach.rating.toFixed(1)} ({coach.reviewCount} reviews)
+              </span>
+            </div>
+            <p className="text-brand-600 font-semibold mt-1">{coach.role}</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 text-slate-400" />
+                {coach.city}, {coach.state}
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-slate-400" />
+                Coaching since {coach.sinceYear} ({coach.yearsExperience}+ yrs)
+              </span>
+              <a
+                href={`mailto:${coach.email}`}
+                className="inline-flex items-center gap-1.5 text-brand-600 hover:underline"
+              >
+                <Mail className="w-4 h-4" />
+                {coach.email}
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-6 text-slate-700 leading-relaxed max-w-4xl">
+          {coach.bio}
+        </p>
+
+        {/* Certifications & Specialties */}
+        <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+              Verified Certifications
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {coach.certifications.map((cert) => (
+                <span
+                  key={cert}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-xs font-semibold"
+                >
+                  <Award className="w-3.5 h-3.5" />
+                  {cert}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+              Coaching Specialties
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {coach.specialties.map((spec) => (
+                <span
+                  key={spec}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                >
+                  {spec}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Bookable Lessons */}
+        <div className="lg:col-span-2 space-y-5">
+          <h2 className="font-display font-extrabold text-2xl text-slate-900">
+            Book a Private Lesson with {coach.name.split(" ")[0]}
+          </h2>
+
+          {services.map((service) => (
+            <div
+              key={service.id}
+              className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-semibold text-brand-700 bg-brand-50 px-2.5 py-1 rounded-full">
+                  {service.category}
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  {service.level} · {service.ageRange}
+                </span>
+              </div>
+
+              <h3 className="font-display font-bold text-xl text-slate-900">
+                {service.title}
+              </h3>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                {service.description}
+              </p>
+
+              <ul className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {service.highlights.map((h) => (
+                  <li
+                    key={h}
+                    className="flex items-start gap-2 text-xs text-slate-700"
+                  >
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                    <span>{h}</span>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Duration & Price Options */}
+              <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-wrap gap-2">
+                  {service.options.map((opt) => (
+                    <Link
+                      key={opt.id}
+                      href={`/book?service=${service.id}&option=${opt.id}`}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 transition-colors"
+                    >
+                      <span className="text-xs font-semibold text-slate-700">
+                        {opt.durationMinutes} min
+                      </span>
+                      <span className="font-display font-extrabold text-sm text-brand-700">
+                        {formatPrice(opt.priceCents)}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+
+                <Link
+                  href={`/book?service=${service.id}`}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm shrink-0"
+                >
+                  Choose Time
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          ))}
+
+          {/* Reviews */}
+          <div className="pt-4">
+            <h2 className="font-display font-extrabold text-xl text-slate-900 mb-4">
+              Athlete &amp; Parent Reviews
+            </h2>
+            <div className="space-y-4">
+              {coach.reviews.map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-white rounded-2xl border border-slate-200/90 p-5"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-0.5">
+                      {Array.from({ length: rev.rating }).map((_, idx) => (
+                        <Star
+                          key={idx}
+                          className="w-3.5 h-3.5 fill-amber-400 text-amber-400"
+                        />
+                      ))}
+                    </div>
+                    <span className="text-xs text-slate-400">{rev.date}</span>
+                  </div>
+                  <p className="text-sm text-slate-700">
+                    &ldquo;{rev.text}&rdquo;
+                  </p>
+                  <p className="mt-2.5 text-xs font-semibold text-slate-900">
+                    {rev.authorName}{" "}
+                    <span className="font-normal text-slate-500">
+                      · {rev.authorRole}
+                    </span>
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar: Locations & Policies */}
+        <div className="space-y-6">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
+            <h3 className="font-display font-bold text-base text-slate-900 mb-4">
+              Training Locations
+            </h3>
+            <div className="space-y-4">
+              {locations.map(
+                (loc) =>
+                  loc && (
+                    <div
+                      key={loc.id}
+                      className="pb-4 border-b border-slate-100 last:border-0 last:pb-0"
+                    >
+                      <p className="font-semibold text-sm text-slate-900">
+                        {loc.name}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {loc.address}
+                      </p>
+                      <a
+                        href={loc.googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline mt-2"
+                      >
+                        Open in Google Maps
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4">
+            <div className="flex items-center gap-2 text-slate-900 font-display font-bold text-base">
+              <ShieldCheck className="w-5 h-5 text-brand-600" />
+              Booking &amp; Policies
+            </div>
+            <div className="text-xs text-slate-600 space-y-2.5 leading-relaxed">
+              <p>
+                <strong className="text-slate-900">Advance Notice:</strong> Book
+                at least {coach.leadTimeHours} hours before your desired start
+                time.
+              </p>
+              <p>
+                <strong className="text-slate-900">Cancellation:</strong>{" "}
+                {coach.cancellationPolicy}
+              </p>
+              <p>
+                <strong className="text-slate-900">Payment:</strong> Paid
+                securely online via Stripe at checkout for instant confirmation.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

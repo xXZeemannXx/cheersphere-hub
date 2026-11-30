@@ -1,0 +1,758 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  CalendarCheck,
+  Clock,
+  ExternalLink,
+  Globe,
+  List,
+  LocateFixed,
+  Map as MapIcon,
+  MapPin,
+  Navigation,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
+import {
+  COACHES,
+  LOCATIONS,
+  SERVICES,
+  SKILL_CATEGORIES,
+  getCoachById,
+  getLocationById,
+  getLowestPriceCents,
+} from "@/lib/data";
+import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
+import {
+  GymLocation,
+  GymSource,
+  ImportedListing,
+  OfferingType,
+} from "@/lib/types";
+import { ServiceCard } from "./ServiceCard";
+
+const GymMap = dynamic(() => import("./GymMap").then((m) => m.GymMap), {
+  ssr: false,
+  loading: () => (
+    <div className="w-full h-[360px] sm:h-[430px] rounded-2xl bg-slate-100 border border-slate-200 animate-pulse flex items-center justify-center text-sm text-slate-500 mb-6">
+      Loading interactive NJ map...
+    </div>
+  ),
+});
+
+const OFFERING_TYPES: OfferingType[] = [
+  "Private Lesson",
+  "Class & Team",
+  "Clinic & Open Gym",
+  "Gym Rental",
+];
+
+function platformDisplayName(platform: ImportedListing["platform"]): string {
+  switch (platform) {
+    case "acuity":
+      return "Acuity";
+    case "iclasspro":
+      return "iClassPro";
+    case "jackrabbit":
+      return "Jackrabbit";
+    case "gomotion":
+      return "GoMotion";
+    default:
+      return "Gym Site";
+  }
+}
+
+export function BrowseCatalog() {
+  const searchParams = useSearchParams();
+  const listingsRef = useRef<HTMLDivElement>(null);
+
+  const [viewMode, setViewMode] = useState<"list" | "map">(
+    searchParams.get("view") === "map" ? "map" : "list"
+  );
+  const [query, setQuery] = useState(searchParams.get("q") || "");
+  const [category, setCategory] = useState(searchParams.get("category") || "");
+  const [bookingMode, setBookingMode] = useState<
+    "all" | "native" | "external"
+  >((searchParams.get("mode") as "all" | "native" | "external") || "all");
+  const [offeringType, setOfferingType] = useState<string>(
+    searchParams.get("type") || ""
+  );
+  const [coachId, setCoachId] = useState(searchParams.get("coach") || "");
+  const [locationId, setLocationId] = useState(
+    searchParams.get("location") || ""
+  );
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  // Geolocation ("Use my location")
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const [importedSources, setImportedSources] = useState<GymSource[]>([]);
+  const [importedListings, setImportedListings] = useState<ImportedListing[]>(
+    []
+  );
+  const [loadingImported, setLoadingImported] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/importer?published=1")
+      .then((r) => r.json())
+      .then((data) => {
+        setImportedSources(data.sources || []);
+        setImportedListings(data.listings || []);
+        setLoadingImported(false);
+      })
+      .catch(() => setLoadingImported(false));
+  }, []);
+
+  // Merge static partner gyms with any newly auto-imported gym portals so dropdown & map update live!
+  const allLocations = useMemo<GymLocation[]>(() => {
+    const merged: GymLocation[] = [...LOCATIONS];
+    for (const src of importedSources) {
+      const alreadyExists = merged.some((loc) =>
+        src.gymName
+          .toLowerCase()
+          .includes(loc.name.toLowerCase().slice(0, 10))
+      );
+      if (!alreadyExists) {
+        merged.push({
+          id: src.id,
+          slug: src.id,
+          name: src.gymName,
+          shortName: `${src.gymName} (${src.city}, ${src.state})`,
+          address: src.address || `${src.city}, ${src.state}`,
+          city: src.city,
+          state: src.state,
+          zip: "",
+          county: `${src.city}, ${src.state}`,
+          lat: src.lat,
+          lng: src.lng,
+          description: src.lastSyncSummary,
+          amenities: [],
+          waiverNote: "",
+          googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            `${src.gymName} ${src.city} ${src.state}`
+          )}`,
+          coachIds: [],
+        });
+      }
+    }
+    return merged;
+  }, [importedSources]);
+
+  function handleUseMyLocation() {
+    if (userCoords) {
+      setUserCoords(null);
+      setGeoError(null);
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Location is not supported in this browser.");
+      return;
+    }
+    setLocating(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setLocating(false);
+      },
+      () => {
+        setGeoError(
+          "Location permission denied. Allow location in browser settings to sort by distance."
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
+
+  function getServiceNearestMiles(locationIds: string[]): number | null {
+    if (!userCoords) return null;
+    const distances = locationIds
+      .map((id) => getLocationById(id))
+      .filter(Boolean)
+      .map((loc) =>
+        getDistanceMiles(userCoords, { lat: loc!.lat, lng: loc!.lng })
+      );
+    return distances.length > 0 ? Math.min(...distances) : null;
+  }
+
+  function getExternalMiles(gymName: string): number | null {
+    if (!userCoords) return null;
+    const matched = allLocations.find(
+      (l) =>
+        gymName.toLowerCase().includes(l.name.toLowerCase().slice(0, 10)) ||
+        l.name.toLowerCase().includes(gymName.toLowerCase().slice(0, 10))
+    );
+    if (!matched) return null;
+    return getDistanceMiles(userCoords, { lat: matched.lat, lng: matched.lng });
+  }
+
+  const filteredNative = useMemo(() => {
+    if (bookingMode === "external") return [];
+    if (offeringType && offeringType !== "Private Lesson") return [];
+    const q = query.trim().toLowerCase();
+
+    const list = SERVICES.filter((service) => {
+      if (category && service.category !== category) return false;
+      if (coachId && service.coachId !== coachId) return false;
+      if (locationId && !service.locationIds.includes(locationId)) return false;
+      if (q) {
+        const coach = getCoachById(service.coachId);
+        const haystack = [
+          service.title,
+          service.category,
+          service.shortDescription,
+          service.level,
+          coach?.name || "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (userCoords) {
+      return [...list].sort((a, b) => {
+        const da = getServiceNearestMiles(a.locationIds) ?? 9999;
+        const db = getServiceNearestMiles(b.locationIds) ?? 9999;
+        return da - db;
+      });
+    }
+    return [...list].sort(
+      (a, b) => getLowestPriceCents(a) - getLowestPriceCents(b)
+    );
+  }, [
+    bookingMode,
+    offeringType,
+    query,
+    category,
+    coachId,
+    locationId,
+    userCoords,
+  ]);
+
+  const filteredExternal = useMemo(() => {
+    if (bookingMode === "native") return [];
+    if (coachId) return [];
+    const q = query.trim().toLowerCase();
+    const selectedLoc = allLocations.find((l) => l.id === locationId);
+
+    const list = importedListings.filter((item) => {
+      if (category && item.category !== category) return false;
+      if (offeringType && item.offeringType !== offeringType) return false;
+      if (
+        selectedLoc &&
+        item.sourceId !== selectedLoc.id &&
+        !item.gymName
+          .toLowerCase()
+          .includes(selectedLoc.name.toLowerCase().slice(0, 10))
+      ) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          item.title,
+          item.gymName,
+          item.city,
+          item.category,
+          item.offeringType,
+          item.coachLabel || "",
+          item.scheduleNote || "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (userCoords) {
+      return [...list].sort((a, b) => {
+        const da = getExternalMiles(a.gymName) ?? 9999;
+        const db = getExternalMiles(b.gymName) ?? 9999;
+        return da - db;
+      });
+    }
+    return list;
+  }, [
+    bookingMode,
+    coachId,
+    importedListings,
+    category,
+    offeringType,
+    locationId,
+    query,
+    userCoords,
+  ]);
+
+  // Gym markers with accurate offering counts for the interactive map
+  const mapGyms = useMemo(() => {
+    return allLocations.map((loc) => {
+      const nativeCount = SERVICES.filter(
+        (s) =>
+          s.locationIds.includes(loc.id) &&
+          (!category || s.category === category)
+      ).length;
+      const externalCount = importedListings.filter(
+        (item) =>
+          (item.sourceId === loc.id ||
+            item.gymName
+              .toLowerCase()
+              .includes(loc.name.toLowerCase().slice(0, 10))) &&
+          (!category || item.category === category)
+      ).length;
+      return {
+        location: loc,
+        nativeCount,
+        externalCount,
+        totalOfferings: nativeCount + externalCount,
+      };
+    });
+  }, [allLocations, importedListings, category]);
+
+  const totalCount = filteredNative.length + filteredExternal.length;
+  const activeDropdownCount = [offeringType, coachId, locationId].filter(
+    Boolean
+  ).length;
+  const hasFilters = Boolean(
+    query ||
+      category ||
+      offeringType ||
+      coachId ||
+      locationId ||
+      bookingMode !== "all"
+  );
+
+  function clearFilters() {
+    setQuery("");
+    setCategory("");
+    setBookingMode("all");
+    setOfferingType("");
+    setCoachId("");
+    setLocationId("");
+  }
+
+  return (
+    <div>
+      {/* Top Controls Row: List/Map Toggle + Use My Location + Booking Mode */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        {/* List | Map Toggle */}
+        <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setViewMode("list")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+              viewMode === "list"
+                ? "bg-brand-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <List className="w-4 h-4" />
+            List
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("map")}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+              viewMode === "map"
+                ? "bg-brand-600 text-white shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <MapIcon className="w-4 h-4" />
+            Map
+          </button>
+        </div>
+
+        {/* Use My Location Button */}
+        <button
+          type="button"
+          onClick={handleUseMyLocation}
+          disabled={locating}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 ${
+            userCoords
+              ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+              : "bg-white border-slate-200 hover:border-brand-300 text-slate-800"
+          }`}
+        >
+          <LocateFixed
+            className={`w-4 h-4 ${
+              locating
+                ? "animate-spin text-brand-600"
+                : userCoords
+                ? "text-emerald-600"
+                : "text-brand-600"
+            }`}
+          />
+          {locating
+            ? "Finding you..."
+            : userCoords
+            ? "Sorted Nearest to You · Clear"
+            : "Use my location"}
+        </button>
+      </div>
+
+      {geoError && (
+        <div className="mb-4 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+          {geoError}
+        </div>
+      )}
+
+      {/* Interactive Map View (when Map tab is active) */}
+      {viewMode === "map" && (
+        <GymMap
+          gyms={mapGyms}
+          selectedLocationId={locationId}
+          onSelectLocation={(id) => setLocationId(id)}
+          userCoords={userCoords}
+          onScrollToListings={() =>
+            listingsRef.current?.scrollIntoView({ behavior: "smooth" })
+          }
+        />
+      )}
+
+      {/* Booking Mode Toggle (All vs Native CheerSphere vs External Auto-Imported Gyms) */}
+      <div className="inline-flex p-1 rounded-2xl bg-slate-200/75 mb-4 max-w-full overflow-x-auto no-scrollbar">
+        {[
+          {
+            id: "all" as const,
+            label: `All Cheer (${SERVICES.length + importedListings.length})`,
+          },
+          {
+            id: "native" as const,
+            label: `Book on CheerSphere (${SERVICES.length})`,
+          },
+          {
+            id: "external" as const,
+            label: `Gym Portals (${importedListings.length})`,
+          },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setBookingMode(tab.id)}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+              bookingMode === tab.id
+                ? "bg-white text-brand-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Skill Category Pills — Swipeable on Mobile */}
+      <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 mb-5 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+        <button
+          type="button"
+          onClick={() => setCategory("")}
+          className={`px-4 py-2 rounded-full text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
+            category === ""
+              ? "bg-brand-600 text-white shadow-sm"
+              : "bg-white text-slate-700 border border-slate-200 hover:border-brand-300"
+          }`}
+        >
+          All Skills
+        </button>
+        {SKILL_CATEGORIES.map((cat) => {
+          const active = category === cat.name;
+          return (
+            <button
+              key={cat.name}
+              type="button"
+              onClick={() => setCategory(active ? "" : cat.name)}
+              className={`px-4 py-2 rounded-full text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
+                active
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "bg-white text-slate-700 border border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              {cat.name}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filter Bar */}
+      <div
+        ref={listingsRef}
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3.5 sm:p-4 mb-8 scroll-mt-20"
+      >
+        <div className="flex items-center gap-2 sm:hidden">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search skill, gym, or coach..."
+              className="w-full h-11 pl-10 pr-3 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            className={`h-11 px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+              mobileFiltersOpen || activeDropdownCount > 0
+                ? "bg-brand-50 border-brand-300 text-brand-700"
+                : "bg-slate-50 border-slate-200 text-slate-700"
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            Filters
+            {activeDropdownCount > 0 && (
+              <span className="w-5 h-5 rounded-full bg-brand-600 text-white text-[10px] font-bold flex items-center justify-center">
+                {activeDropdownCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        <div
+          className={`${
+            mobileFiltersOpen
+              ? "grid mt-3 pt-3 border-t border-slate-100"
+              : "hidden"
+          } sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center`}
+        >
+          <div className="relative hidden sm:block">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search skill, gym, or coach..."
+              className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by offering type"
+            value={offeringType}
+            onChange={(e) => setOfferingType(e.target.value)}
+            className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white cursor-pointer"
+          >
+            <option value="">All Offering Types</option>
+            {OFFERING_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by gym location"
+            value={locationId}
+            onChange={(e) => setLocationId(e.target.value)}
+            className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white cursor-pointer"
+          >
+            <option value="">All Gyms ({allLocations.length} Locations)</option>
+            {allLocations.map((loc) => {
+              const dist = userCoords
+                ? ` · ${formatDistance(
+                    getDistanceMiles(userCoords, { lat: loc.lat, lng: loc.lng })
+                  )}`
+                : "";
+              return (
+                <option key={loc.id} value={loc.id}>
+                  {loc.shortName}
+                  {dist}
+                </option>
+              );
+            })}
+          </select>
+
+          <select
+            aria-label="Filter by CheerSphere coach"
+            value={coachId}
+            onChange={(e) => setCoachId(e.target.value)}
+            className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white cursor-pointer"
+          >
+            <option value="">All Native Coaches (3)</option>
+            {COACHES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
+            <SlidersHorizontal className="w-3.5 h-3.5 text-brand-600" />
+            Showing {totalCount} offerings ({filteredNative.length} native ·{" "}
+            {filteredExternal.length} auto-synced)
+          </span>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 text-brand-600 hover:text-brand-700 font-semibold"
+            >
+              <X className="w-3.5 h-3.5" />
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* SECTION 1: NATIVE CHEERSPHERE BOOKABLE LESSONS */}
+      {filteredNative.length > 0 && (
+        <div className="mb-12">
+          <div className="flex items-center gap-2 mb-4">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+              <CalendarCheck className="w-3.5 h-3.5" />
+              Book Directly on CheerSphere ({filteredNative.length})
+            </span>
+            <span className="text-xs text-slate-500 hidden sm:inline">
+              Instant slot confirmation · Pay coach directly
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {filteredNative.map((service) => (
+              <ServiceCard key={service.id} service={service} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* SECTION 2: AUTO-IMPORTED EXTERNAL GYM LISTINGS */}
+      {filteredExternal.length > 0 && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+                <Globe className="w-3.5 h-3.5 text-brand-600" />
+                Auto-Synced from Gym Portals ({filteredExternal.length})
+              </span>
+              <span className="text-xs text-slate-500 hidden sm:inline">
+                Refreshed nightly from Acuity &amp; iClassPro
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredExternal.map((item) => {
+              const dist = getExternalMiles(item.gymName);
+              return (
+                <div
+                  key={item.id}
+                  className="bg-white rounded-2xl border border-slate-200/90 shadow-card hover:shadow-elevated hover:border-brand-300 transition-all flex flex-col overflow-hidden"
+                >
+                  <div className="p-5 flex-1 flex flex-col">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">
+                        {item.offeringType}
+                      </span>
+                      <span className="text-[11px] font-semibold text-brand-700 bg-brand-50 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                        via {platformDisplayName(item.platform)}
+                      </span>
+                    </div>
+
+                    <h3 className="font-display font-bold text-base text-slate-900">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs font-semibold text-brand-600 mt-1">
+                      {item.gymName}
+                      {item.coachLabel ? ` · ${item.coachLabel}` : ""}
+                    </p>
+
+                    {item.scheduleNote && (
+                      <p className="mt-2.5 text-xs text-slate-600 leading-relaxed">
+                        {item.scheduleNote}
+                      </p>
+                    )}
+
+                    <div className="mt-4 pt-3.5 border-t border-slate-100 space-y-1.5 text-xs text-slate-500">
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span>
+                          {item.durationLabel} · {item.level}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span className="truncate">
+                            {item.city}, {item.state}
+                          </span>
+                        </span>
+                        {dist !== null && (
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 shrink-0">
+                            <Navigation className="w-3 h-3" />
+                            {formatDistance(dist)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-5 py-3.5 bg-slate-50/90 border-t border-slate-100 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">
+                          Provider Price
+                        </span>
+                        <span className="font-display font-extrabold text-base text-slate-900">
+                          {item.priceLabel}
+                        </span>
+                      </div>
+                      <a
+                        href={item.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-brand-700 text-white text-xs font-semibold transition-colors shrink-0"
+                      >
+                        Open {platformDisplayName(item.platform)}
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px] text-slate-400">
+                      <span>Auto-synced listing</span>
+                      <a
+                        href="/account?role=gym"
+                        className="font-semibold text-slate-500 hover:text-brand-600 transition-colors"
+                      >
+                        Own this gym? Claim or edit →
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {!loadingImported && totalCount === 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
+          <h3 className="font-display font-bold text-lg text-slate-900">
+            No cheer offerings match those filters
+          </h3>
+          <p className="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
+            Try clearing a filter to see all native CheerSphere coaches and
+            auto-synced NJ gym offerings.
+          </p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="mt-5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+          >
+            Show All Offerings
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

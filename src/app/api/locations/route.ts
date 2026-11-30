@@ -1,0 +1,100 @@
+import { NextRequest, NextResponse } from "next/server";
+import { addLiveLocation, listLiveLocations } from "@/lib/locationStore";
+import { GymLocation } from "@/lib/types";
+
+async function geocodeAddress(
+  fullAddress: string
+): Promise<{ lat: number; lng: number }> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+      fullAddress
+    )}`;
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "CheerSphereHub/1.0 (https://cheersphere-hub.vercel.app)",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { lat?: string; lon?: string }[];
+      if (data[0]?.lat && data[0]?.lon) {
+        return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+      }
+    }
+  } catch {
+    // Fallback to neutral US coordinates if geocoder is offline
+  }
+  return { lat: 40.25, lng: -74.28 };
+}
+
+export async function GET() {
+  return NextResponse.json({ locations: listLiveLocations() });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as {
+      name?: string;
+      streetAddress?: string;
+      city?: string;
+      state?: string;
+      zip?: string;
+      waiverNote?: string;
+      coachId?: string;
+    };
+
+    const name = body.name?.trim();
+    const street = body.streetAddress?.trim();
+    const city = body.city?.trim();
+    const state = body.state?.trim().toUpperCase();
+    const zip = body.zip?.trim() || "";
+
+    if (!name || !street || !city || !state) {
+      return NextResponse.json(
+        { error: "Gym name, street address, city, and state are required." },
+        { status: 400 }
+      );
+    }
+
+    const fullAddress = `${street}, ${city}, ${state}${zip ? ` ${zip}` : ""}`;
+    const slugBase = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 36);
+    const id = `custom-${slugBase}-${Date.now().toString(36).slice(-4)}`;
+    const coords = await geocodeAddress(fullAddress);
+
+    const newLocation: GymLocation = {
+      id,
+      slug: id,
+      name,
+      shortName: `${name} (${city}, ${state})`,
+      address: fullAddress,
+      city,
+      state,
+      zip,
+      county: `${city}, ${state}`,
+      lat: coords.lat,
+      lng: coords.lng,
+      description: `Rented / private training space added by coach at ${fullAddress}.`,
+      amenities: ["Rented Training Space", "Private Lesson Access"],
+      waiverNote:
+        body.waiverNote?.trim() ||
+        "Rented gym space — check your confirmation email for entrance & check-in details.",
+      googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        fullAddress
+      )}`,
+      coachIds: body.coachId ? [body.coachId] : [],
+    };
+
+    const saved = addLiveLocation(newLocation);
+    return NextResponse.json({ location: saved }, { status: 201 });
+  } catch (err) {
+    console.error("Create location error:", err);
+    return NextResponse.json(
+      { error: "Unable to save custom gym location." },
+      { status: 500 }
+    );
+  }
+}

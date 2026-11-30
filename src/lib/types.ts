@@ -1,0 +1,211 @@
+export type SkillCategory =
+  | "Coed Stunting"
+  | "Tumbling"
+  | "Flyer & Flexibility"
+  | "Strength & College Prep";
+
+export type SkillLevel =
+  | "All Levels"
+  | "Beginner–Intermediate"
+  | "Intermediate–Advanced"
+  | "Collegiate Prep";
+
+export type ExternalPlatform =
+  | "acuity"
+  | "iclasspro"
+  | "jackrabbit"
+  | "gomotion"
+  | "custom";
+
+export type OfferingType =
+  | "Private Lesson"
+  | "Class & Team"
+  | "Clinic & Open Gym"
+  | "Gym Rental";
+
+export interface GymLocation {
+  id: string;
+  slug: string;
+  name: string;
+  shortName: string;
+  address: string;
+  city: string;
+  state: string;
+  zip: string;
+  county: string;
+  lat: number;
+  lng: number;
+  description: string;
+  amenities: string[];
+  waiverNote: string;
+  googleMapsUrl: string;
+  coachIds: string[];
+}
+
+export interface CoachScheduleRule {
+  dayOfWeek: number;
+  startHour: number;
+  endHour: number;
+  locationId: string;
+  skills?: SkillCategory[];
+}
+
+export interface Review {
+  id: string;
+  authorName: string;
+  authorRole: string;
+  rating: number;
+  text: string;
+  serviceName: string;
+  date: string;
+}
+
+export interface Coach {
+  id: string;
+  slug: string;
+  name: string;
+  initials: string;
+  role: string;
+  city: string;
+  state: string;
+  yearsExperience: number;
+  sinceYear: number;
+  homeGymId: string;
+  locationIds: string[];
+  accentGradient: string;
+  photoUrl?: string;
+  photoPosition?: string;
+  headline: string;
+  bio: string;
+  specialties: string[];
+  certifications: string[];
+  paymentMethods: string[];
+  paymentInstructions?: string;
+  instagram?: string;
+  email: string;
+  rating: number;
+  reviewCount: number;
+  leadTimeHours: number;
+  cancellationPolicy: string;
+  schedule: CoachScheduleRule[];
+  blockedDates?: { date: string; reason?: string }[];
+  reviews: Review[];
+}
+
+export interface ServiceOption {
+  id: string;
+  durationMinutes: number;
+  priceCents: number;
+  label: string;
+  popular?: boolean;
+}
+
+export interface Service {
+  id: string;
+  slug: string;
+  coachId: string;
+  title: string;
+  category: SkillCategory;
+  shortDescription: string;
+  description: string;
+  highlights: string[];
+  level: SkillLevel;
+  ageRange: string;
+  locationIds: string[];
+  options: ServiceOption[];
+  popular?: boolean;
+}
+
+export interface GymSource {
+  id: string;
+  gymName: string;
+  city: string;
+  state: string;
+  address: string;
+  lat: number;
+  lng: number;
+  platform: ExternalPlatform;
+  sourceUrl: string;
+  autoPublish: boolean;
+  status: "active" | "syncing" | "error";
+  lastSyncedAt: string;
+  listingCount: number;
+  lastSyncSummary: string;
+}
+
+export interface ImportedListing {
+  id: string;
+  sourceId: string;
+  gymName: string;
+  city: string;
+  state: string;
+  address: string;
+  platform: ExternalPlatform;
+  title: string;
+  offeringType: OfferingType;
+  category: SkillCategory;
+  coachLabel?: string;
+  durationLabel: string;
+  priceCents?: number;
+  priceLabel: string;
+  scheduleNote?: string;
+  level: string;
+  externalUrl: string;
+  lastSyncedAt: string;
+  status: "published" | "pending_review" | "hidden";
+}
+
+export interface CoachSubmission {
+  id: string;
+  type: "coach" | "gym";
+  name: string;
+  email: string;
+  city: string;
+  state: string;
+  gymOrUrl: string;
+  details: string;
+  createdAt: string;
+}
+
+export type BookingStatus = "confirmed" | "cancelled";
+
+export interface Booking {
+  id: string;
+  confirmationCode: string;
+  serviceId: string;
+  serviceTitle: string;
+  optionId: string;
+  durationMinutes: number;
+  priceCents: number;
+  coachId: string;
+  coachName: string;
+  coachPaymentMethods: string[];
+  coachPaymentInstructions?: string;
+  locationId: string;
+  locationName: string;
+  locationAddress: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  athleteName: string;
+  athleteAge: number;
+  athleteLevel: string;
+  parentName?: string;
+  contactEmail: string;
+  contactPhone: string;
+  notes?: string;
+  guardianAttested: boolean;
+  waiverAcknowledged: boolean;
+  status: BookingStatus;
+  paymentStatus: "pay_at_lesson" | "cancelled";
+  paidDirectly?: boolean;
+  nonPaymentFlagged?: boolean;
+  nonPaymentNote?: string;
+  priorUnpaidFlags?: number;
+  emailNotificationPreview?: {
+    parentSubject: string;
+    coachSubject: string;
+    deliveredVia: "resend_live" | "preview_mode";
+  };
+  createdAt: string;
+}

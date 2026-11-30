@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/importer/sync",
+      "schedule": "0 8 * * *"
+    }
+  ]
+}

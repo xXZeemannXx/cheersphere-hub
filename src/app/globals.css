@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans;
+  }
+}
+
+/* Keep select controls clean and vertically centered across browsers */
+select {
+  line-height: 1.25rem;
+}
+
+/* Hide scrollbars on horizontal swipe strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Smooth page, hero, and booking step flow-in animations */
+@keyframes pageFlowIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stepSlideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(28px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes stepSlideInLeft {
+  from {
+    opacity: 0;
+    transform: translateX(-28px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-page-flow {
+  animation: pageFlowIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-step-forward {
+  animation: stepSlideInRight 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-step-backward {
+  animation: stepSlideInLeft 0.38s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-page-flow,
+  .animate-step-forward,
+  .animate-step-backward {
+    animation: none !important;
+  }
+}

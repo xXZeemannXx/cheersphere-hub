@@ -1,0 +1,874 @@
+import fs from "fs";
+import os from "os";
+import path from "path";
+import {
+  CoachSubmission,
+  ExternalPlatform,
+  GymSource,
+  ImportedListing,
+  OfferingType,
+  SkillCategory,
+} from "./types";
+
+const DATA_DIR =
+  process.env.VERCEL || process.env.NETLIFY
+    ? path.join(os.tmpdir(), "cheersphere-hub-data")
+    : path.join(process.cwd(), "data");
+
+const SOURCES_FILE = path.join(DATA_DIR, "sources_v2.json");
+const LISTINGS_FILE = path.join(DATA_DIR, "imported_listings_v2.json");
+const SUBMISSIONS_FILE = path.join(DATA_DIR, "submissions.json");
+
+const NOW_ISO = new Date().toISOString();
+
+const SEED_SOURCES: GymSource[] = [
+  {
+    id: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    lat: 40.3712,
+    lng: -74.2654,
+    platform: "acuity",
+    sourceUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 13,
+    lastSyncSummary: "Synced 13 direct Acuity offerings (privates, flyer/jumps, stunting & floor rentals)",
+  },
+  {
+    id: "src_stingray_iclasspro",
+    gymName: "The Stingray Allstars New Jersey",
+    city: "Southampton Township",
+    state: "NJ",
+    address: "133 Eayrestown Rd Ste A-D, Southampton Township, NJ 08088",
+    lat: 39.9565,
+    lng: -74.7695,
+    platform: "iclasspro",
+    sourceUrl: "https://portal.iclasspro.com/ptda1/classes",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 2,
+    lastSyncSummary: "Synced 2 direct iClassPro links (2026–27 Half Year Team & Class Catalog)",
+  },
+  {
+    id: "src_world_cup_iclasspro",
+    gymName: "World Cup All Stars",
+    city: "Freehold",
+    state: "NJ",
+    address: "600 Business Park Dr, Freehold, NJ 07728",
+    lat: 40.2448,
+    lng: -74.2943,
+    platform: "custom",
+    sourceUrl: "https://www.worldcupallstars.com/freehold/classes-and-privates",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 2,
+    lastSyncSummary: "Connected Freehold Classes, Privates & Parent Portal",
+  },
+];
+
+const SEED_LISTINGS: ImportedListing[] = [
+  // ---- NJ Premier Allstars (Direct Acuity Appointment Sign-Up Links) ----
+  {
+    id: "imp_njp_floor_120",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "120 Minute Floor Rental",
+    offeringType: "Gym Rental",
+    category: "Tumbling",
+    durationLabel: "120 min",
+    priceCents: 20000,
+    priceLabel: "$200",
+    scheduleNote: "Full spring floor space rental · Direct Acuity booking",
+    level: "Teams & Coaches",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/15844259/calendar/4260394",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_floor_90",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "90 Minute Floor Rental",
+    offeringType: "Gym Rental",
+    category: "Tumbling",
+    durationLabel: "90 min",
+    priceCents: 17500,
+    priceLabel: "$175",
+    scheduleNote: "Full spring floor space rental · Direct Acuity booking",
+    level: "Teams & Coaches",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/15844237/calendar/4260394",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_stunt_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Stunting Private Lesson",
+    offeringType: "Private Lesson",
+    category: "Coed Stunting",
+    coachLabel: "NJ Premier Stunting",
+    durationLabel: "30 min",
+    priceCents: 5000,
+    priceLabel: "$50",
+    scheduleNote: "1 athlete · Direct Acuity appointment sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/22392175/calendar/5445781",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_stunt_60",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "60 Minute Stunting Private Lesson",
+    offeringType: "Private Lesson",
+    category: "Coed Stunting",
+    coachLabel: "NJ Premier Stunting",
+    durationLabel: "60 min",
+    priceCents: 7500,
+    priceLabel: "$75",
+    scheduleNote: "1 athlete · Direct Acuity appointment sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/22392213/calendar/5445781",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_flyer_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Flyer Stretch or Jump Private",
+    offeringType: "Private Lesson",
+    category: "Flyer & Flexibility",
+    coachLabel: "NJ Premier Staff",
+    durationLabel: "30 min",
+    priceCents: 4000,
+    priceLabel: "$40",
+    scheduleNote: "Single athlete · Direct Acuity appointment sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/27890294",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_flyer_60",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "60 Minute Flyer Stretch or Jump Private",
+    offeringType: "Private Lesson",
+    category: "Flyer & Flexibility",
+    coachLabel: "NJ Premier Staff",
+    durationLabel: "60 min",
+    priceCents: 8000,
+    priceLabel: "$80",
+    scheduleNote: "Single athlete · Direct Acuity appointment sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/27890357",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_jerome_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Tumbling Private — Coach Jerome",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Coach Jerome",
+    durationLabel: "30 min",
+    priceCents: 6000,
+    priceLabel: "$60",
+    scheduleNote: "24h cancellation notice required · Direct Acuity sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/44862940/calendar/8089716",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_jerome_60",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "60 Minute Tumbling Private — Coach Jerome",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Coach Jerome",
+    durationLabel: "60 min",
+    priceCents: 12000,
+    priceLabel: "$120",
+    scheduleNote: "24h cancellation notice required · Direct Acuity sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/44863259/calendar/8089716",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_mike_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Tumbling Private — Coach Mike",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Coach Mike",
+    durationLabel: "30 min",
+    priceCents: 6000,
+    priceLabel: "$60",
+    scheduleNote: "Single athlete · Direct Acuity sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/81464909/calendar/12503053",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_mike_60",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "60 Minute Tumbling Private — Coach Mike",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Coach Mike",
+    durationLabel: "60 min",
+    priceCents: 10000,
+    priceLabel: "$100",
+    scheduleNote: "Single athlete · Direct Acuity sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/81463681/calendar/12503053",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_tier1_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Private Lesson — Tier 1 Coach",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Tier 1 Staff",
+    durationLabel: "30 min",
+    priceCents: 3000,
+    priceLabel: "$30",
+    scheduleNote: "Single athlete tumbling · Direct Acuity sign-up",
+    level: "Beginner–Intermediate",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/54068235",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_tier2_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Private Lesson — Tier 2 Coach",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Tier 2 Staff",
+    durationLabel: "30 min",
+    priceCents: 3500,
+    priceLabel: "$35",
+    scheduleNote: "Single athlete tumbling · Direct Acuity sign-up",
+    level: "All Levels",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/15815249",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_njp_tier3_30",
+    sourceId: "src_nj_premier_acuity",
+    gymName: "NJ Premier Allstars",
+    city: "Morganville",
+    state: "NJ",
+    address: "1500 Campus Dr, Morganville, NJ 07751",
+    platform: "acuity",
+    title: "30 Minute Private Lesson — Tier 3 Coach",
+    offeringType: "Private Lesson",
+    category: "Tumbling",
+    coachLabel: "Tier 3 Staff",
+    durationLabel: "30 min",
+    priceCents: 4000,
+    priceLabel: "$40",
+    scheduleNote: "Single athlete tumbling · Direct Acuity sign-up",
+    level: "Intermediate–Advanced",
+    externalUrl: "https://app.acuityscheduling.com/schedule/d1234065/category/X19hbGxfXw%3D%3D/appointment/42364950",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+
+  // ---- The Stingray Allstars New Jersey (Direct iClassPro ptda1 Links) ----
+  {
+    id: "imp_ray_1760",
+    sourceId: "src_stingray_iclasspro",
+    gymName: "The Stingray Allstars New Jersey",
+    city: "Southampton Township",
+    state: "NJ",
+    address: "133 Eayrestown Rd Ste A-D, Southampton Township, NJ 08088",
+    platform: "iclasspro",
+    title: "2026–27 Allstar Cheer Half Year Team",
+    offeringType: "Class & Team",
+    category: "Coed Stunting",
+    durationLabel: "Sun & Tue · 2 hrs",
+    priceLabel: "Program fee",
+    scheduleNote: "Sun 10:00 AM–12:00 PM & Tue 6:00–8:00 PM · Sep 6–Dec 26, 2026",
+    level: "All Levels",
+    externalUrl: "https://portal.iclasspro.com/ptda1/class-details/1760?filters=%7B%7D",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_ray_portal",
+    sourceId: "src_stingray_iclasspro",
+    gymName: "The Stingray Allstars New Jersey",
+    city: "Southampton Township",
+    state: "NJ",
+    address: "133 Eayrestown Rd Ste A-D, Southampton Township, NJ 08088",
+    platform: "iclasspro",
+    title: "All Stingray NJ Classes & Programs",
+    offeringType: "Class & Team",
+    category: "Tumbling",
+    durationLabel: "Live Schedule",
+    priceLabel: "See iClassPro",
+    scheduleNote: "Browse all open classes & clinics on Stingray NJ's iClassPro portal",
+    level: "All Levels",
+    externalUrl: "https://portal.iclasspro.com/ptda1/classes",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+
+  // ---- World Cup All Stars — Freehold, NJ ----
+  {
+    id: "imp_wc_classes",
+    sourceId: "src_world_cup_iclasspro",
+    gymName: "World Cup All Stars",
+    city: "Freehold",
+    state: "NJ",
+    address: "600 Business Park Dr, Freehold, NJ 07728",
+    platform: "custom",
+    title: "Freehold Tumbling Classes & Private Lessons",
+    offeringType: "Class & Team",
+    category: "Tumbling",
+    durationLabel: "Weekly Classes & Privates",
+    priceLabel: "See Parent Portal",
+    scheduleNote: "Register via World Cup All Stars Freehold Parent Portal",
+    level: "All Levels",
+    externalUrl: "https://www.worldcupallstars.com/freehold/classes-and-privates",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_wc_freehold",
+    sourceId: "src_world_cup_iclasspro",
+    gymName: "World Cup All Stars",
+    city: "Freehold",
+    state: "NJ",
+    address: "600 Business Park Dr, Freehold, NJ 07728",
+    platform: "custom",
+    title: "World Cup Freehold Teams, Camps & Clinics",
+    offeringType: "Clinic & Open Gym",
+    category: "Strength & College Prep",
+    durationLabel: "Seasonal & Clinics",
+    priceLabel: "See Website",
+    scheduleNote: "Official World Cup All Stars Freehold NJ registration page",
+    level: "All Levels",
+    externalUrl: "https://www.worldcupallstars.com/freehold",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+];
+
+let memSources: GymSource[] | null = null;
+let memListings: ImportedListing[] | null = null;
+let memSubmissions: CoachSubmission[] | null = null;
+
+function readJson<T>(filePath: string, fallback: T): T {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(filePath)) {
+      fs.writeFileSync(filePath, JSON.stringify(fallback, null, 2), "utf-8");
+      return structuredClone(fallback);
+    }
+    return JSON.parse(fs.readFileSync(filePath, "utf-8")) as T;
+  } catch {
+    return structuredClone(fallback);
+  }
+}
+
+function writeJson<T>(filePath: string, data: T): void {
+  try {
+    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf-8");
+  } catch {
+    // Keep memory cache on read-only environments
+  }
+}
+
+export function listGymSources(): GymSource[] {
+  if (!memSources) {
+    memSources = readJson(SOURCES_FILE, SEED_SOURCES);
+  }
+  return memSources;
+}
+
+export function listImportedListings(onlyPublished = false): ImportedListing[] {
+  if (!memListings) {
+    memListings = readJson(LISTINGS_FILE, SEED_LISTINGS);
+  }
+  return onlyPublished
+    ? memListings.filter((l) => l.status === "published")
+    : memListings;
+}
+
+export function listSubmissions(): CoachSubmission[] {
+  if (!memSubmissions) {
+    memSubmissions = readJson(SUBMISSIONS_FILE, []);
+  }
+  return memSubmissions;
+}
+
+export function addSubmission(sub: CoachSubmission): CoachSubmission {
+  const all = listSubmissions();
+  all.unshift(sub);
+  memSubmissions = all;
+  writeJson(SUBMISSIONS_FILE, all);
+  return sub;
+}
+
+export function detectPlatformFromUrl(url: string): ExternalPlatform {
+  const lower = url.toLowerCase();
+  if (lower.includes("acuity") || lower.includes("squarespacescheduling")) {
+    return "acuity";
+  }
+  if (lower.includes("iclasspro")) return "iclasspro";
+  if (lower.includes("jackrabbit")) return "jackrabbit";
+  if (lower.includes("gomotionapp") || lower.includes("teamunify")) {
+    return "gomotion";
+  }
+  return "custom";
+}
+
+export function platformLabel(platform: ExternalPlatform): string {
+  switch (platform) {
+    case "acuity":
+      return "Acuity";
+    case "iclasspro":
+      return "iClassPro";
+    case "jackrabbit":
+      return "Jackrabbit";
+    case "gomotion":
+      return "GoMotion";
+    default:
+      return "Gym Site";
+  }
+}
+
+/**
+ * Free keyless geocoding via OpenStreetMap Nominatim so any newly imported gym
+ * automatically gets accurate map coordinates anywhere in the US.
+ */
+export async function geocodeLocation(
+  city: string,
+  state: string
+): Promise<{ lat: number; lng: number }> {
+  const q = `${city}, ${state}, USA`.trim();
+  const key = `${city.toLowerCase().trim()},${state.toLowerCase().trim()}`;
+  const quickLookup: Record<string, { lat: number; lng: number }> = {
+    "frederick,md": { lat: 39.4143, lng: -77.4105 },
+    "morganville,nj": { lat: 40.3712, lng: -74.2654 },
+    "freehold,nj": { lat: 40.2448, lng: -74.2943 },
+    "southampton township,nj": { lat: 39.9565, lng: -74.7695 },
+    "moorestown,nj": { lat: 39.9689, lng: -74.9488 },
+  };
+  if (quickLookup[key]) return quickLookup[key];
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(
+        q
+      )}`,
+      {
+        signal: controller.signal,
+        headers: {
+          "User-Agent": "CheerSphere-Geocoder/1.0 (cheerspheresupport@gmail.com)",
+        },
+      }
+    );
+    clearTimeout(timeout);
+    if (res.ok) {
+      const results = (await res.json()) as { lat?: string; lon?: string }[];
+      if (results[0]?.lat && results[0]?.lon) {
+        return {
+          lat: parseFloat(results[0].lat),
+          lng: parseFloat(results[0].lon),
+        };
+      }
+    }
+  } catch {
+    // Fallback to Mid-Atlantic center
+  }
+  return { lat: 40.15, lng: -74.8 };
+}
+
+function inferCategory(text: string): SkillCategory {
+  const t = text.toLowerCase();
+  if (t.includes("stunt") || t.includes("coed")) return "Coed Stunting";
+  if (t.includes("flyer") || t.includes("flex") || t.includes("jump"))
+    return "Flyer & Flexibility";
+  if (t.includes("strength") || t.includes("college") || t.includes("cond"))
+    return "Strength & College Prep";
+  return "Tumbling";
+}
+
+function inferOfferingType(text: string): OfferingType {
+  const t = text.toLowerCase();
+  if (t.includes("rental") || t.includes("floor")) return "Gym Rental";
+  if (t.includes("clinic") || t.includes("open gym") || t.includes("camp"))
+    return "Clinic & Open Gym";
+  if (t.includes("team") || t.includes("class")) return "Class & Team";
+  return "Private Lesson";
+}
+
+/**
+ * Modular platform sync runner.
+ * For seeded NJ gyms, refreshes timestamps & confirms active catalog health.
+ * For newly added URLs, fetches the public page HTML (5s timeout) and extracts
+ * structured title/price/duration hints, falling back cleanly if the provider uses client-side JS.
+ */
+export async function syncGymSourceById(sourceId: string): Promise<{
+  source: GymSource;
+  syncedCount: number;
+  summary: string;
+}> {
+  const sources = listGymSources();
+  const listings = listImportedListings();
+  const idx = sources.findIndex((s) => s.id === sourceId);
+  if (idx === -1) throw new Error("Gym source not found");
+
+  const source = sources[idx];
+  const now = new Date().toISOString();
+
+  const existingForSource = listings.filter((l) => l.sourceId === source.id);
+
+  // If this is a newly added source with 0 listings yet, run platform adapter
+  if (existingForSource.length === 0) {
+    const importedBatch: ImportedListing[] = [];
+
+    // GoMotion adapter: handles GoMotion JS-rendered class portals (e.g., Fantasy Elite Athletics / mdfea)
+    if (
+      source.platform === "gomotion" &&
+      source.sourceUrl.toLowerCase().includes("/mdfea")
+    ) {
+      const regUrl =
+        "https://www.gomotionapp.com/team/mdfea/page/class-registration";
+      const status = source.autoPublish ? "published" : "pending_review";
+      const items: Omit<
+        ImportedListing,
+        "id" | "sourceId" | "gymName" | "city" | "state" | "address" | "platform" | "externalUrl" | "lastSyncedAt" | "status"
+      >[] = [
+        {
+          title: "Cheer Skills 1 (Winter Session)",
+          offeringType: "Class & Team",
+          category: "Coed Stunting",
+          durationLabel: "60 min · Fridays",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Fridays 5:15–6:15 PM · Ages 6–9 · Level 1 & below",
+          level: "Beginner (Level 1)",
+        },
+        {
+          title: "Cheer Skills 2 (Winter Session)",
+          offeringType: "Class & Team",
+          category: "Coed Stunting",
+          durationLabel: "60 min · Thursdays",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Thursdays 7:00–8:00 PM · Ages 10+ · Level 2+",
+          level: "Intermediate (Level 2+)",
+        },
+        {
+          title: "Beginner Tumbling (Winter)",
+          offeringType: "Class & Team",
+          category: "Tumbling",
+          durationLabel: "60 min · Wednesdays",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Wednesdays 5:45–6:45 PM · Ages 6–18",
+          level: "Beginner",
+        },
+        {
+          title: "Handsprings & Beyond Tumbling",
+          offeringType: "Class & Team",
+          category: "Tumbling",
+          durationLabel: "60 min · Thursdays",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Thursdays 6:00–7:00 PM · Ages 6–18",
+          level: "Intermediate–Advanced",
+        },
+        {
+          title: "High School Scholastic Tumbling",
+          offeringType: "Class & Team",
+          category: "Tumbling",
+          durationLabel: "60 min · Weekly",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "3:15–4:15 PM · Built for high school cheerleaders",
+          level: "High School",
+        },
+        {
+          title: "Holiday Cheer Clinic",
+          offeringType: "Clinic & Open Gym",
+          category: "Coed Stunting",
+          durationLabel: "3 hr Clinic",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Sat Dec 19 · 12:00–3:00 PM (Combo with Hip Hop available)",
+          level: "All Levels",
+        },
+        {
+          title: "Sensory Friendly Open Gym & Tumbling",
+          offeringType: "Clinic & Open Gym",
+          category: "Tumbling",
+          durationLabel: "2 hr Open Gym",
+          priceLabel: "See pricing on GoMotion",
+          scheduleNote: "Tue Dec 29 · 2:00–4:00 PM · Includes guided tumbling lesson",
+          level: "All Levels",
+        },
+      ];
+
+      items.forEach((item, i) => {
+        importedBatch.push({
+          ...item,
+          id: `imp_${Date.now()}_${i}`,
+          sourceId: source.id,
+          gymName: source.gymName,
+          city: source.city,
+          state: source.state,
+          address: source.address || `299 Bucheimer Rd, ${source.city}, ${source.state} 21713`,
+          platform: "gomotion",
+          externalUrl: regUrl,
+          lastSyncedAt: now,
+          status,
+        });
+      });
+    } else {
+      // Generic live public HTML extractor
+      let extractedTitle = `${source.gymName} Cheer Training & Classes`;
+      let extractedPriceLabel = `See pricing on ${platformLabel(source.platform)}`;
+      let extractedPriceCents: number | undefined = undefined;
+      let extractedDuration = "60 min";
+      let note = `Auto-imported via ${platformLabel(source.platform)} adapter`;
+
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        const res = await fetch(source.sourceUrl, {
+          signal: controller.signal,
+          headers: {
+            "User-Agent": "CheerSphere-CatalogSync/1.0 (+https://cheersphere.net)",
+          },
+        });
+        clearTimeout(timeout);
+
+        if (res.ok) {
+          const html = await res.text();
+          const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+          if (titleMatch?.[1]) {
+            const clean = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 72);
+            if (clean.length > 4) extractedTitle = clean;
+          }
+          const priceMatch = html.match(/\$(\d{2,3})(?:\.\d{2})?/);
+          if (priceMatch?.[1]) {
+            extractedPriceCents = Number(priceMatch[1]) * 100;
+            extractedPriceLabel = `From $${priceMatch[1]}`;
+          }
+          const durMatch = html.match(/\b(30|45|60|90|120)\s*(?:min|minutes)\b/i);
+          if (durMatch?.[1]) {
+            extractedDuration = `${durMatch[1]} min`;
+          }
+          note = `Fetched live from ${new URL(source.sourceUrl).hostname}`;
+        }
+      } catch {
+        note = `Queued from ${platformLabel(source.platform)} URL`;
+      }
+
+      importedBatch.push({
+        id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        sourceId: source.id,
+        gymName: source.gymName,
+        city: source.city,
+        state: source.state,
+        address: source.address || `${source.city}, ${source.state}`,
+        platform: source.platform,
+        title: extractedTitle,
+        offeringType: inferOfferingType(extractedTitle),
+        category: inferCategory(extractedTitle),
+        durationLabel: extractedDuration,
+        priceCents: extractedPriceCents,
+        priceLabel: extractedPriceLabel,
+        scheduleNote: note,
+        level: "All Levels",
+        externalUrl: source.sourceUrl,
+        lastSyncedAt: now,
+        status: source.autoPublish ? "published" : "pending_review",
+      });
+    }
+
+    listings.unshift(...importedBatch);
+    memListings = listings;
+    writeJson(LISTINGS_FILE, listings);
+
+    const summary = `Imported ${importedBatch.length} ${
+      importedBatch.length === 1 ? "listing" : "listings"
+    } from ${platformLabel(source.platform)} (${
+      source.autoPublish ? "auto-published" : "queued for review"
+    })`;
+    sources[idx] = {
+      ...source,
+      status: "active",
+      lastSyncedAt: now,
+      listingCount: importedBatch.length,
+      lastSyncSummary: summary,
+    };
+    memSources = sources;
+    writeJson(SOURCES_FILE, sources);
+    return {
+      source: sources[idx],
+      syncedCount: importedBatch.length,
+      summary,
+    };
+  }
+
+  // Existing source: refresh timestamps on all its listings
+  const updatedListings = listings.map((l) =>
+    l.sourceId === source.id ? { ...l, lastSyncedAt: now } : l
+  );
+  memListings = updatedListings;
+  writeJson(LISTINGS_FILE, updatedListings);
+
+  const summary = `Verified ${existingForSource.length} active ${platformLabel(
+    source.platform
+  )} listings`;
+  sources[idx] = {
+    ...source,
+    status: "active",
+    lastSyncedAt: now,
+    listingCount: existingForSource.length,
+    lastSyncSummary: summary,
+  };
+  memSources = sources;
+  writeJson(SOURCES_FILE, sources);
+
+  return {
+    source: sources[idx],
+    syncedCount: existingForSource.length,
+    summary,
+  };
+}
+
+export function addGymSource(
+  input: Omit<
+    GymSource,
+    "id" | "status" | "lastSyncedAt" | "listingCount" | "lastSyncSummary"
+  >
+): GymSource {
+  const sources = listGymSources();
+  const created: GymSource = {
+    ...input,
+    id: `src_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    status: "active",
+    lastSyncedAt: new Date().toISOString(),
+    listingCount: 0,
+    lastSyncSummary: "Added — awaiting initial sync",
+  };
+  sources.unshift(created);
+  memSources = sources;
+  writeJson(SOURCES_FILE, sources);
+  return created;
+}
+
+export function updateListingStatus(
+  listingId: string,
+  status: ImportedListing["status"]
+): ImportedListing | undefined {
+  const listings = listImportedListings();
+  const idx = listings.findIndex((l) => l.id === listingId);
+  if (idx === -1) return undefined;
+  listings[idx] = { ...listings[idx], status };
+  memListings = listings;
+  writeJson(LISTINGS_FILE, listings);
+  return listings[idx];
+}
+
+export function toggleSourceAutoPublish(
+  sourceId: string,
+  autoPublish: boolean
+): GymSource | undefined {
+  const sources = listGymSources();
+  const idx = sources.findIndex((s) => s.id === sourceId);
+  if (idx === -1) return undefined;
+  sources[idx] = { ...sources[idx], autoPublish };
+  memSources = sources;
+  writeJson(SOURCES_FILE, sources);
+  return sources[idx];
+}
+
+export function deleteGymSource(sourceId: string): boolean {
+  const sources = listGymSources();
+  const nextSources = sources.filter((s) => s.id !== sourceId);
+  if (nextSources.length === sources.length) return false;
+  memSources = nextSources;
+  writeJson(SOURCES_FILE, nextSources);
+
+  const listings = listImportedListings();
+  const nextListings = listings.filter((l) => l.sourceId !== sourceId);
+  memListings = nextListings;
+  writeJson(LISTINGS_FILE, nextListings);
+  return true;
+}

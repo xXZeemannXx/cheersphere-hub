@@ -1,11 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import {
+  dbDeleteGymSource,
+  dbListGymSources,
+  dbListImportedListings,
+  dbUpsertGymSource,
+  dbUpsertImportedListings,
+} from "@/lib/supabaseDb";
+import {
   addGymSource,
   deleteGymSource,
   detectPlatformFromUrl,
   geocodeLocation,
-  listGymSources,
   listImportedListings,
   syncGymSourceById,
   toggleSourceAutoPublish,
@@ -16,9 +22,14 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const onlyPublished = searchParams.get("published") === "1";
 
+  const [sources, listings] = await Promise.all([
+    dbListGymSources(),
+    dbListImportedListings(onlyPublished),
+  ]);
+
   return NextResponse.json({
-    sources: listGymSources(),
-    listings: listImportedListings(onlyPublished),
+    sources,
+    listings,
   });
 }
 
@@ -82,12 +93,17 @@ export async function POST(request: NextRequest) {
     });
 
     const syncResult = await syncGymSourceById(source.id);
+    await dbUpsertGymSource(syncResult.source);
+    const allLocalListings = listImportedListings(false);
+    await dbUpsertImportedListings(
+      allLocalListings.filter((l) => l.sourceId === source.id)
+    );
 
     return NextResponse.json({
       source: syncResult.source,
       syncedCount: syncResult.syncedCount,
       summary: syncResult.summary,
-      listings: listImportedListings(false),
+      listings: await dbListImportedListings(false),
     });
   } catch (err) {
     console.error("Importer POST error:", err);
@@ -123,6 +139,7 @@ export async function PATCH(request: NextRequest) {
       if (!updated) {
         return NextResponse.json({ error: "Listing not found" }, { status: 404 });
       }
+      await dbUpsertImportedListings([updated]);
       return NextResponse.json({ listing: updated });
     }
 
@@ -131,6 +148,7 @@ export async function PATCH(request: NextRequest) {
       if (!updated) {
         return NextResponse.json({ error: "Source not found" }, { status: 404 });
       }
+      await dbUpsertGymSource(updated);
       return NextResponse.json({ source: updated });
     }
 
@@ -157,13 +175,15 @@ export async function DELETE(request: NextRequest) {
   if (!sourceId) {
     return NextResponse.json({ error: "sourceId is required" }, { status: 400 });
   }
-  const removed = deleteGymSource(sourceId);
-  if (!removed) {
-    return NextResponse.json({ error: "Source not found" }, { status: 404 });
-  }
+  deleteGymSource(sourceId);
+  await dbDeleteGymSource(sourceId);
+  const [sources, listings] = await Promise.all([
+    dbListGymSources(),
+    dbListImportedListings(false),
+  ]);
   return NextResponse.json({
     removed: true,
-    sources: listGymSources(),
-    listings: listImportedListings(false),
+    sources,
+    listings,
   });
 }

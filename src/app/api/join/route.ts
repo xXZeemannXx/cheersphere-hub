@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addSubmission, listSubmissions } from "@/lib/importer";
+import { dbAddSubmission, dbListSubmissions } from "@/lib/supabaseDb";
 
 export async function GET() {
-  return NextResponse.json({ submissions: listSubmissions() });
+  return NextResponse.json({ submissions: await dbListSubmissions() });
 }
 
 export async function POST(request: NextRequest) {
@@ -24,13 +24,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const created = addSubmission({
+    const created = await dbAddSubmission({
       id: `sub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       type: body.type === "gym" ? "gym" : "coach",
       name: body.name.trim(),
       email: body.email.trim(),
-      city: body.city?.trim() || "New Jersey",
-      state: body.state?.trim() || "NJ",
+      city: body.city?.trim() || "United States",
+      state: body.state?.trim() || "US",
       gymOrUrl: body.gymOrUrl?.trim() || "",
       details: body.details?.trim() || "",
       createdAt: new Date().toISOString(),

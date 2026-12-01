@@ -2,11 +2,13 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  dbReadAnalytics,
+  dbSaveAnalytics,
+  PlatformAnalyticsData,
+} from "@/lib/supabaseDb";
 
-interface AnalyticsData {
-  outboundClicks30d: number;
-  unmetSearches: { query: string; searches: number; lastSearchedAt: string }[];
-}
+type AnalyticsData = PlatformAnalyticsData;
 
 const DATA_DIR =
   process.env.VERCEL || process.env.NETLIFY
@@ -46,7 +48,8 @@ function saveAnalytics(data: AnalyticsData): void {
 }
 
 export async function GET() {
-  return NextResponse.json(readAnalytics());
+  const fromDb = await dbReadAnalytics();
+  return NextResponse.json(fromDb || readAnalytics());
 }
 
 export async function POST(request: NextRequest) {
@@ -55,11 +58,12 @@ export async function POST(request: NextRequest) {
       type?: "referral_click" | "unmet_search";
       query?: string;
     };
-    const data = readAnalytics();
+    const data = (await dbReadAnalytics()) || readAnalytics();
 
     if (body.type === "referral_click") {
       data.outboundClicks30d += 1;
       saveAnalytics(data);
+      await dbSaveAnalytics(data);
     } else if (body.type === "unmet_search" && body.query?.trim()) {
       const q = body.query.trim();
       const existing = data.unmetSearches.find(
@@ -79,6 +83,7 @@ export async function POST(request: NextRequest) {
         .sort((a, b) => b.searches - a.searches)
         .slice(0, 10);
       saveAnalytics(data);
+      await dbSaveAnalytics(data);
     }
 
     return NextResponse.json(data);

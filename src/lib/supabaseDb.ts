@@ -18,7 +18,21 @@ import {
   listBookings as listLocalBookings,
   updateBooking as updateLocalBooking,
 } from "./store";
-import { Booking, Coach, GymLocation, Service } from "./types";
+import {
+  addSubmission as addLocalSubmission,
+  listGymSources as listLocalGymSources,
+  listImportedListings as listLocalImportedListings,
+  listSubmissions as listLocalSubmissions,
+} from "./importer";
+import {
+  Booking,
+  Coach,
+  CoachSubmission,
+  GymLocation,
+  GymSource,
+  ImportedListing,
+  Service,
+} from "./types";
 
 /**
  * Coaches — Supabase Postgres with seamless local store fallback
@@ -285,5 +299,203 @@ export async function dbUpdateBooking(
   } catch (err) {
     console.error("Supabase dbUpdateBooking fallback:", err);
     return localUpdated;
+  }
+}
+
+/**
+ * Gym Sources — Supabase Postgres with local fallback
+ */
+export async function dbListGymSources(): Promise<GymSource[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLocalGymSources();
+
+  try {
+    const { data, error } = await admin.from("gym_sources").select("data");
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const seed = listLocalGymSources();
+      if (seed.length > 0) {
+        await admin.from("gym_sources").upsert(
+          seed.map((s) => ({ id: s.id, data: s })),
+          { onConflict: "id" }
+        );
+      }
+      return seed;
+    }
+
+    return data.map((r) => r.data as GymSource);
+  } catch (err) {
+    console.error("Supabase dbListGymSources fallback:", err);
+    return listLocalGymSources();
+  }
+}
+
+export async function dbUpsertGymSource(source: GymSource): Promise<void> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return;
+  try {
+    await admin.from("gym_sources").upsert(
+      { id: source.id, data: source, updated_at: new Date().toISOString() },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbUpsertGymSource fallback:", err);
+  }
+}
+
+export async function dbDeleteGymSource(sourceId: string): Promise<void> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return;
+  try {
+    await admin.from("imported_listings").delete().eq("source_id", sourceId);
+    await admin.from("gym_sources").delete().eq("id", sourceId);
+  } catch (err) {
+    console.error("Supabase dbDeleteGymSource fallback:", err);
+  }
+}
+
+/**
+ * Imported Listings — Supabase Postgres with local fallback
+ */
+export async function dbListImportedListings(
+  onlyPublished = false
+): Promise<ImportedListing[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLocalImportedListings(onlyPublished);
+
+  try {
+    const { data, error } = await admin.from("imported_listings").select("data");
+    if (error) throw error;
+
+    let all: ImportedListing[];
+    if (!data || data.length === 0) {
+      all = listLocalImportedListings(false);
+      if (all.length > 0) {
+        await admin.from("imported_listings").upsert(
+          all.map((l) => ({
+            id: l.id,
+            source_id: l.sourceId,
+            status: l.status,
+            data: l,
+          })),
+          { onConflict: "id" }
+        );
+      }
+    } else {
+      all = data.map((r) => r.data as ImportedListing);
+    }
+
+    return onlyPublished ? all.filter((l) => l.status === "published") : all;
+  } catch (err) {
+    console.error("Supabase dbListImportedListings fallback:", err);
+    return listLocalImportedListings(onlyPublished);
+  }
+}
+
+export async function dbUpsertImportedListings(
+  listings: ImportedListing[]
+): Promise<void> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin || listings.length === 0) return;
+  try {
+    await admin.from("imported_listings").upsert(
+      listings.map((l) => ({
+        id: l.id,
+        source_id: l.sourceId,
+        status: l.status,
+        data: l,
+        updated_at: new Date().toISOString(),
+      })),
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbUpsertImportedListings fallback:", err);
+  }
+}
+
+/**
+ * Pending Coach & Gym Portal Submissions — Supabase Postgres with local fallback
+ */
+export async function dbListSubmissions(): Promise<CoachSubmission[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLocalSubmissions();
+
+  try {
+    const { data, error } = await admin
+      .from("submissions")
+      .select("data")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map((r) => r.data as CoachSubmission);
+  } catch (err) {
+    console.error("Supabase dbListSubmissions fallback:", err);
+    return listLocalSubmissions();
+  }
+}
+
+export async function dbAddSubmission(
+  sub: CoachSubmission
+): Promise<CoachSubmission> {
+  addLocalSubmission(sub);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return sub;
+
+  try {
+    await admin.from("submissions").upsert(
+      {
+        id: sub.id,
+        type: sub.type,
+        data: sub,
+        created_at: sub.createdAt,
+      },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbAddSubmission fallback:", err);
+  }
+  return sub;
+}
+
+/**
+ * Platform Analytics — Supabase Postgres with local fallback
+ */
+export interface PlatformAnalyticsData {
+  outboundClicks30d: number;
+  unmetSearches: { query: string; searches: number; lastSearchedAt: string }[];
+}
+
+export async function dbReadAnalytics(): Promise<PlatformAnalyticsData | null> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return null;
+  try {
+    const { data, error } = await admin
+      .from("app_analytics")
+      .select("data")
+      .eq("id", "global")
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.data) {
+      return { outboundClicks30d: 0, unmetSearches: [] };
+    }
+    return data.data as PlatformAnalyticsData;
+  } catch (err) {
+    console.error("Supabase dbReadAnalytics fallback:", err);
+    return null;
+  }
+}
+
+export async function dbSaveAnalytics(
+  payload: PlatformAnalyticsData
+): Promise<void> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return;
+  try {
+    await admin.from("app_analytics").upsert(
+      { id: "global", data: payload, updated_at: new Date().toISOString() },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbSaveAnalytics fallback:", err);
   }
 }

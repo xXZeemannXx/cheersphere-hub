@@ -100,3 +100,40 @@ alter table public.bookings enable row level security;
 
 create index if not exists idx_bookings_coach_email
   on public.bookings (coach_id, lower(contact_email));
+
+-- 5. Gym Portal Sources (Auto-Importer)
+create table if not exists public.gym_sources (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.gym_sources enable row level security;
+create policy "Gym sources are publicly readable" on public.gym_sources for select using (true);
+
+-- 6. Imported Gym Listings
+create table if not exists public.imported_listings (
+  id text primary key,
+  source_id text not null,
+  status text not null default 'published',
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.imported_listings enable row level security;
+create policy "Imported listings are publicly readable" on public.imported_listings for select using (true);
+
+-- 7. Pending Coach & Gym Portal Approval Submissions
+create table if not exists public.submissions (
+  id text primary key,
+  type text not null,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+alter table public.submissions enable row level security;
+
+-- 8. Platform Analytics (Referral clicks & unmet parent searches)
+create table if not exists public.app_analytics (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.app_analytics enable row level security;

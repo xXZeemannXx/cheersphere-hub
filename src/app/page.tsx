@@ -14,22 +14,28 @@ import {
   formatPrice,
   getLowestPriceCents,
 } from "@/lib/data";
-import { listLiveCoaches } from "@/lib/coachStore";
-import { listImportedListings } from "@/lib/importer";
+import {
+  dbListAllServices,
+  dbListCoaches,
+  dbListImportedListings,
+} from "@/lib/supabaseDb";
 import { HeroSearch } from "@/components/HeroSearch";
 import { Reveal } from "@/components/Reveal";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
-  const publishedExternal = listImportedListings(true);
-  const liveCoaches = listLiveCoaches();
+export default async function HomePage() {
+  const [publishedExternal, liveCoaches, liveServices] = await Promise.all([
+    dbListImportedListings(true),
+    dbListCoaches(),
+    dbListAllServices(),
+  ]);
 
   const classesCount = publishedExternal.filter(
     (l) => l.offeringType === "Class & Team"
   ).length;
   const lessonsCount =
-    SERVICES.length +
+    liveServices.length +
     publishedExternal.filter((l) => l.offeringType === "Private Lesson").length;
   const clinicsAndRentalsCount = publishedExternal.filter(
     (l) =>

@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Search,
   ShieldCheck,
   User,
   Wallet,
@@ -20,6 +21,7 @@ import {
   COACHES,
   LOCATIONS,
   SERVICES,
+  SKILL_CATEGORIES,
   formatPrice,
   getCoachById,
   getServiceById,
@@ -68,6 +70,12 @@ export function BookingWizard() {
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
   const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
   const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
+  const [lessonSearch, setLessonSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [coachFilterId, setCoachFilterId] = useState<string>(
+    searchParams.get("coach") || ""
+  );
+  const [visibleLimit, setVisibleLimit] = useState<number>(6);
 
   useEffect(() => {
     Promise.all([
@@ -88,6 +96,34 @@ export function BookingWizard() {
       })
       .catch(() => {});
   }, []);
+
+  const filteredServices = useMemo(() => {
+    const q = lessonSearch.trim().toLowerCase();
+    return liveServices.filter((s) => {
+      if (coachFilterId && s.coachId !== coachFilterId) return false;
+      if (categoryFilter !== "All" && s.category !== categoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      const sCoach = liveCoaches.find((c) => c.id === s.coachId);
+      const sGyms = s.locationIds
+        .map((id) => liveLocations.find((l) => l.id === id))
+        .filter(Boolean)
+        .map((l) => `${l!.name} ${l!.city} ${l!.state}`)
+        .join(" ");
+      const haystack = `${s.title} ${s.category} ${s.subcategory || ""} ${
+        sCoach?.name || ""
+      } ${sCoach?.city || ""} ${sGyms}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [
+    liveServices,
+    liveCoaches,
+    liveLocations,
+    lessonSearch,
+    categoryFilter,
+    coachFilterId,
+  ]);
 
   const [serviceId, setServiceId] = useState(initialServiceId);
   const service = useMemo(
@@ -346,53 +382,132 @@ export function BookingWizard() {
             }`}
           >
             <div>
-              <h2 className="font-display font-bold text-xl text-slate-900">
-                1. Choose a CheerSphere coach lesson
-              </h2>
-              <p className="text-sm text-slate-500 mt-1">
-                Book directly with participating coaches — free to reserve, pay
-                your coach directly.
-              </p>
-
-              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {liveServices.map((s) => {
-                  const sCoach =
-                    liveCoaches.find((c) => c.id === s.coachId) ||
-                    getCoachById(s.coachId);
-                  const selected = s.id === service.id;
-                  return (
-                    <button
-                      key={s.id}
-                      type="button"
-                      onClick={() => {
-                        setServiceId(s.id);
-                        setSelectedDate("");
-                        setSelectedSlot(null);
-                      }}
-                      className={`text-left p-4 rounded-xl border-2 transition-all ${
-                        selected
-                          ? "border-brand-600 bg-brand-50/50 shadow-sm"
-                          : "border-slate-200 hover:border-brand-300 bg-white"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
-                          {s.category}
-                        </span>
-                        <span className="font-display font-extrabold text-sm text-slate-900">
-                          {formatPrice(s.options[0].priceCents)}+
-                        </span>
-                      </div>
-                      <p className="font-display font-bold text-base text-slate-900 mt-1">
-                        {s.title}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Coach: {sCoach?.name}
-                      </p>
-                    </button>
-                  );
-                })}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display font-bold text-xl text-slate-900">
+                    1. Choose a CheerSphere coach lesson
+                  </h2>
+                  <p className="text-sm text-slate-500 mt-1">
+                    Search by coach, skill, city, or gym — free to reserve, pay
+                    your coach directly.
+                  </p>
+                </div>
+                {coachFilterId && (
+                  <button
+                    type="button"
+                    onClick={() => setCoachFilterId("")}
+                    className="text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    Showing selected coach · Show all coaches
+                  </button>
+                )}
               </div>
+
+              {/* Scalable Search + Skill Category Filter Bar (built for 200+ coaches) */}
+              {!coachFilterId && (
+                <div className="mt-4 space-y-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={lessonSearch}
+                      onChange={(e) => {
+                        setLessonSearch(e.target.value);
+                        setVisibleLimit(6);
+                      }}
+                      placeholder="Search coach name, skill (2-man, tumbling, acro), city, or gym..."
+                      className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {["All", ...SKILL_CATEGORIES.map((c) => c.name)].map(
+                      (catName) => {
+                        const active = categoryFilter === catName;
+                        return (
+                          <button
+                            key={catName}
+                            type="button"
+                            onClick={() => {
+                              setCategoryFilter(catName);
+                              setVisibleLimit(6);
+                            }}
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                              active
+                                ? "bg-brand-600 border-brand-600 text-white"
+                                : "bg-white border-slate-200 text-slate-600 hover:border-brand-300"
+                            }`}
+                          >
+                            {catName}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {filteredServices.length === 0 ? (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                  No lessons match that filter yet. Try clearing your search or
+                  switching categories.
+                </div>
+              ) : (
+                <>
+                  <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {filteredServices.slice(0, visibleLimit).map((s) => {
+                      const sCoach =
+                        liveCoaches.find((c) => c.id === s.coachId) ||
+                        getCoachById(s.coachId);
+                      const selected = s.id === service.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setServiceId(s.id);
+                            setSelectedDate("");
+                            setSelectedSlot(null);
+                          }}
+                          className={`text-left p-4 rounded-xl border-2 transition-all ${
+                            selected
+                              ? "border-brand-600 bg-brand-50/50 shadow-sm"
+                              : "border-slate-200 hover:border-brand-300 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700 truncate">
+                              {s.category}
+                              {s.subcategory ? ` · ${s.subcategory}` : ""}
+                            </span>
+                            <span className="font-display font-extrabold text-sm text-slate-900 shrink-0">
+                              {formatPrice(s.options[0].priceCents)}+
+                            </span>
+                          </div>
+                          <p className="font-display font-bold text-base text-slate-900 mt-1">
+                            {s.title}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            Coach: {sCoach?.name}
+                            {sCoach?.city ? ` · ${sCoach.city}, ${sCoach.state}` : ""}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {filteredServices.length > visibleLimit && (
+                    <div className="mt-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setVisibleLimit((n) => n + 6)}
+                        className="px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                      >
+                        Show more lessons ({filteredServices.length - visibleLimit}{" "}
+                        more)
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
             <div>

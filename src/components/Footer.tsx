@@ -1,8 +1,29 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MapPin, Mail, ShieldCheck } from "lucide-react";
 import { LOCATIONS } from "@/lib/data";
+import { GymLocation } from "@/lib/types";
 
 export function Footer() {
+  const [recentLocations, setRecentLocations] = useState<GymLocation[]>(
+    [...LOCATIONS].reverse().slice(0, 3)
+  );
+
+  useEffect(() => {
+    fetch("/api/locations")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.locations) && data.locations.length > 0) {
+          setRecentLocations(
+            [...(data.locations as GymLocation[])].reverse().slice(0, 3)
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <footer className="bg-brand-950 text-slate-300 border-t border-slate-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-14">
@@ -129,10 +150,10 @@ export function Footer() {
           {/* Locations */}
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">
-              NJ Training Locations
+              Recently Added Training Locations
             </h3>
             <ul className="space-y-3 text-sm">
-              {LOCATIONS.map((loc) => (
+              {recentLocations.map((loc) => (
                 <li key={loc.id} className="flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />
                   <div>

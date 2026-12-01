@@ -8,12 +8,15 @@ import {
   Eye,
   EyeOff,
   Globe,
+  Lock,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
 } from "lucide-react";
 import { GymSource, ImportedListing } from "@/lib/types";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { isOwnerAdminEmail } from "@/lib/admin";
 
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -29,6 +32,9 @@ function formatRelativeTime(iso: string): string {
 }
 
 export default function ImporterPage() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [sources, setSources] = useState<GymSource[]>([]);
   const [listings, setListings] = useState<ImportedListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,6 +63,23 @@ export default function ImporterPage() {
 
   useEffect(() => {
     loadData();
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      setIsAdmin(true);
+      setAuthChecked(true);
+      return;
+    }
+    supabase.auth.getSession().then(({ data }) => {
+      setIsAdmin(isOwnerAdminEmail(data.session?.user?.email));
+      setAuthChecked(true);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
+      setIsAdmin(isOwnerAdminEmail(session?.user?.email));
+      setAuthChecked(true);
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   async function handleAddSource(e: React.FormEvent) {
@@ -159,6 +182,48 @@ export default function ImporterPage() {
   }
 
   const publishedCount = listings.filter((l) => l.status === "published").length;
+
+  if (!authChecked) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center text-sm text-slate-500">
+        Verifying Admin access...
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-elevated p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="font-display font-extrabold text-2xl text-slate-900">
+            Admin-Only Portal Importer
+          </h1>
+          <p className="text-sm text-slate-600">
+            Only CheerSphere Admins can add, approve, or sync external gym
+            booking portals. Gym owners can submit their portal link from their
+            Account workspace.
+          </p>
+          <div className="flex flex-wrap justify-center gap-3 pt-1">
+            <Link
+              href="/account"
+              className="px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+            >
+              Sign In / Account
+            </Link>
+            <Link
+              href="/browse"
+              className="px-4 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-semibold"
+            >
+              Back to Explore
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">

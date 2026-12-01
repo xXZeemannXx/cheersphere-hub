@@ -49,12 +49,6 @@ export function Footer() {
             >
               Admin &amp; Coach Hub
             </Link>
-            <Link
-              href="/importer"
-              className="hover:text-white transition-colors text-slate-400"
-            >
-              Auto-Importer
-            </Link>
           </div>
         </div>
 
@@ -115,10 +109,10 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/browse?category=Flyer%20%26%20Flexibility"
+                  href="/browse?category=Flyer%20Training"
                   className="hover:text-white transition-colors"
                 >
-                  Flyer Flexibility
+                  Flyer Training
                 </Link>
               </li>
               <li>
@@ -177,14 +171,6 @@ export function Footer() {
                   className="hover:text-white transition-colors"
                 >
                   Admin &amp; Coach Hub
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/importer"
-                  className="hover:text-white transition-colors"
-                >
-                  Auto-Importer Console
                 </Link>
               </li>
               <li className="pt-1">

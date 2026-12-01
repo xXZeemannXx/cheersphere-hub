@@ -62,6 +62,13 @@ function AccountPortalInner() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
 
+  // Gym Portal Approval Request (when signed in as Gym Owner)
+  const [portalSubmitUrl, setPortalSubmitUrl] = useState("");
+  const [portalSubmitting, setPortalSubmitting] = useState(false);
+  const [portalSubmittedMsg, setPortalSubmittedMsg] = useState<string | null>(
+    null
+  );
+
   // Gym Floor Rental quick-list form (when signed in as Gym Owner)
   const [rentalTitle, setRentalTitle] = useState("Full 9-Panel Spring Floor Rental");
   const [rentalDuration, setRentalDuration] = useState("60 min");
@@ -258,6 +265,36 @@ function AccountPortalInner() {
       // ignore
     }
     setAccount(null);
+  }
+
+  async function handleSubmitGymPortalForApproval(e: React.FormEvent) {
+    e.preventDefault();
+    if (!account || !portalSubmitUrl.trim()) return;
+    setPortalSubmitting(true);
+    setPortalSubmittedMsg(null);
+    try {
+      const res = await fetch("/api/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "gym",
+          name: account.gymName || account.name,
+          email: account.email,
+          city: account.city,
+          gymOrUrl: portalSubmitUrl.trim(),
+          details:
+            "Gym Owner submitted booking portal URL for Admin verification & approval before publishing.",
+        }),
+      });
+      if (res.ok) {
+        setPortalSubmittedMsg(
+          "Submitted for Admin review! Our team will verify your portal link and activate your live gym sync shortly."
+        );
+        setPortalSubmitUrl("");
+      }
+    } finally {
+      setPortalSubmitting(false);
+    }
   }
 
   async function handlePublishRental(e: React.FormEvent) {
@@ -464,9 +501,52 @@ function AccountPortalInner() {
           </div>
         )}
 
-        {/* GYM OWNER VIEW — RENT OUT SPACE + AUTO-SYNC */}
+        {/* GYM OWNER VIEW — PORTAL APPROVAL REQUEST + RENT OUT SPACE */}
         {account.role === "gym" && (
           <div className="space-y-6">
+            {/* Submit Booking Portal URL for Admin Verification */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8">
+              <div className="flex items-center gap-2 mb-1">
+                <Globe className="w-5 h-5 text-brand-600" />
+                <h2 className="font-display font-bold text-xl text-slate-900">
+                  Connect Your Gym Booking Portal (Admin Verified)
+                </h2>
+              </div>
+              <p className="text-sm text-slate-600 mb-4">
+                Enter your Acuity, iClassPro, Jackrabbit, or GoMotion link
+                below. It will be sent to the CheerSphere Admin team to verify
+                your link is formatted properly before going live on Explore.
+              </p>
+
+              {portalSubmittedMsg && (
+                <div className="mb-4 rounded-xl bg-emerald-50 border border-emerald-200 p-3.5 text-sm text-emerald-900 font-medium">
+                  {portalSubmittedMsg}
+                </div>
+              )}
+
+              <form
+                onSubmit={handleSubmitGymPortalForApproval}
+                className="flex flex-col sm:flex-row gap-3"
+              >
+                <input
+                  type="url"
+                  required
+                  value={portalSubmitUrl}
+                  onChange={(e) => setPortalSubmitUrl(e.target.value)}
+                  placeholder="https://app.acuityscheduling.com/... or https://portal.iclasspro.com/..."
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={portalSubmitting}
+                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm shrink-0 disabled:opacity-60"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  {portalSubmitting ? "Submitting..." : "Submit for Admin Approval"}
+                </button>
+              </form>
+            </div>
+
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8">
               <div className="flex items-center gap-2 mb-1">
                 <Building2 className="w-5 h-5 text-brand-600" />
@@ -543,14 +623,7 @@ function AccountPortalInner() {
                     className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
                   />
                 </div>
-                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
-                  <Link
-                    href="/importer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
-                  >
-                    <Globe className="w-4 h-4" />
-                    Or sync your full Acuity / iClassPro catalog →
-                  </Link>
+                <div className="sm:col-span-2 flex justify-end pt-1">
                   <button
                     type="submit"
                     disabled={savingRental}
@@ -710,28 +783,20 @@ function AccountPortalInner() {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  {role === "parent"
-                    ? "Athlete Name & Level (Optional)"
-                    : role === "coach"
-                    ? "Specialties & Rate (Optional)"
-                    : "Booking Portal URL — Acuity / iClassPro (Optional)"}
-                </label>
-                <input
-                  type="text"
-                  value={extra}
-                  onChange={(e) => setExtra(e.target.value)}
-                  placeholder={
-                    role === "parent"
-                      ? "e.g. Emma, Level 4 Flyer"
-                      : role === "coach"
-                      ? "e.g. Coed Stunting & Tumbling · $100/hr"
-                      : "https://portal.iclasspro.com/..."
-                  }
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-                />
-              </div>
+              {role === "parent" && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Athlete Name &amp; Level (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={extra}
+                    onChange={(e) => setExtra(e.target.value)}
+                    placeholder="e.g. Emma, Level 4 Flyer"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  />
+                </div>
+              )}
             </>
           )}
 

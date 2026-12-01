@@ -6,7 +6,9 @@ export const OWNER_ADMIN_EMAILS = [
 export const COACH_ACCOUNT_EMAIL_MAP: Record<string, string> = {
   "zachjlemunyon@gmail.com": "zach-lemunyon",
   "zach@cheersphere.net": "zach-lemunyon",
+  "antonella.rinaldo27@gmail.com": "antonella-rinaldo",
   "antonella@cheersphere.net": "antonella-rinaldo",
+  "teddybarr7@gmail.com": "theodore-barr",
   "theodore@cheersphere.net": "theodore-barr",
 };
 

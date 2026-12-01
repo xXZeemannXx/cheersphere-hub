@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyRequestUser } from "@/lib/serverAuth";
 import {
   addGymSource,
   deleteGymSource,
@@ -23,6 +24,17 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin) {
+      return NextResponse.json(
+        { error: "Admin access required to add gym portals." },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json()) as {
       gymName?: string;
       city?: string;
@@ -88,6 +100,17 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin) {
+      return NextResponse.json(
+        { error: "Admin access required to update gym listings." },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json()) as {
       listingId?: string;
       status?: "published" | "pending_review" | "hidden";
@@ -118,6 +141,17 @@ export async function PATCH(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
+  const auth = await verifyRequestUser(request);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (!auth.isAdmin) {
+    return NextResponse.json(
+      { error: "Admin access required to remove gym portals." },
+      { status: 403 }
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const sourceId = searchParams.get("sourceId");
   if (!sourceId) {

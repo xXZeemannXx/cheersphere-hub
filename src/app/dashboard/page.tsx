@@ -56,6 +56,7 @@ import {
 import { formatTime12h } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 const DAY_NAMES = [
@@ -371,7 +372,7 @@ export default function CoachDashboardPage() {
   }, [sources, listings, bookings, coaches, outboundClicks30d]);
 
   async function handleTogglePaid(id: string) {
-    const res = await fetch(`/api/bookings/${id}`, {
+    const res = await authFetch(`/api/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "toggle_paid" }),
@@ -385,7 +386,7 @@ export default function CoachDashboardPage() {
   }
 
   async function handleToggleFlag(id: string) {
-    const res = await fetch(`/api/bookings/${id}`, {
+    const res = await authFetch(`/api/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -436,7 +437,7 @@ export default function CoachDashboardPage() {
     setSavingProfile(true);
     setProfileSavedMsg(null);
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -500,7 +501,7 @@ export default function CoachDashboardPage() {
           return;
         }
 
-        const locRes = await fetch("/api/locations", {
+        const locRes = await authFetch("/api/locations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -543,7 +544,7 @@ export default function CoachDashboardPage() {
         new Set([...(activeCoach.locationIds || []), resolvedLocationId])
       );
 
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -573,7 +574,7 @@ export default function CoachDashboardPage() {
       (_, i) => i !== index
     );
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -594,7 +595,7 @@ export default function CoachDashboardPage() {
   }
 
   async function handleCancelBooking(id: string) {
-    const res = await fetch(`/api/bookings/${id}`, {
+    const res = await authFetch(`/api/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "cancel" }),
@@ -631,7 +632,7 @@ export default function CoachDashboardPage() {
     ].sort((a, b) => a.date.localeCompare(b.date));
 
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -658,7 +659,7 @@ export default function CoachDashboardPage() {
       (b) => b.date !== dateToRemove
     );
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -748,7 +749,7 @@ export default function CoachDashboardPage() {
 
     const nextServices = [...activeCoachServices, newService];
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -782,7 +783,7 @@ export default function CoachDashboardPage() {
       (s) => s.id !== serviceIdToRemove
     );
     try {
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

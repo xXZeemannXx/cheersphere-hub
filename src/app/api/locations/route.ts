@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAddLocation, dbListLocations } from "@/lib/supabaseDb";
+import { verifyRequestUser } from "@/lib/serverAuth";
 import { GymLocation } from "@/lib/types";
 
 async function geocodeAddress(
@@ -33,6 +34,17 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin && auth.role !== "coach" && auth.role !== "gym") {
+      return NextResponse.json(
+        { error: "Only Coaches, Gyms, or Admins can add custom locations." },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json()) as {
       name?: string;
       streetAddress?: string;

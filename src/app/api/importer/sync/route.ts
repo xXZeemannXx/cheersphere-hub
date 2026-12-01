@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { verifyRequestUser } from "@/lib/serverAuth";
 import {
   listGymSources,
   listImportedListings,
@@ -20,6 +21,17 @@ export async function GET() {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin) {
+      return NextResponse.json(
+        { error: "Admin access required to trigger portal sync." },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json().catch(() => ({}))) as {
       sourceId?: string;
     };

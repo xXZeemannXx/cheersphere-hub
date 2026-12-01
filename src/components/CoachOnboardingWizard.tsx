@@ -12,6 +12,7 @@ import {
   Tag,
 } from "lucide-react";
 import { LOCATIONS, SKILL_CATEGORIES, SKILL_SUBCATEGORIES } from "@/lib/data";
+import { authFetch } from "@/lib/authFetch";
 import { GymLocation, Service, SkillCategory } from "@/lib/types";
 
 interface CoachOnboardingWizardProps {
@@ -102,7 +103,7 @@ export function CoachOnboardingWizard({
       let resolvedGymId = homeGymId;
 
       if (homeGymId === "__custom__" && customGymName.trim()) {
-        const locRes = await fetch("/api/locations", {
+        const locRes = await authFetch("/api/locations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -149,7 +150,7 @@ export function CoachOnboardingWizard({
         ],
       };
 
-      const res = await fetch("/api/coaches", {
+      const res = await authFetch("/api/coaches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -179,7 +180,7 @@ export function CoachOnboardingWizard({
       // Update service coachId to match the created coach id
       if (data.coach?.id) {
         firstLesson.coachId = data.coach.id;
-        await fetch("/api/coaches", {
+        await authFetch("/api/coaches", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

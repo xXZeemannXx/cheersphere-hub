@@ -5,6 +5,7 @@ import {
   dbListCoaches,
   dbUpdateCoach,
 } from "@/lib/supabaseDb";
+import { verifyRequestUser } from "@/lib/serverAuth";
 import { Coach } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -22,8 +23,22 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin && auth.role !== "coach") {
+      return NextResponse.json(
+        { error: "Only Coach or Admin accounts can create coach profiles." },
+        { status: 403 }
+      );
+    }
+
     const body = (await request.json()) as Partial<Coach>;
-    if (!body.name?.trim() || !body.email?.trim()) {
+    const resolvedEmail = auth.isAdmin
+      ? body.email?.trim() || auth.email
+      : auth.email;
+    if (!body.name?.trim() || !resolvedEmail) {
       return NextResponse.json(
         { error: "Coach name and email are required" },
         { status: 400 }
@@ -32,10 +47,13 @@ export async function POST(request: NextRequest) {
 
     const existingAll = await dbListCoaches();
     const existingByEmail = existingAll.find(
-      (c) => c.email.trim().toLowerCase() === body.email!.trim().toLowerCase()
+      (c) => c.email.trim().toLowerCase() === resolvedEmail.toLowerCase()
     );
     if (existingByEmail) {
-      const updated = await dbUpdateCoach(existingByEmail.id, body);
+      const updated = await dbUpdateCoach(existingByEmail.id, {
+        ...body,
+        email: resolvedEmail,
+      });
       return NextResponse.json({ coach: updated || existingByEmail });
     }
 
@@ -80,9 +98,9 @@ export async function POST(request: NextRequest) {
       paymentMethods: body.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"],
       paymentInstructions:
         body.paymentInstructions ||
-        `Venmo ${body.instagram || "@" + slugBase} · Zelle ${body.email.trim()} · Cash at lesson`,
+        `Venmo ${body.instagram || "@" + slugBase} · Zelle ${resolvedEmail} · Cash at lesson`,
       instagram: body.instagram?.trim() || undefined,
-      email: body.email.trim(),
+      email: resolvedEmail,
       rating: 5.0,
       reviewCount: 0,
       leadTimeHours: 12,
@@ -121,6 +139,11 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
     const body = (await request.json()) as {
       id?: string;
       patch?: Partial<Coach>;
@@ -134,10 +157,24 @@ export async function PATCH(request: NextRequest) {
         { status: 400 }
       );
     }
-    const updated = await dbUpdateCoach(id, resolvedPatch);
-    if (!updated) {
+
+    const targetCoach = await dbGetCoachById(id);
+    if (!targetCoach) {
       return NextResponse.json({ error: "Coach not found" }, { status: 404 });
     }
+
+    const ownsCoach =
+      auth.isAdmin ||
+      auth.linkedCoachId === targetCoach.id ||
+      targetCoach.email.trim().toLowerCase() === auth.email;
+    if (!ownsCoach) {
+      return NextResponse.json(
+        { error: "Forbidden: you can only edit your own coach profile." },
+        { status: 403 }
+      );
+    }
+
+    const updated = await dbUpdateCoach(targetCoach.id, resolvedPatch);
     return NextResponse.json({ coach: updated });
   } catch {
     return NextResponse.json(

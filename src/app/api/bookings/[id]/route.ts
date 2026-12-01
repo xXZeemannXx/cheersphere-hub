@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbGetBookingById, dbUpdateBooking } from "@/lib/supabaseDb";
+import {
+  dbGetBookingById,
+  dbGetCoachById,
+  dbUpdateBooking,
+} from "@/lib/supabaseDb";
+import { verifyRequestUser } from "@/lib/serverAuth";
 
 export async function GET(
   _request: NextRequest,
@@ -32,6 +37,25 @@ export async function PATCH(
       paymentStatus: "cancelled",
     });
     return NextResponse.json({ booking: updated });
+  }
+
+  if (body.action === "toggle_paid" || body.action === "toggle_flag") {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    const bookingCoach = await dbGetCoachById(existing.coachId);
+    const ownsBooking =
+      auth.isAdmin ||
+      auth.linkedCoachId === existing.coachId ||
+      (bookingCoach &&
+        bookingCoach.email.trim().toLowerCase() === auth.email);
+    if (!ownsBooking) {
+      return NextResponse.json(
+        { error: "Forbidden: only the assigned coach or admin can update payment/flag status." },
+        { status: 403 }
+      );
+    }
   }
 
   if (body.action === "toggle_paid") {

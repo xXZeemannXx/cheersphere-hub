@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { GymSource, ImportedListing } from "@/lib/types";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { authFetch } from "@/lib/authFetch";
 import { isOwnerAdminEmail } from "@/lib/admin";
 
 function formatRelativeTime(iso: string): string {
@@ -88,7 +89,7 @@ export default function ImporterPage() {
     setAdding(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/importer", {
+      const res = await authFetch("/api/importer", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -119,7 +120,7 @@ export default function ImporterPage() {
     setSyncingId(sourceId);
     setFeedback(null);
     try {
-      const res = await fetch("/api/importer/sync", {
+      const res = await authFetch("/api/importer/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceId }),
@@ -139,7 +140,7 @@ export default function ImporterPage() {
     setSyncingAll(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/importer/sync", { method: "POST" });
+      const res = await authFetch("/api/importer/sync", { method: "POST" });
       const data = await res.json();
       if (res.ok) {
         setSources(data.sources || []);
@@ -155,7 +156,7 @@ export default function ImporterPage() {
 
   async function handleRemoveSource(src: GymSource) {
     setFeedback(null);
-    const res = await fetch(
+    const res = await authFetch(
       `/api/importer?sourceId=${encodeURIComponent(src.id)}`,
       { method: "DELETE" }
     );
@@ -169,7 +170,7 @@ export default function ImporterPage() {
 
   async function handleToggleListing(item: ImportedListing) {
     const nextStatus = item.status === "published" ? "hidden" : "published";
-    const res = await fetch("/api/importer", {
+    const res = await authFetch("/api/importer", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ listingId: item.id, status: nextStatus }),

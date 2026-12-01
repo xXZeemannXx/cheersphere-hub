@@ -1,0 +1,245 @@
+import { getSupabaseServerAdmin } from "./supabase";
+import {
+  getLiveCoachById,
+  listLiveCoaches,
+  sortCoachesFounderFirst,
+  updateLiveCoach,
+} from "./coachStore";
+import {
+  addLiveLocation,
+  getLiveLocationById,
+  listLiveLocations,
+} from "./locationStore";
+import {
+  createBooking as createLocalBooking,
+  getBookingById as getLocalBookingById,
+  listBookings as listLocalBookings,
+  updateBooking as updateLocalBooking,
+} from "./store";
+import { Booking, Coach, GymLocation } from "./types";
+
+/**
+ * Coaches — Supabase Postgres with seamless local store fallback
+ */
+export async function dbListCoaches(): Promise<Coach[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLiveCoaches();
+
+  try {
+    const { data, error } = await admin.from("coaches").select("data");
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const seed = listLiveCoaches();
+      await admin.from("coaches").upsert(
+        seed.map((c) => ({ id: c.id, slug: c.slug, data: c })),
+        { onConflict: "id" }
+      );
+      return seed;
+    }
+
+    return sortCoachesFounderFirst(data.map((row) => row.data as Coach));
+  } catch (err) {
+    console.error("Supabase dbListCoaches fallback:", err);
+    return listLiveCoaches();
+  }
+}
+
+export async function dbGetCoachById(idOrSlug: string): Promise<Coach | undefined> {
+  const all = await dbListCoaches();
+  return all.find((c) => c.id === idOrSlug || c.slug === idOrSlug);
+}
+
+export async function dbUpdateCoach(
+  id: string,
+  patch: Partial<Coach>
+): Promise<Coach | undefined> {
+  const localUpdated = updateLiveCoach(id, patch);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return localUpdated;
+
+  try {
+    const existing = await dbGetCoachById(id);
+    if (!existing) return localUpdated;
+    const merged: Coach = { ...existing, ...patch };
+    const { error } = await admin.from("coaches").upsert(
+      {
+        id: merged.id,
+        slug: merged.slug,
+        data: merged,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+    if (error) throw error;
+    return merged;
+  } catch (err) {
+    console.error("Supabase dbUpdateCoach fallback:", err);
+    return localUpdated;
+  }
+}
+
+/**
+ * Locations — Supabase Postgres with seamless local store fallback
+ */
+export async function dbListLocations(): Promise<GymLocation[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLiveLocations();
+
+  try {
+    const { data, error } = await admin.from("locations").select("data");
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const seed = listLiveLocations();
+      await admin.from("locations").upsert(
+        seed.map((l) => ({ id: l.id, slug: l.slug, data: l })),
+        { onConflict: "id" }
+      );
+      return seed;
+    }
+
+    return data.map((row) => row.data as GymLocation);
+  } catch (err) {
+    console.error("Supabase dbListLocations fallback:", err);
+    return listLiveLocations();
+  }
+}
+
+export async function dbGetLocationById(
+  idOrSlug: string
+): Promise<GymLocation | undefined> {
+  const all = await dbListLocations();
+  return (
+    all.find((l) => l.id === idOrSlug || l.slug === idOrSlug) ||
+    getLiveLocationById(idOrSlug)
+  );
+}
+
+export async function dbAddLocation(location: GymLocation): Promise<GymLocation> {
+  addLiveLocation(location);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return location;
+
+  try {
+    await admin.from("locations").upsert(
+      {
+        id: location.id,
+        slug: location.slug,
+        data: location,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbAddLocation fallback:", err);
+  }
+  return location;
+}
+
+/**
+ * Bookings — Supabase Postgres with seamless local store fallback
+ */
+export async function dbListBookings(): Promise<Booking[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLocalBookings();
+
+  try {
+    const { data, error } = await admin
+      .from("bookings")
+      .select("data")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+
+    if (!data || data.length === 0) {
+      const seed = listLocalBookings();
+      if (seed.length > 0) {
+        await admin.from("bookings").upsert(
+          seed.map((b) => ({
+            id: b.id,
+            confirmation_code: b.confirmationCode,
+            coach_id: b.coachId,
+            contact_email: b.contactEmail,
+            status: b.status,
+            data: b,
+            created_at: b.createdAt,
+          })),
+          { onConflict: "id" }
+        );
+      }
+      return seed;
+    }
+
+    return data.map((row) => row.data as Booking);
+  } catch (err) {
+    console.error("Supabase dbListBookings fallback:", err);
+    return listLocalBookings();
+  }
+}
+
+export async function dbGetBookingById(
+  idOrCode: string
+): Promise<Booking | undefined> {
+  const all = await dbListBookings();
+  const q = idOrCode.trim().toLowerCase();
+  return (
+    all.find(
+      (b) => b.id.toLowerCase() === q || b.confirmationCode.toLowerCase() === q
+    ) || getLocalBookingById(idOrCode)
+  );
+}
+
+export async function dbCreateBooking(booking: Booking): Promise<Booking> {
+  createLocalBooking(booking);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return booking;
+
+  try {
+    await admin.from("bookings").upsert(
+      {
+        id: booking.id,
+        confirmation_code: booking.confirmationCode,
+        coach_id: booking.coachId,
+        contact_email: booking.contactEmail,
+        status: booking.status,
+        data: booking,
+        created_at: booking.createdAt,
+      },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbCreateBooking fallback:", err);
+  }
+  return booking;
+}
+
+export async function dbUpdateBooking(
+  id: string,
+  patch: Partial<Booking>
+): Promise<Booking | undefined> {
+  const localUpdated = updateLocalBooking(id, patch);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return localUpdated;
+
+  try {
+    const existing = await dbGetBookingById(id);
+    if (!existing) return localUpdated;
+    const merged: Booking = { ...existing, ...patch };
+    await admin.from("bookings").upsert(
+      {
+        id: merged.id,
+        confirmation_code: merged.confirmationCode,
+        coach_id: merged.coachId,
+        contact_email: merged.contactEmail,
+        status: merged.status,
+        data: merged,
+        created_at: merged.createdAt,
+      },
+      { onConflict: "id" }
+    );
+    return merged;
+  } catch (err) {
+    console.error("Supabase dbUpdateBooking fallback:", err);
+    return localUpdated;
+  }
+}

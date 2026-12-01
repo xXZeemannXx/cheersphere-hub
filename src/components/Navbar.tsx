@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CalendarCheck,
   ChevronRight,
@@ -12,6 +12,7 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 const NAV_LINKS = [
   { href: "/browse", label: "Explore", icon: Compass },
@@ -28,6 +29,39 @@ const MOBILE_NAV_LINKS = [
 export function Navbar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signedInFirstName, setSignedInFirstName] = useState<string | null>(
+    null
+  );
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    function updateName(user: {
+      email?: string;
+      user_metadata?: Record<string, string>;
+    } | null) {
+      if (!user) {
+        setSignedInFirstName(null);
+        return;
+      }
+      const rawName =
+        user.user_metadata?.full_name || user.email?.split("@")[0] || "Account";
+      setSignedInFirstName(rawName.split(" ")[0]);
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      updateName(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      updateName(session?.user ?? null);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   return (
     <>
@@ -71,7 +105,14 @@ export function Navbar() {
                         : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                     }`}
                   >
-                    {link.label}
+                    {link.href === "/account" && signedInFirstName ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        {signedInFirstName}
+                      </span>
+                    ) : (
+                      link.label
+                    )}
                   </Link>
                 );
               })}

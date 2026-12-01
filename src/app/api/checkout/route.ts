@@ -1,9 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceById } from "@/lib/data";
-import { getLiveCoachById } from "@/lib/coachStore";
-import { getLiveLocationById } from "@/lib/locationStore";
+import {
+  dbCreateBooking,
+  dbGetCoachById,
+  dbGetLocationById,
+  dbListBookings,
+} from "@/lib/supabaseDb";
 import { addMinutes, getAvailableSlots } from "@/lib/availability";
-import { createBooking, listBookings } from "@/lib/store";
 import { sendBookingEmails } from "@/lib/email";
 import { Booking } from "@/lib/types";
 
@@ -41,8 +44,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const coach = getLiveCoachById(service.coachId);
-    const location = getLiveLocationById(body.locationId);
+    const coach = await dbGetCoachById(service.coachId);
+    const location = await dbGetLocationById(body.locationId);
     if (!coach || !location) {
       return NextResponse.json(
         { error: "Coach or gym location not found" },
@@ -80,7 +83,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existingBookings = listBookings();
+    const existingBookings = await dbListBookings();
     const slots = getAvailableSlots({
       coach,
       locationId: location.id,
@@ -151,7 +154,7 @@ export async function POST(request: NextRequest) {
       coach
     );
 
-    createBooking(confirmedBooking);
+    await dbCreateBooking(confirmedBooking);
 
     return NextResponse.json({
       bookingId: confirmedBooking.id,

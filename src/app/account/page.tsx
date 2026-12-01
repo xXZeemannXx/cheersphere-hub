@@ -4,16 +4,20 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
+  AlertCircle,
   Building2,
   CalendarCheck,
   CheckCircle2,
   Globe,
+  Lock,
   LogOut,
+  Mail,
   Plus,
   User,
   UserCheck,
   ArrowRight,
 } from "lucide-react";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 
 type AccountRole = "parent" | "coach" | "gym";
 
@@ -48,8 +52,12 @@ function AccountPortalInner() {
   // Auth form fields
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [city, setCity] = useState("");
   const [extra, setExtra] = useState("");
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
 
   // Gym Floor Rental quick-list form (when signed in as Gym Owner)
   const [rentalTitle, setRentalTitle] = useState("Full 9-Panel Spring Floor Rental");
@@ -60,55 +68,187 @@ function AccountPortalInner() {
   const [savingRental, setSavingRental] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) setAccount(JSON.parse(raw) as LocalAccount);
-    } catch {
-      // ignore
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) setAccount(JSON.parse(raw) as LocalAccount);
+      } catch {
+        // ignore
+      }
+      return;
     }
+
+    async function hydrateUser(user: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, string>;
+    } | null) {
+      if (!user) {
+        setAccount(null);
+        return;
+      }
+      const meta = user.user_metadata || {};
+      let profileRole = (meta.role as AccountRole) || "parent";
+      let profileName =
+        meta.full_name ||
+        (user.email ? user.email.split("@")[0].replace(/[._-]/g, " ") : "Member");
+      let profileCity = meta.city || "United States";
+      let profileGym = meta.gym_name || "";
+
+      try {
+        const { data: prof } = await supabase!
+          .from("profiles")
+          .select("full_name, role, city, gym_name")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (prof) {
+          if (prof.full_name) profileName = prof.full_name;
+          if (prof.role === "parent" || prof.role === "coach" || prof.role === "gym") {
+            profileRole = prof.role;
+          }
+          if (prof.city) profileCity = prof.city;
+          if (prof.gym_name) profileGym = prof.gym_name;
+        }
+      } catch {
+        // Fallback to user_metadata
+      }
+
+      setAccount({
+        role: profileRole,
+        name: profileName,
+        email: user.email || "",
+        city: profileCity,
+        gymName: profileGym || undefined,
+      });
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      hydrateUser(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      hydrateUser(session?.user ?? null);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email.trim()) return;
+    setAuthError(null);
+    setAuthInfo(null);
+    setAuthLoading(true);
 
-    const nextAccount: LocalAccount = {
-      role,
-      name:
-        name.trim() ||
-        email.split("@")[0].replace(/[._-]/g, " "),
-      email: email.trim(),
-      city: city.trim() || "United States",
-      ...(role === "parent" ? { athleteName: extra.trim() } : {}),
-      ...(role === "coach" ? { specialties: extra.trim() } : {}),
-      ...(role === "gym" ? { gymName: name.trim(), portalUrl: extra.trim() } : {}),
-    };
+    const supabase = getSupabaseBrowserClient();
 
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAccount));
-    } catch {
-      // ignore
-    }
-    setAccount(nextAccount);
+      if (supabase) {
+        if (mode === "signup") {
+          const fullName =
+            name.trim() || email.split("@")[0].replace(/[._-]/g, " ");
+          const { data, error } = await supabase.auth.signUp({
+            email: email.trim(),
+            password,
+            options: {
+              emailRedirectTo: `${window.location.origin}/account`,
+              data: {
+                full_name: fullName,
+                role,
+                city: city.trim() || "United States",
+                gym_name: role === "gym" ? fullName : "",
+              },
+            },
+          });
 
-    // Also record coach/gym onboarding submissions on the backend
-    if (role === "coach" || role === "gym") {
-      fetch("/api/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: role,
-          name: nextAccount.name,
-          email: nextAccount.email,
-          city: nextAccount.city,
-          gymOrUrl: extra.trim(),
-          details: `Created ${role} account`,
-        }),
-      }).catch(() => {});
+          if (error) {
+            setAuthError(error.message);
+            return;
+          }
+
+          if (role === "coach" || role === "gym") {
+            fetch("/api/join", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                type: role,
+                name: fullName,
+                email: email.trim(),
+                city: city.trim() || "United States",
+                gymOrUrl: extra.trim(),
+                details: `Created Supabase ${role} account`,
+              }),
+            }).catch(() => {});
+          }
+
+          if (!data.session) {
+            setAuthInfo(
+              `Account created! Check ${email.trim()} for your confirmation link, then sign in.`
+            );
+            setMode("login");
+            setPassword("");
+            return;
+          }
+        } else {
+          const { error } = await supabase.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+          if (error) {
+            setAuthError(error.message);
+            return;
+          }
+        }
+        return;
+      }
+
+      // Local fallback when Supabase env vars are not set
+      const nextAccount: LocalAccount = {
+        role,
+        name:
+          name.trim() ||
+          email.split("@")[0].replace(/[._-]/g, " "),
+        email: email.trim(),
+        city: city.trim() || "United States",
+        ...(role === "parent" ? { athleteName: extra.trim() } : {}),
+        ...(role === "coach" ? { specialties: extra.trim() } : {}),
+        ...(role === "gym" ? { gymName: name.trim(), portalUrl: extra.trim() } : {}),
+      };
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(nextAccount));
+      } catch {
+        // ignore
+      }
+      setAccount(nextAccount);
+
+      if (role === "coach" || role === "gym") {
+        fetch("/api/join", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: role,
+            name: nextAccount.name,
+            email: nextAccount.email,
+            city: nextAccount.city,
+            gymOrUrl: extra.trim(),
+            details: `Created ${role} account`,
+          }),
+        }).catch(() => {});
+      }
+    } finally {
+      setAuthLoading(false);
     }
   }
 
-  function handleSignOut() {
+  async function handleSignOut() {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -413,6 +553,19 @@ function AccountPortalInner() {
         </div>
 
         <form onSubmit={handleAuthSubmit} className="space-y-4">
+          {authError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          )}
+          {authInfo && (
+            <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs font-medium text-emerald-800 flex items-start gap-2">
+              <Mail className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authInfo}</span>
+            </div>
+          )}
+
           {mode === "signup" && (
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -448,6 +601,31 @@ function AccountPortalInner() {
               placeholder="you@example.com"
               className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
             />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Password *
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                autoComplete={
+                  mode === "signup" ? "new-password" : "current-password"
+                }
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  mode === "signup"
+                    ? "Create a password (min 6 characters)"
+                    : "Enter your password"
+                }
+                className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+              />
+            </div>
           </div>
 
           {mode === "signup" && (
@@ -492,9 +670,14 @@ function AccountPortalInner() {
 
           <button
             type="submit"
-            className="w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm mt-2"
+            disabled={authLoading}
+            className="w-full h-12 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm mt-2 disabled:opacity-60"
           >
-            {mode === "signup"
+            {authLoading
+              ? mode === "signup"
+                ? "Creating Account..."
+                : "Signing In..."
+              : mode === "signup"
               ? `Create Free ${
                   role === "parent"
                     ? "Parent"

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { addLiveLocation, listLiveLocations } from "@/lib/locationStore";
+import { dbAddLocation, dbListLocations } from "@/lib/supabaseDb";
 import { GymLocation } from "@/lib/types";
 
 async function geocodeAddress(
@@ -28,7 +28,7 @@ async function geocodeAddress(
 }
 
 export async function GET() {
-  return NextResponse.json({ locations: listLiveLocations() });
+  return NextResponse.json({ locations: await dbListLocations() });
 }
 
 export async function POST(request: NextRequest) {
@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
       coachIds: body.coachId ? [body.coachId] : [],
     };
 
-    const saved = addLiveLocation(newLocation);
+    const saved = await dbAddLocation(newLocation);
     return NextResponse.json({ location: saved }, { status: 201 });
   } catch (err) {
     console.error("Create location error:", err);

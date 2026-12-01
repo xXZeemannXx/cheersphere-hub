@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBookingById, listBookings } from "@/lib/store";
+import { dbGetBookingById, dbListBookings } from "@/lib/supabaseDb";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get("code");
 
   if (code) {
-    const booking = getBookingById(code.trim());
+    const booking = await dbGetBookingById(code.trim());
     if (!booking) {
       return NextResponse.json(
         { error: "No booking found with that confirmation code." },
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ booking });
   }
 
-  let bookings = listBookings();
+  let bookings = await dbListBookings();
   if (coachId && coachId !== "all") {
     bookings = bookings.filter((b) => b.coachId === coachId);
   }

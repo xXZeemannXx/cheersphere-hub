@@ -1,22 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getLiveCoachById,
-  listLiveCoaches,
-  updateLiveCoach,
-} from "@/lib/coachStore";
+import { dbGetCoachById, dbListCoaches, dbUpdateCoach } from "@/lib/supabaseDb";
 import { Coach } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (id) {
-    const coach = getLiveCoachById(id);
+    const coach = await dbGetCoachById(id);
     if (!coach) {
       return NextResponse.json({ error: "Coach not found" }, { status: 404 });
     }
     return NextResponse.json({ coach });
   }
-  return NextResponse.json({ coaches: listLiveCoaches() });
+  return NextResponse.json({ coaches: await dbListCoaches() });
 }
 
 export async function PATCH(request: NextRequest) {
@@ -24,14 +20,17 @@ export async function PATCH(request: NextRequest) {
     const body = (await request.json()) as {
       id?: string;
       patch?: Partial<Coach>;
-    };
-    if (!body.id || !body.patch) {
+    } & Partial<Coach>;
+    const { id, patch, ...flatFields } = body;
+    const resolvedPatch: Partial<Coach> = patch || flatFields;
+
+    if (!id || Object.keys(resolvedPatch).length === 0) {
       return NextResponse.json(
-        { error: "Coach id and patch are required" },
+        { error: "Coach id and fields to update are required" },
         { status: 400 }
       );
     }
-    const updated = updateLiveCoach(body.id, body.patch);
+    const updated = await dbUpdateCoach(id, resolvedPatch);
     if (!updated) {
       return NextResponse.json({ error: "Coach not found" }, { status: 404 });
     }

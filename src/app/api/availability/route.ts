@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getLiveCoachById } from "@/lib/coachStore";
+import { dbGetCoachById, dbListBookings } from "@/lib/supabaseDb";
 import {
   getAvailableSlots,
   getUpcomingDatesWithAvailability,
 } from "@/lib/availability";
-import { listBookings } from "@/lib/store";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -20,12 +19,12 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const coach = getLiveCoachById(coachId);
+  const coach = await dbGetCoachById(coachId);
   if (!coach) {
     return NextResponse.json({ error: "Coach not found" }, { status: 404 });
   }
 
-  const existingBookings = listBookings();
+  const existingBookings = await dbListBookings();
   const upcomingDates = getUpcomingDatesWithAvailability({
     coach,
     locationId,

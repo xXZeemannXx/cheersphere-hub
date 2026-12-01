@@ -13,7 +13,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://cheersphere-hub.vercel.app"),
+  metadataBase: new URL("https://www.cheersphere.net"),
   title: "Cheer Training, Coaches & Gyms | CheerSphere",
   description:
     "Discover private cheer coaches, tumbling & stunting lessons, clinics, and gym floor space rentals — anywhere.",
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     title: "Cheer Training, Coaches & Gyms",
     description:
       "Find cheer coaches, lessons, classes, clinics, and gym floor rentals on CheerSphere.",
-    url: "https://cheersphere-hub.vercel.app",
+    url: "https://www.cheersphere.net",
     siteName: "CheerSphere",
     images: [
       {

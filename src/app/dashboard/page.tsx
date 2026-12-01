@@ -17,6 +17,7 @@ import {
   Flag,
   Globe,
   Link2,
+  Lock,
   Mail,
   MapPin,
   MousePointerClick,
@@ -50,6 +51,8 @@ import {
 } from "@/lib/data";
 import { formatTime12h } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 const DAY_NAMES = [
   "Sunday",
@@ -76,6 +79,13 @@ const UNMET_DEMAND_SAMPLE = [
 ];
 
 export default function CoachDashboardPage() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authRole, setAuthRole] = useState<
+    "admin" | "coach" | "parent" | "gym" | "guest"
+  >("guest");
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [linkedCoachId, setLinkedCoachId] = useState<string | null>(null);
+
   const [viewMode, setViewMode] = useState<"admin" | "coach">("admin");
   const [coachTab, setCoachTab] = useState<
     "bookings" | "profile" | "availability"
@@ -172,6 +182,85 @@ export default function CoachDashboardPage() {
 
   useEffect(() => {
     loadAll();
+
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) {
+      // Local dev without Supabase env vars — allow preview access
+      setAuthRole("admin");
+      setAuthChecked(true);
+      return;
+    }
+
+    async function resolveSession(
+      user: {
+        id: string;
+        email?: string;
+        user_metadata?: Record<string, string>;
+      } | null
+    ) {
+      if (!user) {
+        setAuthRole("guest");
+        setAuthEmail(null);
+        setLinkedCoachId(null);
+        setAuthChecked(true);
+        return;
+      }
+
+      const email = user.email || "";
+      setAuthEmail(email);
+      const matchedCoach = getLinkedCoachIdForEmail(email);
+      setLinkedCoachId(matchedCoach);
+
+      if (isOwnerAdminEmail(email)) {
+        setAuthRole("admin");
+        if (matchedCoach) setSelectedCoachId(matchedCoach);
+        if (
+          typeof window !== "undefined" &&
+          new URLSearchParams(window.location.search).get("view") === "coach"
+        ) {
+          setViewMode("coach");
+        }
+        setAuthChecked(true);
+        return;
+      }
+
+      let dbRole = user.user_metadata?.role || "parent";
+      try {
+        const { data: prof } = await supabase!
+          .from("profiles")
+          .select("role")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (prof?.role) dbRole = prof.role;
+      } catch {
+        // fallback to metadata role
+      }
+
+      if (dbRole === "admin") {
+        setAuthRole("admin");
+      } else if (dbRole === "coach") {
+        setAuthRole("coach");
+        setViewMode("coach");
+        if (matchedCoach) setSelectedCoachId(matchedCoach);
+      } else if (dbRole === "gym") {
+        setAuthRole("gym");
+      } else {
+        setAuthRole("parent");
+      }
+      setAuthChecked(true);
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      resolveSession(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      resolveSession(session?.user ?? null);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
   }, []);
 
   const activeCoach =
@@ -557,59 +646,108 @@ export default function CoachDashboardPage() {
     setTimeout(() => setCopiedLink(false), 2000);
   }
 
+  const isAdmin = authRole === "admin";
+  const effectiveViewMode = isAdmin ? viewMode : "coach";
+
+  if (!authChecked) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-20 text-center text-sm text-slate-500">
+        Verifying your CheerSphere account...
+      </div>
+    );
+  }
+
+  if (authRole !== "admin" && authRole !== "coach") {
+    return (
+      <div className="max-w-lg mx-auto px-4 py-20">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-elevated p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto">
+            <Lock className="w-6 h-6" />
+          </div>
+          <h1 className="font-display font-extrabold text-2xl text-slate-900">
+            Coach &amp; Admin Hub
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            {authEmail
+              ? `You're currently signed in as ${authEmail} (${authRole}). This dashboard is restricted to CheerSphere Coaches and Admins.`
+              : "Sign in with your Coach or Admin account to manage schedules, direct payments, and platform operations."}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <Link
+              href="/account"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
+            >
+              {authEmail ? "Go to My Account" : "Sign In / Create Account"}
+            </Link>
+            <Link
+              href="/browse"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold"
+            >
+              Explore Offerings
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
       {/* Header + Admin / Coach View Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
-            {viewMode === "admin"
-              ? "Platform Operations · Zach & Admins"
+            {effectiveViewMode === "admin"
+              ? linkedCoachId
+                ? "Owner / Admin · Founding Coach"
+                : "Owner / Admin Operations"
               : "Personal Coach Toolkit"}
           </p>
           <h1 className="font-display font-extrabold text-3xl text-slate-900 mt-1">
-            {viewMode === "admin"
+            {effectiveViewMode === "admin"
               ? "CheerSphere Admin Hub"
               : `${activeCoach.name}'s Coach Hub`}
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            {viewMode === "admin"
+            {effectiveViewMode === "admin"
               ? "Track marketplace supply, outbound gym referrals, pending coach/gym signups, and auto-importer health."
               : "Manage your upcoming lessons, track direct-to-coach payments (Venmo/Zelle/Cash), and share your booking link."}
           </p>
         </div>
 
-        {/* Role View Switcher */}
-        <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
-          <button
-            type="button"
-            onClick={() => setViewMode("admin")}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-              viewMode === "admin"
-                ? "bg-white text-brand-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            Admin View
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("coach")}
-            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-              viewMode === "coach"
-                ? "bg-white text-brand-700 shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <UserCheck className="w-4 h-4" />
-            Coach View
-          </button>
-        </div>
+        {/* Role View Switcher — Visible to Owners/Admins Only */}
+        {isAdmin && (
+          <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode("admin")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                effectiveViewMode === "admin"
+                  ? "bg-white text-brand-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              Admin View
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("coach")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+                effectiveViewMode === "coach"
+                  ? "bg-white text-brand-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <UserCheck className="w-4 h-4" />
+              Coach View
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ===================== PLATFORM ADMIN VIEW ===================== */}
-      {viewMode === "admin" && (
+      {effectiveViewMode === "admin" && (
         <div className="space-y-8 animate-page-flow">
           {/* 4 Marketplace KPIs */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
@@ -871,29 +1009,38 @@ export default function CoachDashboardPage() {
       )}
 
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
-      {viewMode === "coach" && (
+      {effectiveViewMode === "coach" && (
         <div className="space-y-6 animate-page-flow">
-          {/* Coach Switcher + Shareable Bio Link */}
+          {/* Coach Switcher (Admins only) + Shareable Bio Link */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-slate-500 mr-1">
-                Viewing as:
-              </span>
-              {coaches.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelectedCoachId(c.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                    selectedCoachId === c.id
-                      ? "bg-brand-600 text-white shadow-sm"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                  }`}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
+            {isAdmin ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-slate-500 mr-1">
+                  Viewing as:
+                </span>
+                {coaches.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCoachId(c.id)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
+                      selectedCoachId === c.id
+                        ? "bg-brand-600 text-white shadow-sm"
+                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <div className="text-xs font-semibold text-slate-600">
+                Signed in as{" "}
+                <span className="font-bold text-slate-900">
+                  {activeCoach.name}
+                </span>
+              </div>
+            )}
 
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
               <span className="text-xs text-slate-600 truncate font-mono">

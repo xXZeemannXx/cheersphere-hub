@@ -13,11 +13,13 @@ import {
   LogOut,
   Mail,
   Plus,
+  ShieldCheck,
   User,
   UserCheck,
   ArrowRight,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 type AccountRole = "parent" | "coach" | "gym";
 
@@ -289,18 +291,32 @@ function AccountPortalInner() {
 
   // SIGNED-IN ROLE WORKSPACE
   if (account) {
+    const isAdmin = isOwnerAdminEmail(account.email);
+    const linkedCoachId = getLinkedCoachIdForEmail(account.email);
+
     return (
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-6">
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              {account.role === "parent"
-                ? "Parent / Athlete Account"
-                : account.role === "coach"
-                ? "Coach Account"
-                : "Gym Owner Account"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {isAdmin ? (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200 text-xs font-bold uppercase tracking-wider">
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  {linkedCoachId
+                    ? "Owner / Admin · Founding Coach"
+                    : "Owner / Admin Account"}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold uppercase tracking-wider">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  {account.role === "parent"
+                    ? "Parent / Athlete Account"
+                    : account.role === "coach"
+                    ? "Coach Account"
+                    : "Gym Owner Account"}
+                </span>
+              )}
+            </div>
             <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-2">
               Welcome, {account.name}
             </h1>
@@ -318,6 +334,46 @@ function AccountPortalInner() {
             Sign Out
           </button>
         </div>
+
+        {/* OWNER / ADMIN OPERATIONS PANEL */}
+        {isAdmin && (
+          <div className="bg-gradient-to-br from-brand-900 to-slate-900 text-white rounded-3xl p-6 sm:p-8 shadow-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                CheerSphere Platform Ownership
+              </p>
+              <h2 className="font-display font-extrabold text-xl sm:text-2xl">
+                {linkedCoachId
+                  ? "Admin Hub & Your Coach Toolkit"
+                  : "CheerSphere Admin & Operations Hub"}
+              </h2>
+              <p className="text-sm text-slate-300 max-w-xl">
+                {linkedCoachId
+                  ? "Manage platform-wide gyms, signups, and bookings in Admin View — and switch to Coach View anytime to edit your schedule, photos, and payments."
+                  : "Manage connected gym portals, review new coach/gym signups, and monitor all platform bookings."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white text-brand-900 hover:bg-sky-50 text-sm font-bold shadow-sm"
+              >
+                <ShieldCheck className="w-4 h-4 text-brand-600" />
+                Open Admin Hub
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              {linkedCoachId && (
+                <Link
+                  href="/dashboard?view=coach"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold border border-brand-400/40"
+                >
+                  <UserCheck className="w-4 h-4" />
+                  My Coach View
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* PARENT VIEW */}
         {account.role === "parent" && (

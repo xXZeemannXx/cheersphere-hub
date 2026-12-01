@@ -47,7 +47,10 @@ function AccountPortalInner() {
   const initialRole = (searchParams.get("role") as AccountRole) || "parent";
 
   const [account, setAccount] = useState<LocalAccount | null>(null);
-  const [mode, setMode] = useState<"signup" | "login">("signup");
+  const [mode, setMode] = useState<"signup" | "login" | "forgot">("signup");
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [updatingPassword, setUpdatingPassword] = useState(false);
   const [role, setRole] = useState<AccountRole>(
     ["parent", "coach", "gym"].includes(initialRole) ? initialRole : "parent"
   );
@@ -137,7 +140,10 @@ function AccountPortalInner() {
       hydrateUser(data.session?.user ?? null);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+      }
       hydrateUser(session?.user ?? null);
     });
 
@@ -157,6 +163,24 @@ function AccountPortalInner() {
 
     try {
       if (supabase) {
+        if (mode === "forgot") {
+          const { error } = await supabase.auth.resetPasswordForEmail(
+            email.trim(),
+            {
+              redirectTo: `${window.location.origin}/account?reset=1`,
+            }
+          );
+          if (error) {
+            setAuthError(error.message);
+            return;
+          }
+          setAuthInfo(
+            `Password reset link sent to ${email.trim()}! Check your inbox and follow the link to choose a new password.`
+          );
+          setMode("login");
+          return;
+        }
+
         if (mode === "signup") {
           const fullName =
             name.trim() || email.split("@")[0].replace(/[._-]/g, " ");
@@ -254,6 +278,28 @@ function AccountPortalInner() {
     }
   }
 
+  async function handleUpdateRecoveredPassword(e: React.FormEvent) {
+    e.preventDefault();
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase || newPassword.length < 6) return;
+    setUpdatingPassword(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) {
+        setAuthError(error.message);
+        return;
+      }
+      setIsPasswordRecovery(false);
+      setNewPassword("");
+      setAuthInfo("Your password has been updated!");
+    } finally {
+      setUpdatingPassword(false);
+    }
+  }
+
   async function handleSignOut() {
     const supabase = getSupabaseBrowserClient();
     if (supabase) {
@@ -325,6 +371,51 @@ function AccountPortalInner() {
     } finally {
       setSavingRental(false);
     }
+  }
+
+  // PASSWORD RECOVERY SCREEN (after clicking Supabase reset email link)
+  if (isPasswordRecovery) {
+    return (
+      <div className="max-w-md mx-auto px-4 sm:px-6 py-14">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-5">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+              Account Security
+            </p>
+            <h1 className="font-display font-extrabold text-2xl text-slate-900 mt-1">
+              Set a New Password
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Choose a new password (at least 6 characters) for your CheerSphere
+              account.
+            </p>
+          </div>
+          {authError && (
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
+              {authError}
+            </div>
+          )}
+          <form onSubmit={handleUpdateRecoveredPassword} className="space-y-4">
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Enter new password"
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+            />
+            <button
+              type="submit"
+              disabled={updatingPassword}
+              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm disabled:opacity-60"
+            >
+              {updatingPassword ? "Updating..." : "Save New Password"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
   }
 
   // SIGNED-IN ROLE WORKSPACE
@@ -651,46 +742,56 @@ function AccountPortalInner() {
               Free CheerSphere Account
             </p>
             <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-1">
-              {mode === "signup" ? "Join CheerSphere" : "Welcome Back"}
+              {mode === "signup"
+                ? "Join CheerSphere"
+                : mode === "forgot"
+                ? "Reset Password"
+                : "Welcome Back"}
             </h1>
           </div>
           <button
             type="button"
-            onClick={() => setMode(mode === "signup" ? "login" : "signup")}
+            onClick={() => {
+              setAuthError(null);
+              setAuthInfo(null);
+              setMode(mode === "signup" ? "login" : "signup");
+            }}
             className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
           >
             {mode === "signup" ? "Log in instead" : "Create account"}
           </button>
         </div>
 
-        {/* Role Selector */}
-        <div className="grid grid-cols-3 gap-2 mb-6">
-          {[
-            { id: "parent" as const, label: "Parent / Athlete", icon: User },
-            { id: "coach" as const, label: "Coach", icon: UserCheck },
-            { id: "gym" as const, label: "Gym Owner", icon: Building2 },
-          ].map((item) => {
-            const Icon = item.icon;
-            const active = role === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setRole(item.id)}
-                className={`p-3 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-1.5 ${
-                  active
-                    ? "border-brand-600 bg-brand-50 text-brand-800 shadow-sm"
-                    : "border-slate-200 hover:border-brand-300 text-slate-600"
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="text-xs font-bold leading-tight">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Role Selector (Signup only) */}
+        {mode === "signup" && (
+          <div className="grid grid-cols-3 gap-2 mb-6">
+            {[
+              { id: "parent" as const, label: "Parent / Athlete", icon: User },
+              { id: "coach" as const, label: "Coach", icon: UserCheck },
+              { id: "gym" as const, label: "Gym Owner", icon: Building2 },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = role === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setRole(item.id)}
+                  className={`p-3 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-1.5 ${
+                    active
+                      ? "border-brand-600 bg-brand-50 text-brand-800 shadow-sm"
+                      : "border-slate-200 hover:border-brand-300 text-slate-600"
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="text-xs font-bold leading-tight">
+                    {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <form onSubmit={handleAuthSubmit} className="space-y-4">
           {authError && (
@@ -743,30 +844,47 @@ function AccountPortalInner() {
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Password *
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                autoComplete={
-                  mode === "signup" ? "new-password" : "current-password"
-                }
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={
-                  mode === "signup"
-                    ? "Create a password (min 6 characters)"
-                    : "Enter your password"
-                }
-                className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-              />
+          {mode !== "forgot" && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Password *
+                </label>
+                {mode === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthError(null);
+                      setAuthInfo(null);
+                      setMode("forgot");
+                    }}
+                    className="text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete={
+                    mode === "signup" ? "new-password" : "current-password"
+                  }
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={
+                    mode === "signup"
+                      ? "Create a password (min 6 characters)"
+                      : "Enter your password"
+                  }
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {mode === "signup" && (
             <>
@@ -808,6 +926,8 @@ function AccountPortalInner() {
             {authLoading
               ? mode === "signup"
                 ? "Creating Account..."
+                : mode === "forgot"
+                ? "Sending Reset Link..."
                 : "Signing In..."
               : mode === "signup"
               ? `Create Free ${
@@ -817,8 +937,22 @@ function AccountPortalInner() {
                     ? "Coach"
                     : "Gym"
                 } Account`
+              : mode === "forgot"
+              ? "Send Password Reset Link"
               : "Sign In"}
           </button>
+
+          {mode === "forgot" && (
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => setMode("login")}
+                className="text-xs font-semibold text-slate-500 hover:text-brand-600"
+              >
+                ← Back to Sign In
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

@@ -3,10 +3,13 @@ import { Award, ArrowRight, MapPin, Star } from "lucide-react";
 import {
   formatPrice,
   getLowestPriceCents,
-  getServicesByCoach,
 } from "@/lib/data";
 import { PINNED_FOUNDER_COACH_ID } from "@/lib/coachStore";
-import { dbListCoaches, dbListLocations } from "@/lib/supabaseDb";
+import {
+  dbListCoaches,
+  dbListLocations,
+  getServicesForCoach,
+} from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { Reveal } from "@/components/Reveal";
 
@@ -51,7 +54,7 @@ export default async function CoachesPage() {
 
       <div className="space-y-6">
         {coaches.map((coach, idx) => {
-          const services = getServicesByCoach(coach.id);
+          const services = getServicesForCoach(coach);
           const gyms = coach.locationIds
             .map((id) => allLocations.find((l) => l.id === id))
             .filter(Boolean);

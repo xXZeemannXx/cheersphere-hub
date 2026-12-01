@@ -1,33 +1,89 @@
 import { Coach, GymLocation, Service, SkillCategory } from "./types";
 
+export const SKILL_SUBCATEGORIES: Record<SkillCategory, string[]> = {
+  Tumbling: [
+    "Level 1",
+    "Level 2",
+    "Level 3",
+    "Level 4",
+    "Level 5",
+    "Level 6",
+    "Level 7",
+    "Level 8+",
+  ],
+  "Coed Stunting": [
+    "Flyer · Beginner",
+    "Flyer · Intermediate",
+    "Flyer · Elite",
+    "Flyer · Elite+",
+    "Base · Beginner",
+    "Base · Intermediate",
+    "Base · Elite",
+    "Base · Elite+",
+  ],
+  "All-Girl & Group Stunting": [
+    "Group Stunt · Beginner",
+    "Group Stunt · Intermediate",
+    "Group Stunt · Elite",
+    "Group Stunt · Elite+",
+    "2-Man Stunting",
+  ],
+  Jumps: ["Technique", "Flexibility", "Power"],
+  "Flyer Training": ["Body Positions", "Air Awareness", "Flexibility"],
+  Acro: ["Beginner", "Intermediate", "Advanced"],
+  "Strength & College Prep": [
+    "Conditioning",
+    "College Tryout Prep",
+    "Recruiting Readiness",
+  ],
+};
+
 export const SKILL_CATEGORIES: {
   name: SkillCategory;
   tagline: string;
   description: string;
 }[] = [
   {
-    name: "Coed Stunting",
-    tagline: "Single-base flying, tosses & college tryout prep",
-    description:
-      "Build explosive tosses, clean grip transitions, and rock-solid extensions with experienced coed coaches.",
-  },
-  {
     name: "Tumbling",
-    tagline: "Handsprings, tucks, layouts & full progressions",
+    tagline: "Levels 1–8+ · handsprings, tucks, layouts & fulls",
     description:
-      "Structured 1-on-1 floor progressions focused on clean mechanics, confidence, and safe skill mastery.",
+      "Structured 1-on-1 floor progressions from Level 1 through Level 8+ focused on clean mechanics and safe mastery.",
   },
   {
-    name: "Flyer & Flexibility",
-    tagline: "Body positions, balance & active flexibility",
+    name: "Coed Stunting",
+    tagline: "Flyer or base · beginner through elite+ & college prep",
     description:
-      "Dial in heel stretches, bows, scales, scorpions, and air-tight top-girl control.",
+      "Build explosive tosses, clean grip transitions, and rock-solid single-base extensions.",
+  },
+  {
+    name: "All-Girl & Group Stunting",
+    tagline: "Group stunt & 2-man · beginner through elite+",
+    description:
+      "Dial in all-girl stunt groups, 2-man stunting, inversions, full-ups, and competition-ready transitions.",
+  },
+  {
+    name: "Flyer Training",
+    tagline: "Body positions, air awareness & active flexibility",
+    description:
+      "Master heel stretches, bows, scales, scorpions, and confident top-girl air control.",
+  },
+  {
+    name: "Jumps",
+    tagline: "Technique, hyper-flexibility & explosive power",
+    description:
+      "Sharpen toe touches, pikes, hurdlers, and jump-to-tumbling connections.",
+  },
+  {
+    name: "Acro",
+    tagline: "Beginner, intermediate & advanced acro skills",
+    description:
+      "Build balance, flexibility, and fluid acro progressions tailored to cheer and dance athletes.",
   },
   {
     name: "Strength & College Prep",
-    tagline: "Explosive power, conditioning & recruiting readiness",
+    tagline: "Conditioning, injury prevention & college tryout prep",
     description:
-      "Cheer-specific athletic conditioning, core stability, and injury-prevention training tailored to your goals.",
+      "Cheer-specific athletic strength, core stability, and collegiate recruiting readiness.",
   },
 ];
 
@@ -416,7 +472,7 @@ export const SERVICES: Service[] = [
     slug: "flyer-flexibility-antonella",
     coachId: "antonella-rinaldo",
     title: "Flyer Flexibility & Body Positions",
-    category: "Flyer & Flexibility",
+    category: "Flyer Training",
     shortDescription:
       "Build sharp heel stretches, bows, scales, scorpions, and air-tight balance control.",
     description:

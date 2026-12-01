@@ -83,3 +83,15 @@ export function updateLiveCoach(
   saveCoaches(all);
   return all[idx];
 }
+
+export function addLiveCoach(coach: Coach): Coach {
+  const all = ensureCoaches();
+  const idx = all.findIndex((c) => c.id === coach.id || c.slug === coach.slug);
+  if (idx >= 0) {
+    all[idx] = coach;
+  } else {
+    all.push(coach);
+  }
+  saveCoaches(all);
+  return coach;
+}

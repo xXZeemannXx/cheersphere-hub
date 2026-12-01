@@ -157,11 +157,12 @@ export default function HomePage() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {SKILL_CATEGORIES.map((cat, idx) => {
               const matching = SERVICES.filter((s) => s.category === cat.name);
-              const minPrice = Math.min(
-                ...matching.map((s) => getLowestPriceCents(s))
-              );
+              const minPrice =
+                matching.length > 0
+                  ? Math.min(...matching.map((s) => getLowestPriceCents(s)))
+                  : null;
               return (
-                <Reveal key={cat.name} delayMs={idx * 60}>
+                <Reveal key={cat.name} delayMs={idx * 50}>
                   <Link
                     href={`/browse?category=${encodeURIComponent(cat.name)}`}
                     className="group h-full bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-card hover:shadow-elevated hover:-translate-y-0.5 hover:border-brand-300 transition-all flex flex-col justify-between"
@@ -169,7 +170,7 @@ export default function HomePage() {
                     <div>
                       <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                         <span className="text-[11px] sm:text-xs font-semibold text-brand-700 bg-brand-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full">
-                          From {formatPrice(minPrice)}
+                          {minPrice ? `From ${formatPrice(minPrice)}` : "Browse category"}
                         </span>
                       </div>
                       <h3 className="font-display font-bold text-sm sm:text-lg text-slate-900 group-hover:text-brand-700 transition-colors leading-snug">

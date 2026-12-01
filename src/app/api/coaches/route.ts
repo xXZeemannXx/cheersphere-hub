@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbGetCoachById, dbListCoaches, dbUpdateCoach } from "@/lib/supabaseDb";
+import {
+  dbCreateCoach,
+  dbGetCoachById,
+  dbListCoaches,
+  dbUpdateCoach,
+} from "@/lib/supabaseDb";
 import { Coach } from "@/lib/types";
 
 export async function GET(request: NextRequest) {
@@ -13,6 +18,105 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ coach });
   }
   return NextResponse.json({ coaches: await dbListCoaches() });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = (await request.json()) as Partial<Coach>;
+    if (!body.name?.trim() || !body.email?.trim()) {
+      return NextResponse.json(
+        { error: "Coach name and email are required" },
+        { status: 400 }
+      );
+    }
+
+    const existingAll = await dbListCoaches();
+    const existingByEmail = existingAll.find(
+      (c) => c.email.trim().toLowerCase() === body.email!.trim().toLowerCase()
+    );
+    if (existingByEmail) {
+      const updated = await dbUpdateCoach(existingByEmail.id, body);
+      return NextResponse.json({ coach: updated || existingByEmail });
+    }
+
+    const slugBase = body.name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 32);
+    const id = `${slugBase}-${Date.now().toString(36).slice(-4)}`;
+    const initials = body.name
+      .trim()
+      .split(/\s+/)
+      .map((p) => p[0]?.toUpperCase() || "")
+      .join("")
+      .slice(0, 2);
+
+    const newCoach: Coach = {
+      id,
+      slug: id,
+      name: body.name.trim(),
+      initials: initials || "CS",
+      role: body.role?.trim() || "Independent Cheer Coach",
+      city: body.city?.trim() || "United States",
+      state: body.state?.trim().toUpperCase() || "US",
+      yearsExperience: body.yearsExperience ?? 3,
+      sinceYear: new Date().getFullYear(),
+      homeGymId: body.homeGymId || "nj-premier-allstars",
+      locationIds:
+        body.locationIds && body.locationIds.length > 0
+          ? body.locationIds
+          : [body.homeGymId || "nj-premier-allstars"],
+      accentGradient: "from-brand-600 to-indigo-700",
+      photoUrl: body.photoUrl || undefined,
+      headline:
+        body.headline?.trim() || "Private Cheerleading & Skill Progression Coach",
+      bio:
+        body.bio?.trim() ||
+        "Certified private cheer coach offering tailored 1-on-1 training.",
+      specialties: body.specialties || ["Tumbling", "Stunting"],
+      certifications: body.certifications || ["USASF / SafeSport Certified"],
+      paymentMethods: body.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"],
+      paymentInstructions:
+        body.paymentInstructions ||
+        `Venmo ${body.instagram || "@" + slugBase} · Zelle ${body.email.trim()} · Cash at lesson`,
+      instagram: body.instagram?.trim() || undefined,
+      email: body.email.trim(),
+      rating: 5.0,
+      reviewCount: 0,
+      leadTimeHours: 12,
+      cancellationPolicy:
+        "Free cancellation or rescheduling up to 24 hours before your session.",
+      schedule:
+        body.schedule && body.schedule.length > 0
+          ? body.schedule
+          : [
+              {
+                dayOfWeek: 2,
+                startHour: 16,
+                endHour: 20,
+                locationId: body.homeGymId || "nj-premier-allstars",
+              },
+              {
+                dayOfWeek: 4,
+                startHour: 16,
+                endHour: 20,
+                locationId: body.homeGymId || "nj-premier-allstars",
+              },
+            ],
+      customServices: body.customServices || [],
+      reviews: [],
+    };
+
+    const created = await dbCreateCoach(newCoach);
+    return NextResponse.json({ coach: created }, { status: 201 });
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to create coach profile" },
+      { status: 500 }
+    );
+  }
 }
 
 export async function PATCH(request: NextRequest) {

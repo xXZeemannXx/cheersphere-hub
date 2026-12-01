@@ -24,7 +24,7 @@ import {
   getCoachById,
   getServiceById,
 } from "@/lib/data";
-import { Coach, GymLocation } from "@/lib/types";
+import { Coach, GymLocation, Service } from "@/lib/types";
 import { AvailableSlot } from "@/lib/availability";
 import { CoachAvatar } from "./CoachAvatar";
 
@@ -67,18 +67,23 @@ export function BookingWizard() {
 
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
   const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
+  const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
 
   useEffect(() => {
     Promise.all([
       fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/locations").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/services").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([cData, lData]) => {
+      .then(([cData, lData, sData]) => {
         if (Array.isArray(cData?.coaches) && cData.coaches.length > 0) {
           setLiveCoaches(cData.coaches);
         }
         if (Array.isArray(lData?.locations) && lData.locations.length > 0) {
           setLiveLocations(lData.locations);
+        }
+        if (Array.isArray(sData?.services) && sData.services.length > 0) {
+          setLiveServices(sData.services);
         }
       })
       .catch(() => {});
@@ -86,8 +91,12 @@ export function BookingWizard() {
 
   const [serviceId, setServiceId] = useState(initialServiceId);
   const service = useMemo(
-    () => getServiceById(serviceId) || SERVICES[0],
-    [serviceId]
+    () =>
+      liveServices.find((s) => s.id === serviceId || s.slug === serviceId) ||
+      getServiceById(serviceId) ||
+      liveServices[0] ||
+      SERVICES[0],
+    [serviceId, liveServices]
   );
   const coach = useMemo(
     () =>
@@ -346,8 +355,10 @@ export function BookingWizard() {
               </p>
 
               <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {SERVICES.map((s) => {
-                  const sCoach = getCoachById(s.coachId);
+                {liveServices.map((s) => {
+                  const sCoach =
+                    liveCoaches.find((c) => c.id === s.coachId) ||
+                    getCoachById(s.coachId);
                   const selected = s.id === service.id;
                   return (
                     <button

@@ -166,7 +166,7 @@ const SEED_LISTINGS: ImportedListing[] = [
     platform: "acuity",
     title: "30 Minute Flyer Stretch or Jump Private",
     offeringType: "Private Lesson",
-    category: "Flyer & Flexibility",
+    category: "Flyer Training",
     coachLabel: "NJ Premier Staff",
     durationLabel: "30 min",
     priceCents: 4000,
@@ -187,7 +187,7 @@ const SEED_LISTINGS: ImportedListing[] = [
     platform: "acuity",
     title: "60 Minute Flyer Stretch or Jump Private",
     offeringType: "Private Lesson",
-    category: "Flyer & Flexibility",
+    category: "Flyer Training",
     coachLabel: "NJ Premier Staff",
     durationLabel: "60 min",
     priceCents: 8000,
@@ -565,7 +565,7 @@ function inferCategory(text: string): SkillCategory {
   const t = text.toLowerCase();
   if (t.includes("stunt") || t.includes("coed")) return "Coed Stunting";
   if (t.includes("flyer") || t.includes("flex") || t.includes("jump"))
-    return "Flyer & Flexibility";
+    return "Flyer Training";
   if (t.includes("strength") || t.includes("college") || t.includes("cond"))
     return "Strength & College Prep";
   return "Tumbling";

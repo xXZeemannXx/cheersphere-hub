@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
+import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
 
 type AccountRole = "parent" | "coach" | "gym";
 
@@ -416,39 +417,49 @@ function AccountPortalInner() {
 
         {/* COACH VIEW */}
         {account.role === "coach" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
-              <h2 className="font-display font-bold text-lg text-slate-900">
-                Coach Schedule &amp; Bookings
-              </h2>
-              <p className="text-sm text-slate-600">
-                View upcoming athlete reservations, lesson notes, and manage
-                cancellations from your Coach Hub.
-              </p>
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
-              >
-                <CalendarCheck className="w-4 h-4" />
-                Open Coach Hub
-              </Link>
-            </div>
+          <div className="space-y-6">
+            {!linkedCoachId && (
+              <CoachOnboardingWizard
+                name={account.name}
+                email={account.email}
+                defaultCity={account.city}
+              />
+            )}
 
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
-              <h2 className="font-display font-bold text-lg text-slate-900">
-                Need Floor Space to Coach?
-              </h2>
-              <p className="text-sm text-slate-600">
-                Browse gyms renting out spring floor space by the hour for your
-                private lessons or clinics.
-              </p>
-              <Link
-                href="/browse?type=Gym%20Rental"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
-              >
-                Browse Gym Rentals
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  Coach Schedule &amp; Bookings
+                </h2>
+                <p className="text-sm text-slate-600">
+                  View upcoming athlete reservations, set custom prices per
+                  lesson, and manage your weekly schedule in Coach Hub.
+                </p>
+                <Link
+                  href="/dashboard"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+                >
+                  <CalendarCheck className="w-4 h-4" />
+                  Open Coach Hub
+                </Link>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  Need Floor Space to Coach?
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Browse gyms renting out spring floor space by the hour for
+                  your private lessons or clinics.
+                </p>
+                <Link
+                  href="/browse?type=Gym%20Rental"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
+                >
+                  Browse Gym Rentals
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
             </div>
           </div>
         )}

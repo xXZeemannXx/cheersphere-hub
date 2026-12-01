@@ -1,7 +1,10 @@
 export type SkillCategory =
-  | "Coed Stunting"
   | "Tumbling"
-  | "Flyer & Flexibility"
+  | "Coed Stunting"
+  | "All-Girl & Group Stunting"
+  | "Jumps"
+  | "Flyer Training"
+  | "Acro"
   | "Strength & College Prep";
 
 export type SkillLevel =
@@ -89,6 +92,7 @@ export interface Coach {
   cancellationPolicy: string;
   schedule: CoachScheduleRule[];
   blockedDates?: { date: string; reason?: string }[];
+  customServices?: Service[];
   reviews: Review[];
 }
 
@@ -106,6 +110,7 @@ export interface Service {
   coachId: string;
   title: string;
   category: SkillCategory;
+  subcategory?: string;
   shortDescription: string;
   description: string;
   highlights: string[];

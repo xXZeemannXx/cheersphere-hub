@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServiceById } from "@/lib/data";
 import {
   dbCreateBooking,
   dbGetCoachById,
   dbGetLocationById,
+  dbGetServiceById,
   dbListBookings,
 } from "@/lib/supabaseDb";
 import { addMinutes, getAvailableSlots } from "@/lib/availability";
@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as ReservationPayload;
 
-    const service = getServiceById(body.serviceId);
+    const service = await dbGetServiceById(body.serviceId);
     if (!service) {
       return NextResponse.json({ error: "Service not found" }, { status: 404 });
     }

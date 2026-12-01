@@ -25,6 +25,7 @@ import {
   Save,
   Settings2,
   ShieldCheck,
+  Tag,
   Trash2,
   TrendingUp,
   UserCheck,
@@ -40,6 +41,7 @@ import {
   GymLocation,
   GymSource,
   ImportedListing,
+  Service,
   SkillCategory,
 } from "@/lib/types";
 import {
@@ -47,7 +49,9 @@ import {
   LOCATIONS,
   SERVICES,
   SKILL_CATEGORIES,
+  SKILL_SUBCATEGORIES,
   formatPrice,
+  getServicesByCoach,
 } from "@/lib/data";
 import { formatTime12h } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
@@ -88,7 +92,7 @@ export default function CoachDashboardPage() {
 
   const [viewMode, setViewMode] = useState<"admin" | "coach">("admin");
   const [coachTab, setCoachTab] = useState<
-    "bookings" | "profile" | "availability"
+    "bookings" | "lessons" | "profile" | "availability"
   >("bookings");
   const [coaches, setCoaches] = useState<Coach[]>(COACHES);
   const [locations, setLocations] = useState<GymLocation[]>(LOCATIONS);
@@ -147,6 +151,21 @@ export default function CoachDashboardPage() {
   const [blockDateInput, setBlockDateInput] = useState("");
   const [blockReasonInput, setBlockReasonInput] = useState("");
   const [savingBlock, setSavingBlock] = useState(false);
+
+  // Coach Custom Lesson & Pricing Builder State
+  const [lessonForm, setLessonForm] = useState({
+    title: "",
+    category: "Tumbling" as SkillCategory,
+    subcategory: "Level 4",
+    shortDescription: "",
+    duration1: 45,
+    price1: 90,
+    enableOption2: false,
+    duration2: 60,
+    price2: 120,
+  });
+  const [savingLesson, setSavingLesson] = useState(false);
+  const [lessonSavedMsg, setLessonSavedMsg] = useState<string | null>(null);
 
   async function loadAll() {
     setLoading(true);
@@ -654,6 +673,131 @@ export default function CoachDashboardPage() {
     }
   }
 
+  const activeCoachServices = useMemo(() => {
+    if (!activeCoach) return [];
+    if (Array.isArray(activeCoach.customServices)) {
+      return activeCoach.customServices;
+    }
+    return getServicesByCoach(activeCoach.id);
+  }, [activeCoach]);
+
+  async function handleAddLessonOffering(e: React.FormEvent) {
+    e.preventDefault();
+    if (!lessonForm.title.trim()) return;
+    setSavingLesson(true);
+    setLessonSavedMsg(null);
+
+    const slugBase = lessonForm.title
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 32);
+    const svcId = `svc_${activeCoach.id}_${slugBase}_${Date.now().toString(36).slice(-4)}`;
+
+    const options = [
+      {
+        id: `${svcId}_opt1`,
+        durationMinutes: Number(lessonForm.duration1) || 60,
+        priceCents: Math.round((Number(lessonForm.price1) || 80) * 100),
+        label: `${Number(lessonForm.duration1) || 60}-Minute Private`,
+        popular: true,
+      },
+      ...(lessonForm.enableOption2
+        ? [
+            {
+              id: `${svcId}_opt2`,
+              durationMinutes: Number(lessonForm.duration2) || 90,
+              priceCents: Math.round((Number(lessonForm.price2) || 120) * 100),
+              label: `${Number(lessonForm.duration2) || 90}-Minute Extended`,
+            },
+          ]
+        : []),
+    ];
+
+    const newService: Service = {
+      id: svcId,
+      slug: svcId,
+      coachId: activeCoach.id,
+      title: lessonForm.title.trim(),
+      category: lessonForm.category,
+      subcategory: lessonForm.subcategory || undefined,
+      shortDescription:
+        lessonForm.shortDescription.trim() ||
+        `1-on-1 ${lessonForm.category.toLowerCase()} training (${lessonForm.subcategory || "All Levels"}) with ${activeCoach.name}.`,
+      description:
+        lessonForm.shortDescription.trim() ||
+        `Customized ${lessonForm.category.toLowerCase()} private lesson tailored to your athlete's current skill progression.`,
+      highlights: [
+        `${lessonForm.category}${lessonForm.subcategory ? ` · ${lessonForm.subcategory}` : ""}`,
+        "Direct-to-coach payment (Venmo, Zelle, or Cash)",
+        "1-on-1 personalized drills and progression plan",
+      ],
+      level: "All Levels",
+      ageRange: "Ages 6–22",
+      locationIds:
+        activeCoach.locationIds && activeCoach.locationIds.length > 0
+          ? activeCoach.locationIds
+          : [LOCATIONS[0].id],
+      options,
+    };
+
+    const nextServices = [...activeCoachServices, newService];
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          customServices: nextServices,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setLessonForm((f) => ({
+          ...f,
+          title: "",
+          shortDescription: "",
+        }));
+        setLessonSavedMsg(
+          `Saved "${newService.title}"! Live immediately on /coaches and /book.`
+        );
+      }
+    } finally {
+      setSavingLesson(false);
+    }
+  }
+
+  async function handleRemoveLessonOffering(serviceIdToRemove: string) {
+    setSavingLesson(true);
+    setLessonSavedMsg(null);
+    const nextServices = activeCoachServices.filter(
+      (s) => s.id !== serviceIdToRemove
+    );
+    try {
+      const res = await fetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          customServices: nextServices,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setLessonSavedMsg("Lesson removed.");
+      }
+    } finally {
+      setSavingLesson(false);
+    }
+  }
+
   function handleCopyBioLink() {
     const url = `${window.location.origin}/coaches/${activeCoach.slug}`;
     navigator.clipboard?.writeText(url).catch(() => {});
@@ -1097,6 +1241,18 @@ export default function CoachDashboardPage() {
             </button>
             <button
               type="button"
+              onClick={() => setCoachTab("lessons")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "lessons"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <Tag className="w-4 h-4" />
+              My Lessons &amp; Pricing ({activeCoachServices.length})
+            </button>
+            <button
+              type="button"
               onClick={() => setCoachTab("profile")}
               className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
                 coachTab === "profile"
@@ -1324,6 +1480,292 @@ export default function CoachDashboardPage() {
                 )}
               </div>
             </>
+          )}
+
+          {/* ---- TAB 1B: MY LESSONS & PRICING ---- */}
+          {coachTab === "lessons" && (
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+              {/* Active Lessons List */}
+              <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+                <div className="px-6 py-4 border-b border-slate-100">
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    My Lesson Types &amp; Custom Rates (
+                    {activeCoachServices.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Set different prices for each skill (for example, Tumbling
+                    at $90/45 min vs. Coed Stunting at $130/60 min). Updates
+                    immediately on /coaches and /book.
+                  </p>
+                </div>
+
+                {activeCoachServices.length === 0 ? (
+                  <div className="p-8 text-center text-sm text-slate-500">
+                    No lessons listed yet. Add your first lesson type on the
+                    right.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {activeCoachServices.map((svc) => (
+                      <div
+                        key={svc.id}
+                        className="px-6 py-4 flex items-start justify-between gap-4"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold uppercase tracking-wider">
+                              {svc.category}
+                            </span>
+                            {svc.subcategory && (
+                              <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                                {svc.subcategory}
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="font-display font-bold text-base text-slate-900">
+                            {svc.title}
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            {svc.shortDescription}
+                          </p>
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {svc.options.map((opt) => (
+                              <span
+                                key={opt.id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/70 text-xs font-bold text-emerald-800"
+                              >
+                                {opt.durationMinutes} min ·{" "}
+                                {formatPrice(opt.priceCents)}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={savingLesson}
+                          onClick={() => handleRemoveLessonOffering(svc.id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Add New Lesson Type Form */}
+              <form
+                onSubmit={handleAddLessonOffering}
+                className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
+              >
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Add Lesson Type &amp; Price
+                </h3>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Lesson Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g., Tumbling Private, 2-Man Stunt, Jumps"
+                    value={lessonForm.title}
+                    onChange={(e) =>
+                      setLessonForm((f) => ({ ...f, title: e.target.value }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Skill Category
+                  </label>
+                  <select
+                    value={lessonForm.category}
+                    onChange={(e) => {
+                      const nextCat = e.target.value as SkillCategory;
+                      setLessonForm((f) => ({
+                        ...f,
+                        category: nextCat,
+                        subcategory: SKILL_SUBCATEGORIES[nextCat]?.[0] || "",
+                      }));
+                    }}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    {SKILL_CATEGORIES.map((cat) => (
+                      <option key={cat.name} value={cat.name}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Level / Focus
+                  </label>
+                  <select
+                    value={lessonForm.subcategory}
+                    onChange={(e) =>
+                      setLessonForm((f) => ({
+                        ...f,
+                        subcategory: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                  >
+                    <option value="">All Levels</option>
+                    {(SKILL_SUBCATEGORIES[lessonForm.category] || []).map(
+                      (sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Duration (min)
+                    </label>
+                    <select
+                      value={lessonForm.duration1}
+                      onChange={(e) =>
+                        setLessonForm((f) => ({
+                          ...f,
+                          duration1: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                    >
+                      {[30, 45, 60, 90, 120].map((m) => (
+                        <option key={m} value={m}>
+                          {m} min
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Price (USD)
+                    </label>
+                    <input
+                      type="number"
+                      min={10}
+                      max={1000}
+                      required
+                      value={lessonForm.price1}
+                      onChange={(e) =>
+                        setLessonForm((f) => ({
+                          ...f,
+                          price1: Number(e.target.value),
+                        }))
+                      }
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={lessonForm.enableOption2}
+                    onChange={(e) =>
+                      setLessonForm((f) => ({
+                        ...f,
+                        enableOption2: e.target.checked,
+                      }))
+                    }
+                    className="rounded border-slate-300 text-brand-600"
+                  />
+                  Add a 2nd duration / price option (e.g., 90 min extended)
+                </label>
+
+                {lessonForm.enableOption2 && (
+                  <div className="grid grid-cols-2 gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        2nd Duration
+                      </label>
+                      <select
+                        value={lessonForm.duration2}
+                        onChange={(e) =>
+                          setLessonForm((f) => ({
+                            ...f,
+                            duration2: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                      >
+                        {[30, 45, 60, 90, 120].map((m) => (
+                          <option key={m} value={m}>
+                            {m} min
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        2nd Price (USD)
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={1000}
+                        value={lessonForm.price2}
+                        onChange={(e) =>
+                          setLessonForm((f) => ({
+                            ...f,
+                            price2: Number(e.target.value),
+                          }))
+                        }
+                        className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Short Description (optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="What athletes will work on during this lesson..."
+                    value={lessonForm.shortDescription}
+                    onChange={(e) =>
+                      setLessonForm((f) => ({
+                        ...f,
+                        shortDescription: e.target.value,
+                      }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingLesson}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+                >
+                  <Plus className="w-4 h-4" />
+                  {savingLesson ? "Saving Lesson..." : "Add Lesson & Price"}
+                </button>
+
+                {lessonSavedMsg && (
+                  <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                    {lessonSavedMsg}
+                  </p>
+                )}
+              </form>
+            </div>
           )}
 
           {/* ---- TAB 2: PROFILE, PAYMENTS & POLICY ---- */}

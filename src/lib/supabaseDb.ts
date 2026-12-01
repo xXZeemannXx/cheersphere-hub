@@ -1,10 +1,12 @@
 import { getSupabaseServerAdmin } from "./supabase";
 import {
+  addLiveCoach,
   getLiveCoachById,
   listLiveCoaches,
   sortCoachesFounderFirst,
   updateLiveCoach,
 } from "./coachStore";
+import { getServicesByCoach } from "./data";
 import {
   addLiveLocation,
   getLiveLocationById,
@@ -16,7 +18,7 @@ import {
   listBookings as listLocalBookings,
   updateBooking as updateLocalBooking,
 } from "./store";
-import { Booking, Coach, GymLocation } from "./types";
+import { Booking, Coach, GymLocation, Service } from "./types";
 
 /**
  * Coaches — Supabase Postgres with seamless local store fallback
@@ -77,6 +79,46 @@ export async function dbUpdateCoach(
     console.error("Supabase dbUpdateCoach fallback:", err);
     return localUpdated;
   }
+}
+
+export async function dbCreateCoach(coach: Coach): Promise<Coach> {
+  addLiveCoach(coach);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return coach;
+
+  try {
+    await admin.from("coaches").upsert(
+      {
+        id: coach.id,
+        slug: coach.slug,
+        data: coach,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbCreateCoach fallback:", err);
+  }
+  return coach;
+}
+
+export function getServicesForCoach(coach: Coach): Service[] {
+  if (Array.isArray(coach.customServices)) {
+    return coach.customServices;
+  }
+  return getServicesByCoach(coach.id);
+}
+
+export async function dbListAllServices(): Promise<Service[]> {
+  const coaches = await dbListCoaches();
+  return coaches.flatMap((c) => getServicesForCoach(c));
+}
+
+export async function dbGetServiceById(
+  idOrSlug: string
+): Promise<Service | undefined> {
+  const all = await dbListAllServices();
+  return all.find((s) => s.id === idOrSlug || s.slug === idOrSlug);
 }
 
 /**

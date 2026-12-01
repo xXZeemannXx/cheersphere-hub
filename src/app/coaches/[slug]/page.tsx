@@ -12,11 +12,12 @@ import {
   ShieldCheck,
   Star,
 } from "lucide-react";
+import { formatPrice } from "@/lib/data";
 import {
-  formatPrice,
-  getServicesByCoach,
-} from "@/lib/data";
-import { dbGetCoachById, dbListLocations } from "@/lib/supabaseDb";
+  dbGetCoachById,
+  dbListLocations,
+  getServicesForCoach,
+} from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export default async function CoachProfilePage({
   ]);
   if (!coach) notFound();
 
-  const services = getServicesByCoach(coach.id);
+  const services = getServicesForCoach(coach);
   const locations = coach.locationIds
     .map((id) => allLocations.find((l) => l.id === id))
     .filter(Boolean);

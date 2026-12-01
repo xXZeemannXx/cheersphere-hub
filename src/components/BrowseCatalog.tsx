@@ -712,6 +712,14 @@ export function BrowseCatalog() {
                         href={item.externalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
+                        onClick={() => {
+                          fetch("/api/analytics", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ type: "referral_click" }),
+                            keepalive: true,
+                          }).catch(() => {});
+                        }}
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-brand-700 text-white text-xs font-semibold transition-colors shrink-0"
                       >
                         Open {platformDisplayName(item.platform)}

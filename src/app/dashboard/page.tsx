@@ -76,12 +76,6 @@ function formatHour12(hour: number): string {
   return `${h12}:00 ${period}`;
 }
 
-const UNMET_DEMAND_SAMPLE = [
-  { query: "Tumbling · Cherry Hill, NJ", searches: 24, gap: "No native coach yet" },
-  { query: "Coed Stunting · Frederick, MD", searches: 19, gap: "1 gym synced · 0 private coaches" },
-  { query: "Flyer Flexibility · Toms River, NJ", searches: 14, gap: "High parent interest" },
-];
-
 export default function CoachDashboardPage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authRole, setAuthRole] = useState<
@@ -103,6 +97,10 @@ export default function CoachDashboardPage() {
   const [sources, setSources] = useState<GymSource[]>([]);
   const [listings, setListings] = useState<ImportedListing[]>([]);
   const [submissions, setSubmissions] = useState<CoachSubmission[]>([]);
+  const [outboundClicks30d, setOutboundClicks30d] = useState<number>(0);
+  const [unmetSearches, setUnmetSearches] = useState<
+    { query: string; searches: number; lastSearchedAt: string }[]
+  >([]);
   const [loading, setLoading] = useState(true);
 
   // Coach Profile & Payment Editor State
@@ -170,24 +168,30 @@ export default function CoachDashboardPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [bRes, iRes, jRes, cRes, lRes] = await Promise.all([
+      const [bRes, iRes, jRes, cRes, lRes, aRes] = await Promise.all([
         fetch("/api/bookings"),
         fetch("/api/importer"),
         fetch("/api/join"),
         fetch("/api/coaches"),
         fetch("/api/locations"),
+        fetch("/api/analytics"),
       ]);
-      const [bData, iData, jData, cData, lData] = await Promise.all([
+      const [bData, iData, jData, cData, lData, aData] = await Promise.all([
         bRes.json(),
         iRes.json(),
         jRes.json(),
         cRes.json(),
         lRes.json(),
+        aRes.json(),
       ]);
       setBookings(bData.bookings || []);
       setSources(iData.sources || []);
       setListings(iData.listings || []);
       setSubmissions(jData.submissions || []);
+      setOutboundClicks30d(Number(aData?.outboundClicks30d) || 0);
+      setUnmetSearches(
+        Array.isArray(aData?.unmetSearches) ? aData.unmetSearches : []
+      );
       if (Array.isArray(cData.coaches) && cData.coaches.length > 0) {
         setCoaches(cData.coaches);
       }
@@ -362,9 +366,9 @@ export default function CoachDashboardPage() {
       publishedExternal,
       confirmedReservations,
       estimatedGmvCents,
-      outboundClicks30d: 142 + sources.length * 14,
+      outboundClicks30d,
     };
-  }, [sources, listings, bookings, coaches]);
+  }, [sources, listings, bookings, coaches, outboundClicks30d]);
 
   async function handleTogglePaid(id: string) {
     const res = await fetch(`/api/bookings/${id}`, {
@@ -1027,22 +1031,32 @@ export default function CoachDashboardPage() {
                 </div>
               </div>
               <div className="space-y-3">
-                {UNMET_DEMAND_SAMPLE.map((item) => (
-                  <div
-                    key={item.query}
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 truncate">
-                        {item.query}
-                      </p>
-                      <p className="text-xs text-slate-500">{item.gap}</p>
+                {unmetSearches.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4">
+                    No unmet search queries logged yet. Real parent searches
+                    from Explore that don&apos;t match a local coach will appear
+                    here automatically.
+                  </p>
+                ) : (
+                  unmetSearches.map((item) => (
+                    <div
+                      key={item.query}
+                      className="flex items-center justify-between gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {item.query}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Parent search with no local match yet
+                        </p>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold shrink-0">
+                        {item.searches} search{item.searches > 1 ? "es" : ""}
+                      </span>
                     </div>
-                    <span className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-bold shrink-0">
-                      {item.searches} searches
-                    </span>
-                  </div>
-                ))}
+                  ))
+                )}
               </div>
             </div>
           </div>

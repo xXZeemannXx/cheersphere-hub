@@ -179,43 +179,45 @@ export async function dbAddLocation(location: GymLocation): Promise<GymLocation>
   return location;
 }
 
+const LEGACY_DEMO_BOOKING_IDS = new Set([
+  "bk_seed_101",
+  "bk_seed_102",
+  "bk_seed_103",
+]);
+
 /**
  * Bookings — Supabase Postgres with seamless local store fallback
  */
 export async function dbListBookings(): Promise<Booking[]> {
   const admin = getSupabaseServerAdmin();
-  if (!admin) return listLocalBookings();
+  if (!admin) {
+    return listLocalBookings().filter((b) => !LEGACY_DEMO_BOOKING_IDS.has(b.id));
+  }
 
   try {
     const { data, error } = await admin
       .from("bookings")
-      .select("data")
+      .select("id, data")
       .order("created_at", { ascending: false });
     if (error) throw error;
 
     if (!data || data.length === 0) {
-      const seed = listLocalBookings();
-      if (seed.length > 0) {
-        await admin.from("bookings").upsert(
-          seed.map((b) => ({
-            id: b.id,
-            confirmation_code: b.confirmationCode,
-            coach_id: b.coachId,
-            contact_email: b.contactEmail,
-            status: b.status,
-            data: b,
-            created_at: b.createdAt,
-          })),
-          { onConflict: "id" }
-        );
-      }
-      return seed;
+      return [];
     }
 
-    return data.map((row) => row.data as Booking);
+    const demoIdsPresent = data
+      .map((r) => r.id as string)
+      .filter((id) => LEGACY_DEMO_BOOKING_IDS.has(id));
+    if (demoIdsPresent.length > 0) {
+      await admin.from("bookings").delete().in("id", demoIdsPresent);
+    }
+
+    return data
+      .filter((row) => !LEGACY_DEMO_BOOKING_IDS.has(row.id as string))
+      .map((row) => row.data as Booking);
   } catch (err) {
     console.error("Supabase dbListBookings fallback:", err);
-    return listLocalBookings();
+    return listLocalBookings().filter((b) => !LEGACY_DEMO_BOOKING_IDS.has(b.id));
   }
 }
 

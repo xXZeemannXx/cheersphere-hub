@@ -220,7 +220,7 @@ function AccountPortalInner() {
 
           if (!data.session) {
             setAuthInfo(
-              `Account created! Check ${email.trim()} for your confirmation link, then sign in.`
+              `Account created! Check ${email.trim()} for an email from "Supabase Auth" (Confirm your email address). If you don't see it within a minute, check your Spam/Junk folder — click the link inside, then sign in below.`
             );
             setMode("login");
             setPassword("");

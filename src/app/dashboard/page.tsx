@@ -810,7 +810,12 @@ export default function CoachDashboardPage() {
   }
 
   const isAdmin = authRole === "admin";
-  const effectiveViewMode = isAdmin ? viewMode : "coach";
+  const canSeeCoachView = Boolean(linkedCoachId) || authRole === "coach";
+  const effectiveViewMode = isAdmin
+    ? canSeeCoachView
+      ? viewMode
+      : "admin"
+    : "coach";
 
   if (!authChecked) {
     return (
@@ -878,8 +883,8 @@ export default function CoachDashboardPage() {
           </p>
         </div>
 
-        {/* Role View Switcher — Visible to Owners/Admins Only */}
-        {isAdmin && (
+        {/* Role View Switcher — Visible only to Admins who are also Coaches (e.g., Zach) */}
+        {isAdmin && canSeeCoachView && (
           <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
             <button
               type="button"
@@ -1184,36 +1189,14 @@ export default function CoachDashboardPage() {
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
       {effectiveViewMode === "coach" && (
         <div className="space-y-6 animate-page-flow">
-          {/* Coach Switcher (Admins only) + Shareable Bio Link */}
+          {/* Coach Identity Bar + Shareable Bio Link (Private to Signed-In Coach) */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            {isAdmin ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500 mr-1">
-                  Viewing as:
-                </span>
-                {coaches.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setSelectedCoachId(c.id)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                      selectedCoachId === c.id
-                        ? "bg-brand-600 text-white shadow-sm"
-                        : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="text-xs font-semibold text-slate-600">
-                Signed in as{" "}
-                <span className="font-bold text-slate-900">
-                  {activeCoach.name}
-                </span>
-              </div>
-            )}
+            <div className="text-xs font-semibold text-slate-600">
+              Signed in as{" "}
+              <span className="font-bold text-slate-900">
+                {activeCoach.name}
+              </span>
+            </div>
 
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
               <span className="text-xs text-slate-600 truncate font-mono">

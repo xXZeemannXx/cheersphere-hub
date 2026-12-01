@@ -7,6 +7,7 @@ import {
   dbListBookings,
 } from "@/lib/supabaseDb";
 import { addMinutes, getAvailableSlots } from "@/lib/availability";
+import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
 import { sendBookingEmails } from "@/lib/email";
 import { Booking } from "@/lib/types";
 
@@ -83,13 +84,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existingBookings = await dbListBookings();
+    const [existingBookings, externalBusyBlocks] = await Promise.all([
+      dbListBookings(),
+      fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
+    ]);
     const slots = getAvailableSlots({
       coach,
       locationId: location.id,
       date: body.date,
       durationMinutes: option.durationMinutes,
       existingBookings,
+      externalBusyBlocks,
     });
     const matchedSlot = slots.find(
       (s) => s.startTime === body.startTime && s.available

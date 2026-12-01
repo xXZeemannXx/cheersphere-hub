@@ -92,6 +92,7 @@ export interface Coach {
   cancellationPolicy: string;
   schedule: CoachScheduleRule[];
   blockedDates?: { date: string; reason?: string }[];
+  externalCalendarIcsUrl?: string;
   customServices?: Service[];
   reviews: Review[];
 }

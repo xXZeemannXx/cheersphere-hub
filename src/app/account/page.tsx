@@ -46,6 +46,7 @@ function AccountPortalInner() {
   const searchParams = useSearchParams();
   const initialRole = (searchParams.get("role") as AccountRole) || "parent";
 
+  const [authChecking, setAuthChecking] = useState(true);
   const [account, setAccount] = useState<LocalAccount | null>(null);
   const [mode, setMode] = useState<"signup" | "login" | "forgot">("signup");
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
@@ -89,6 +90,7 @@ function AccountPortalInner() {
       } catch {
         // ignore
       }
+      setAuthChecking(false);
       return;
     }
 
@@ -136,8 +138,9 @@ function AccountPortalInner() {
       });
     }
 
-    supabase.auth.getSession().then(({ data }) => {
-      hydrateUser(data.session?.user ?? null);
+    supabase.auth.getSession().then(async ({ data }) => {
+      await hydrateUser(data.session?.user ?? null);
+      setAuthChecking(false);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -373,6 +376,14 @@ function AccountPortalInner() {
     }
   }
 
+  if (authChecking) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-20 text-center text-sm text-slate-500">
+        Loading your account...
+      </div>
+    );
+  }
+
   // PASSWORD RECOVERY SCREEN (after clicking Supabase reset email link)
   if (isPasswordRecovery) {
     return (
@@ -574,17 +585,18 @@ function AccountPortalInner() {
 
               <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
                 <h2 className="font-display font-bold text-lg text-slate-900">
-                  Need Floor Space to Coach?
+                  Explore Gyms to Coach At
                 </h2>
                 <p className="text-sm text-slate-600">
-                  Browse gyms renting out spring floor space by the hour for
-                  your private lessons or clinics.
+                  Find partner gyms and open spring floor space to coach your
+                  private lessons, or share gym rental listings with high school
+                  and college teams looking for floor space.
                 </p>
                 <Link
-                  href="/browse?type=Gym%20Rental"
+                  href="/gyms"
                   className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
                 >
-                  Browse Gym Rentals
+                  Explore Gyms &amp; Floor Space
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>

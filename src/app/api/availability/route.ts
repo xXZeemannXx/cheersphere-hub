@@ -4,6 +4,7 @@ import {
   getAvailableSlots,
   getUpcomingDatesWithAvailability,
 } from "@/lib/availability";
+import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -24,12 +25,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Coach not found" }, { status: 404 });
   }
 
-  const existingBookings = await dbListBookings();
+  const [existingBookings, externalBusyBlocks] = await Promise.all([
+    dbListBookings(),
+    fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
+  ]);
   const upcomingDates = getUpcomingDatesWithAvailability({
     coach,
     locationId,
     durationMinutes: duration,
     existingBookings,
+    externalBusyBlocks,
     daysToScan: 21,
   });
 
@@ -41,6 +46,7 @@ export async function GET(request: NextRequest) {
         date: selectedDate,
         durationMinutes: duration,
         existingBookings,
+        externalBusyBlocks,
       })
     : [];
 

@@ -150,6 +150,12 @@ export default function CoachDashboardPage() {
   const [blockDateInput, setBlockDateInput] = useState("");
   const [blockReasonInput, setBlockReasonInput] = useState("");
   const [savingBlock, setSavingBlock] = useState(false);
+  const [externalIcsInput, setExternalIcsInput] = useState("");
+  const [savingExternalIcs, setSavingExternalIcs] = useState(false);
+  const [externalIcsSavedMsg, setExternalIcsSavedMsg] = useState<string | null>(
+    null
+  );
+  const [showCalGuide, setShowCalGuide] = useState(false);
 
   // Coach Custom Lesson & Pricing Builder State
   const [lessonForm, setLessonForm] = useState({
@@ -305,6 +311,8 @@ export default function CoachDashboardPage() {
   const activeCoach =
     coaches.find((c) => c.id === selectedCoachId) || coaches[0];
 
+  // Only reset form & saved banners when switching to a different coach ID
+  // (NOT when saving edits to the same coach — keeps the green "Saved!" banner visible!)
   useEffect(() => {
     if (!activeCoach) return;
     setProfileForm({
@@ -322,9 +330,14 @@ export default function CoachDashboardPage() {
       cancellationPolicy: activeCoach.cancellationPolicy || "",
       leadTimeHours: activeCoach.leadTimeHours ?? 12,
     });
+    setExternalIcsInput(activeCoach.externalCalendarIcsUrl || "");
+    const firstCoachGym = activeCoach.locationIds?.[0] || LOCATIONS[0].id;
+    setNewRuleLocationId(firstCoachGym);
     setProfileSavedMsg(null);
     setScheduleSavedMsg(null);
-  }, [activeCoach]);
+    setExternalIcsSavedMsg(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCoach?.id]);
 
   const coachBookings = useMemo(
     () => bookings.filter((b) => b.coachId === selectedCoachId),
@@ -540,9 +553,12 @@ export default function CoachDashboardPage() {
           skills: newRuleSkills.length > 0 ? newRuleSkills : undefined,
         },
       ];
-      const nextLocationIds = Array.from(
-        new Set([...(activeCoach.locationIds || []), resolvedLocationId])
-      );
+      const nextLocationIds =
+        resolvedLocationId === "__any__"
+          ? activeCoach.locationIds || []
+          : Array.from(
+              new Set([...(activeCoach.locationIds || []), resolvedLocationId])
+            );
 
       const res = await authFetch("/api/coaches", {
         method: "PATCH",
@@ -602,6 +618,35 @@ export default function CoachDashboardPage() {
     });
     if (res.ok) {
       loadAll();
+    }
+  }
+
+  async function handleSaveExternalCalendarIcs(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingExternalIcs(true);
+    setExternalIcsSavedMsg(null);
+    try {
+      const res = await authFetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          externalCalendarIcsUrl: externalIcsInput.trim() || "",
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setExternalIcsSavedMsg(
+          externalIcsInput.trim()
+            ? "Connected! Any event on your Google Calendar will now automatically block those times from your CheerSphere availability."
+            : "Google Calendar auto-blocking disconnected."
+        );
+      }
+    } finally {
+      setSavingExternalIcs(false);
     }
   }
 
@@ -2063,57 +2108,116 @@ export default function CoachDashboardPage() {
           {/* ---- TAB 3: WEEKLY AVAILABILITY BUILDER ---- */}
           {coachTab === "availability" && (
             <div className="space-y-6">
-              {/* Calendar Subscribe Sync Card (Apple & Google Calendar) */}
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1 max-w-2xl">
+              {/* Two-Way Calendar Sync Card (Plain English + 3-Step Google Guide) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                {/* 1. Export CheerSphere Bookings to Phone Calendar */}
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link2 className="w-4 h-4 text-brand-600" />
-                    <h2 className="font-display font-bold text-base text-slate-900">
-                      Sync Bookings to Apple &amp; Google Calendar
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                      1. Show CheerSphere Lessons on Your Phone
                     </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Free Feed Included
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                      Coach Pro Soon: 2-Way Auto-Block
-                    </span>
                   </div>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     Subscribe once so every new CheerSphere lesson automatically
-                    appears on your phone&apos;s calendar (and disappears if
-                    cancelled). For Google Calendar: click{" "}
-                    <strong>Copy Feed URL</strong> → Google Calendar →{" "}
-                    <em>Other calendars (+) → From URL</em>.
+                    appears on your Apple or Google Calendar (and removes itself
+                    if cancelled).
                   </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={handleSubscribeAppleCalendar}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      Apple Calendar (1-Tap)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyCalendarFeed}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-brand-700 text-xs font-semibold transition-colors"
+                    >
+                      {copiedFeed ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          Copied Link!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          Copy Link for Google Calendar
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleSubscribeAppleCalendar}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    Subscribe in Apple Calendar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleCopyCalendarFeed}
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-brand-700 text-xs font-semibold transition-colors"
-                  >
-                    {copiedFeed ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-600" />
-                        Copied Feed URL!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy Feed URL (Google)
-                      </>
-                    )}
-                  </button>
-                </div>
+                {/* 2. Import Busy Times FROM Google Calendar to Auto-Block Slots */}
+                <form
+                  onSubmit={handleSaveExternalCalendarIcs}
+                  className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <CalendarOff className="w-4 h-4 text-indigo-600" />
+                      <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                        2. Auto-Block Busy Times from Google Calendar
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowCalGuide((v) => !v)}
+                      className="text-[11px] font-semibold text-brand-600 hover:underline"
+                    >
+                      {showCalGuide ? "Hide instructions" : "How to set up (3 steps)"}
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Add a practice, school, or personal event to your Google
+                    Calendar and CheerSphere automatically removes those times
+                    from your open slots.
+                  </p>
+
+                  {showCalGuide && (
+                    <ol className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1 list-decimal list-inside">
+                      <li>
+                        Open <strong>Google Calendar</strong> on a computer (
+                        <code>calendar.google.com</code>).
+                      </li>
+                      <li>
+                        Hover over your calendar on the left → click{" "}
+                        <strong>⋮ → Settings and sharing</strong>.
+                      </li>
+                      <li>
+                        Scroll to <strong>Integrate calendar</strong> → copy{" "}
+                        <strong>Secret address in iCal format</strong> (ends in{" "}
+                        <code>.ics</code>) and paste it below!
+                      </li>
+                    </ol>
+                  )}
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      value={externalIcsInput}
+                      onChange={(e) => setExternalIcsInput(e.target.value)}
+                      placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+                      className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-slate-50 focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingExternalIcs}
+                      className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shrink-0 disabled:opacity-60"
+                    >
+                      {savingExternalIcs ? "Saving..." : "Save Sync"}
+                    </button>
+                  </div>
+                  {externalIcsSavedMsg && (
+                    <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
+                      {externalIcsSavedMsg}
+                    </p>
+                  )}
+                </form>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -2151,7 +2255,18 @@ export default function CoachDashboardPage() {
                               {formatHour12(rule.endHour)}
                             </p>
                             <p className="text-xs font-medium text-slate-700 mt-0.5">
-                              {loc ? loc.name : rule.locationId}
+                              {rule.locationId === "__any__" ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span>Either of My Gyms</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-bold">
+                                    1st Booking Locks Gym for Day
+                                  </span>
+                                </span>
+                              ) : loc ? (
+                                loc.name
+                              ) : (
+                                rule.locationId
+                              )}
                               {loc?.id.startsWith("custom-") && (
                                 <span className="ml-1.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
                                   Rented / Custom
@@ -2255,7 +2370,7 @@ export default function CoachDashboardPage() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Gym Location
+                    Gym Location (Your Gyms)
                   </label>
                   <select
                     value={newRuleLocationId}
@@ -2265,13 +2380,26 @@ export default function CoachDashboardPage() {
                     }}
                     className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
                   >
-                    {locations.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name} ({loc.city}, {loc.state})
+                    {(activeCoach.locationIds || []).length >= 2 && (
+                      <option value="__any__">
+                        Either of My Gyms (1st booking locks day)
                       </option>
-                    ))}
+                    )}
+                    {locations
+                      .filter(
+                        (loc) =>
+                          (activeCoach.locationIds || []).includes(loc.id) ||
+                          (activeCoach.schedule || []).some(
+                            (r) => r.locationId === loc.id
+                          )
+                      )
+                      .map((loc) => (
+                        <option key={loc.id} value={loc.id}>
+                          {loc.name} ({loc.city}, {loc.state})
+                        </option>
+                      ))}
                     <option value="__custom__">
-                      + Add a custom / rented gym location...
+                      + Add another gym I coach at...
                     </option>
                   </select>
                 </div>

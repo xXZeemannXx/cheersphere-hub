@@ -1,4 +1,7 @@
 import { Booking, Coach } from "./types";
+import { ExternalBusyBlock } from "./icsBusy";
+
+export const EITHER_GYM_LOCATION_ID = "__any__";
 
 export interface AvailableSlot {
   startTime: string; // HH:mm
@@ -39,8 +42,16 @@ export function getAvailableSlots(params: {
   date: string; // YYYY-MM-DD
   durationMinutes: number;
   existingBookings: Booking[];
+  externalBusyBlocks?: ExternalBusyBlock[];
 }): AvailableSlot[] {
-  const { coach, locationId, date, durationMinutes, existingBookings } = params;
+  const {
+    coach,
+    locationId,
+    date,
+    durationMinutes,
+    existingBookings,
+    externalBusyBlocks = [],
+  } = params;
 
   // Respect coach Time Off / Blocked Dates (competitions, travel, vacation)
   if (coach.blockedDates?.some((b) => b.date === date)) {
@@ -51,23 +62,40 @@ export function getAvailableSlots(params: {
   const targetDate = new Date(year, month - 1, day);
   const dayOfWeek = targetDate.getDay();
 
-  // Find schedule rules for this coach on this day at this location
-  let rules = coach.schedule.filter(
-    (r) => r.dayOfWeek === dayOfWeek && r.locationId === locationId
-  );
-
-  // If coach doesn't have a specific rule for that day/location, allow fallback on weekends or alternate days
-  // only if that day has NO rule at another gym — keeps calendar realistic and never empty across a whole week.
-  if (rules.length === 0) {
-    return [];
-  }
-
   const activeBookings = existingBookings.filter(
     (b) =>
       b.coachId === coach.id &&
       b.date === date &&
       b.status !== "cancelled"
   );
+
+  // Check for "Either Gym Until Booked" day-lock rules:
+  // If a booking already exists on this date at a DIFFERENT gym, lock the day to that booked gym!
+  const lockedLocationId = activeBookings[0]?.locationId || null;
+
+  // Find schedule rules for this coach on this day at this location (or "__any__" if coach works at this gym)
+  const coachTeachesHere =
+    coach.locationIds.includes(locationId) ||
+    coach.schedule.some((r) => r.locationId === locationId);
+
+  const rules = coach.schedule.filter((r) => {
+    if (r.dayOfWeek !== dayOfWeek) return false;
+    if (r.locationId === locationId) return true;
+    if (r.locationId === EITHER_GYM_LOCATION_ID && coachTeachesHere) {
+      // If another gym already locked this date via first booking, block other gyms
+      if (lockedLocationId && lockedLocationId !== locationId) {
+        return false;
+      }
+      return true;
+    }
+    return false;
+  });
+
+  if (rules.length === 0) {
+    return [];
+  }
+
+  const externalBusyToday = externalBusyBlocks.filter((b) => b.date === date);
 
   const now = new Date();
   const leadTimeCutoff = new Date(
@@ -91,17 +119,21 @@ export function getAvailableSlots(params: {
       const slotStartDate = new Date(year, month - 1, day, h, m);
       const meetsLeadTime = slotStartDate >= leadTimeCutoff;
 
-      const overlaps = activeBookings.some((b) => {
+      const overlapsBooking = activeBookings.some((b) => {
         const bStart = toMinutes(b.startTime);
         const bEnd = toMinutes(b.endTime);
         return cursor < bEnd && cursor + durationMinutes > bStart;
       });
 
+      const overlapsExternal = externalBusyToday.some(
+        (b) => cursor < b.endMin && cursor + durationMinutes > b.startMin
+      );
+
       slots.push({
         startTime,
         endTime,
         label: formatTime12h(startTime),
-        available: meetsLeadTime && !overlaps,
+        available: meetsLeadTime && !overlapsBooking && !overlapsExternal,
       });
     }
   }
@@ -117,6 +149,7 @@ export function getUpcomingDatesWithAvailability(params: {
   locationId: string;
   durationMinutes: number;
   existingBookings: Booking[];
+  externalBusyBlocks?: ExternalBusyBlock[];
   daysToScan?: number;
 }): { date: string; dayLabel: string; monthDay: string; openCount: number }[] {
   const {
@@ -124,6 +157,7 @@ export function getUpcomingDatesWithAvailability(params: {
     locationId,
     durationMinutes,
     existingBookings,
+    externalBusyBlocks = [],
     daysToScan = 21,
   } = params;
 
@@ -148,6 +182,7 @@ export function getUpcomingDatesWithAvailability(params: {
       date: dateStr,
       durationMinutes,
       existingBookings,
+      externalBusyBlocks,
     });
     const openCount = slots.filter((s) => s.available).length;
     if (openCount > 0) {

@@ -16,8 +16,7 @@ import {
   formatPrice,
   getServicesByCoach,
 } from "@/lib/data";
-import { getLiveCoachById } from "@/lib/coachStore";
-import { getLiveLocationById } from "@/lib/locationStore";
+import { dbGetCoachById, dbListLocations } from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
 
 export const dynamic = "force-dynamic";
@@ -28,12 +27,15 @@ export default async function CoachProfilePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const coach = getLiveCoachById(slug);
+  const [coach, allLocations] = await Promise.all([
+    dbGetCoachById(slug),
+    dbListLocations(),
+  ]);
   if (!coach) notFound();
 
   const services = getServicesByCoach(coach.id);
   const locations = coach.locationIds
-    .map((id) => getLiveLocationById(id))
+    .map((id) => allLocations.find((l) => l.id === id))
     .filter(Boolean);
 
   return (

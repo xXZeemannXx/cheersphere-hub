@@ -263,6 +263,21 @@ export default function CoachDashboardPage() {
     };
   }, []);
 
+  // Auto-match any signed-in coach to their live coach profile by email
+  useEffect(() => {
+    if (!authEmail || coaches.length === 0) return;
+    const normalized = authEmail.trim().toLowerCase();
+    const byEmail = coaches.find(
+      (c) => c.email.trim().toLowerCase() === normalized
+    );
+    if (byEmail) {
+      setLinkedCoachId(byEmail.id);
+      if (authRole === "coach") {
+        setSelectedCoachId(byEmail.id);
+      }
+    }
+  }, [authEmail, authRole, coaches]);
+
   const activeCoach =
     coaches.find((c) => c.id === selectedCoachId) || coaches[0];
 

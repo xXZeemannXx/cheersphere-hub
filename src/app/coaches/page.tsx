@@ -5,11 +5,8 @@ import {
   getLowestPriceCents,
   getServicesByCoach,
 } from "@/lib/data";
-import {
-  listLiveCoaches,
-  PINNED_FOUNDER_COACH_ID,
-} from "@/lib/coachStore";
-import { getLiveLocationById } from "@/lib/locationStore";
+import { PINNED_FOUNDER_COACH_ID } from "@/lib/coachStore";
+import { dbListCoaches, dbListLocations } from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { Reveal } from "@/components/Reveal";
 
@@ -21,8 +18,11 @@ export const metadata = {
     "Browse verified independent cheerleading coaches for coed stunting, tumbling, flyer flexibility, and college tryout prep.",
 };
 
-export default function CoachesPage() {
-  const coaches = listLiveCoaches();
+export default async function CoachesPage() {
+  const [coaches, allLocations] = await Promise.all([
+    dbListCoaches(),
+    dbListLocations(),
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -53,7 +53,7 @@ export default function CoachesPage() {
         {coaches.map((coach, idx) => {
           const services = getServicesByCoach(coach.id);
           const gyms = coach.locationIds
-            .map((id) => getLiveLocationById(id))
+            .map((id) => allLocations.find((l) => l.id === id))
             .filter(Boolean);
           const lowest =
             services.length > 0

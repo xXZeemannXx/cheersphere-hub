@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -11,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  LocateFixed,
   MapPin,
   Search,
   ShieldCheck,
@@ -28,7 +30,18 @@ import {
 } from "@/lib/data";
 import { Coach, GymLocation, Service } from "@/lib/types";
 import { AvailableSlot } from "@/lib/availability";
+import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { CoachAvatar } from "./CoachAvatar";
+import type { MapGymItem } from "./GymMap";
+
+const GymMap = dynamic(() => import("./GymMap").then((m) => m.GymMap), {
+  ssr: false,
+  loading: () => (
+    <div className="h-[260px] rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-xs text-slate-500">
+      Loading interactive map...
+    </div>
+  ),
+});
 
 interface UpcomingDate {
   date: string;
@@ -79,6 +92,11 @@ export function BookingWizard() {
   );
   const [lessonSearch, setLessonSearch] = useState("");
   const [locationSearch, setLocationSearch] = useState("");
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+  const [mapSelectedLocId, setMapSelectedLocId] = useState<string>("");
+  const gymListRef = useRef<HTMLDivElement>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
   const [locationFilterId, setLocationFilterId] = useState<string>(
     searchParams.get("location") || "All"
@@ -147,6 +165,31 @@ export function BookingWizard() {
     coachFilterId,
   ]);
 
+  function handleUseMyLocation() {
+    setGeoError(null);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Location access isn't supported by this browser.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setLocating(false);
+      },
+      () => {
+        setGeoError(
+          "Could not access your location — please allow location permission or type your city/gym."
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
+
   // Locations that match the selected skill for Question 2 ("Where are you looking to train?")
   const matchingLocationsForSkill = useMemo(() => {
     const servicesForSkill =
@@ -160,14 +203,53 @@ export function BookingWizard() {
       (sCoach?.locationIds || []).forEach((id) => locIds.add(id));
     }
     const q = locationSearch.trim().toLowerCase();
-    return liveLocations.filter((loc) => {
+    const list = liveLocations.filter((loc) => {
       if (locIds.size > 0 && !locIds.has(loc.id)) return false;
       if (!q) return true;
       return `${loc.name} ${loc.city} ${loc.state} ${loc.address}`
         .toLowerCase()
         .includes(q);
     });
-  }, [categoryFilter, liveServices, liveCoaches, liveLocations, locationSearch]);
+    if (userCoords) {
+      return [...list].sort(
+        (a, b) =>
+          getDistanceMiles(userCoords, { lat: a.lat, lng: a.lng }) -
+          getDistanceMiles(userCoords, { lat: b.lat, lng: b.lng })
+      );
+    }
+    return list;
+  }, [
+    categoryFilter,
+    liveServices,
+    liveCoaches,
+    liveLocations,
+    locationSearch,
+    userCoords,
+  ]);
+
+  const mapGymItems = useMemo<MapGymItem[]>(() => {
+    const servicesForSkill =
+      categoryFilter === "All"
+        ? liveServices
+        : liveServices.filter((s) => s.category === categoryFilter);
+    return matchingLocationsForSkill
+      .filter((loc) => typeof loc.lat === "number" && typeof loc.lng === "number")
+      .map((loc) => {
+        const count = servicesForSkill.filter((s) => {
+          const sCoach = liveCoaches.find((c) => c.id === s.coachId);
+          return (
+            s.locationIds.includes(loc.id) ||
+            (sCoach?.locationIds || []).includes(loc.id)
+          );
+        }).length;
+        return {
+          location: loc,
+          totalOfferings: Math.max(count, 1),
+          nativeCount: Math.max(count, 1),
+          externalCount: 0,
+        };
+      });
+  }, [matchingLocationsForSkill, categoryFilter, liveServices, liveCoaches]);
 
   const [serviceId, setServiceId] = useState(initialServiceId);
   const service = useMemo(
@@ -499,7 +581,7 @@ export function BookingWizard() {
 
             {/* QUESTION 2: WHERE ARE YOU LOOKING TO TRAIN? */}
             {discoveryStage === "location" && (
-              <div className="space-y-5">
+              <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
@@ -510,13 +592,16 @@ export function BookingWizard() {
                       Where are you looking to train?
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                      Choose a gym or area to see only the coaches &amp; lessons
-                      available there.
+                      Tap a pin on the map, use your location, or pick a gym
+                      below.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setDiscoveryStage("skill")}
+                    onClick={() => {
+                      setMapSelectedLocId("");
+                      setDiscoveryStage("skill");
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-brand-600 shrink-0"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
@@ -524,77 +609,178 @@ export function BookingWizard() {
                   </button>
                 </div>
 
-                <div className="relative">
-                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={locationSearch}
-                    onChange={(e) => setLocationSearch(e.target.value)}
-                    placeholder="Filter by gym name, city, or state..."
-                    className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Search + Use My Location */}
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={locationSearch}
+                      onChange={(e) => {
+                        setLocationSearch(e.target.value);
+                        setMapSelectedLocId("");
+                      }}
+                      placeholder="Filter by gym name, city, or state..."
+                      className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                    />
+                  </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      setLocationFilterId("All");
-                      setDiscoveryStage("lessons");
-                    }}
-                    className="text-left p-4 rounded-2xl border-2 border-brand-200 bg-brand-50/40 hover:border-brand-500 transition-all group flex items-center justify-between gap-3"
+                    onClick={handleUseMyLocation}
+                    disabled={locating}
+                    className={`inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
+                      userCoords
+                        ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                        : "bg-brand-50 border-brand-200 text-brand-700 hover:bg-brand-100"
+                    }`}
                   >
-                    <div>
-                      <p className="font-display font-bold text-sm sm:text-base text-brand-900">
-                        Any Gym / Show All Nearby
-                      </p>
-                      <p className="text-xs text-brand-700/80 mt-0.5">
-                        See every matching coach &amp; gym
-                      </p>
-                    </div>
-                    <ArrowRight className="w-4 h-4 text-brand-600 shrink-0" />
+                    <LocateFixed className="w-3.5 h-3.5" />
+                    {locating
+                      ? "Locating..."
+                      : userCoords
+                      ? "Sorted by Nearest ✓"
+                      : "Use My Location"}
                   </button>
+                </div>
 
-                  {matchingLocationsForSkill.map((loc) => (
-                    <button
-                      key={loc.id}
-                      type="button"
-                      onClick={() => {
-                        setLocationFilterId(loc.id);
-                        setLocationId(loc.id);
-                        // Auto-select first matching service for this skill + location
-                        const match = liveServices.find((s) => {
-                          if (
-                            categoryFilter !== "All" &&
-                            s.category !== categoryFilter
-                          ) {
-                            return false;
-                          }
-                          const sCoach = liveCoaches.find(
-                            (c) => c.id === s.coachId
-                          );
-                          return (
-                            s.locationIds.includes(loc.id) ||
-                            (sCoach?.locationIds || []).includes(loc.id)
-                          );
-                        });
-                        if (match) setServiceId(match.id);
-                        setDiscoveryStage("lessons");
-                      }}
-                      className="text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all group flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
-                          <span className="truncate">{loc.name}</span>
-                        </p>
-                        <p className="text-xs text-slate-500 mt-0.5 pl-5 truncate">
-                          {loc.city}, {loc.state}
-                        </p>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 shrink-0" />
-                    </button>
-                  ))}
+                {geoError && (
+                  <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl">
+                    {geoError}
+                  </p>
+                )}
+
+                {/* Interactive Map that Reacts with the List Below */}
+                {mapGymItems.length > 0 && (
+                  <div className="overflow-hidden rounded-2xl">
+                    <GymMap
+                      gyms={mapGymItems}
+                      selectedLocationId={mapSelectedLocId}
+                      onSelectLocation={(id) => setMapSelectedLocId(id)}
+                      userCoords={userCoords}
+                      onScrollToListings={() =>
+                        gymListRef.current?.scrollIntoView({
+                          behavior: "smooth",
+                          block: "nearest",
+                        })
+                      }
+                    />
+                  </div>
+                )}
+
+                {/* Reactive Gym List Below Map */}
+                <div ref={gymListRef} className="space-y-2.5">
+                  {mapSelectedLocId && (
+                    <div className="flex items-center justify-between text-xs bg-brand-50 border border-brand-200 rounded-xl px-3.5 py-2">
+                      <span className="font-semibold text-brand-900">
+                        Selected on map:{" "}
+                        {
+                          matchingLocationsForSkill.find(
+                            (l) => l.id === mapSelectedLocId
+                          )?.name
+                        }
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setMapSelectedLocId("")}
+                        className="font-bold text-brand-700 hover:underline"
+                      >
+                        Show all gyms
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {!mapSelectedLocId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLocationFilterId("All");
+                          setDiscoveryStage("lessons");
+                        }}
+                        className="text-left p-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 hover:border-brand-500 transition-all group flex items-center justify-between gap-3"
+                      >
+                        <div>
+                          <p className="font-display font-bold text-sm text-brand-900">
+                            Any Gym / Show All Nearby
+                          </p>
+                          <p className="text-[11px] text-brand-700/80 mt-0.5">
+                            See every matching coach &amp; gym
+                          </p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-brand-600 shrink-0" />
+                      </button>
+                    )}
+
+                    {(mapSelectedLocId
+                      ? matchingLocationsForSkill.filter(
+                          (l) => l.id === mapSelectedLocId
+                        )
+                      : matchingLocationsForSkill
+                    ).map((loc) => {
+                      const dist = userCoords
+                        ? formatDistance(
+                            getDistanceMiles(userCoords, {
+                              lat: loc.lat,
+                              lng: loc.lng,
+                            })
+                          )
+                        : null;
+                      const isPinned = loc.id === mapSelectedLocId;
+                      return (
+                        <button
+                          key={loc.id}
+                          type="button"
+                          onClick={() => {
+                            setLocationFilterId(loc.id);
+                            setLocationId(loc.id);
+                            const match = liveServices.find((s) => {
+                              if (
+                                categoryFilter !== "All" &&
+                                s.category !== categoryFilter
+                              ) {
+                                return false;
+                              }
+                              const sCoach = liveCoaches.find(
+                                (c) => c.id === s.coachId
+                              );
+                              return (
+                                s.locationIds.includes(loc.id) ||
+                                (sCoach?.locationIds || []).includes(loc.id)
+                              );
+                            });
+                            if (match) setServiceId(match.id);
+                            setDiscoveryStage("lessons");
+                          }}
+                          className={`text-left p-3.5 rounded-2xl border-2 transition-all group flex items-center justify-between gap-3 ${
+                            isPinned
+                              ? "border-brand-600 bg-brand-50/60 shadow-sm sm:col-span-2"
+                              : "border-slate-200 hover:border-brand-500 hover:bg-brand-50/40"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
+                              <p className="font-display font-bold text-sm text-slate-900 truncate">
+                                {loc.name}
+                              </p>
+                              {dist && (
+                                <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+                                  {dist}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500 mt-0.5 pl-5 truncate">
+                              {loc.address}
+                            </p>
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-brand-600 shrink-0">
+                            {isPinned ? "Choose" : ""}
+                            <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             )}

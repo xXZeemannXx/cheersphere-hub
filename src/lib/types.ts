@@ -50,6 +50,8 @@ export interface CoachScheduleRule {
   dayOfWeek: number;
   startHour: number;
   endHour: number;
+  startTime?: string; // "HH:mm" (e.g., "13:15") — overrides startHour when present
+  endTime?: string; // "HH:mm" (e.g., "17:45") — overrides endHour when present
   locationId: string;
   skills?: SkillCategory[];
 }

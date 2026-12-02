@@ -32,6 +32,17 @@ function toMinutes(time24: string): number {
   return h * 60 + m;
 }
 
+export function ruleToTime24(hour: number, explicitTime?: string): string {
+  if (explicitTime && /^\d{1,2}:\d{2}$/.test(explicitTime)) {
+    const [h, m] = explicitTime.split(":").map(Number);
+    return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
+  }
+  const totalMin = Math.round(hour * 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
+}
+
 /**
  * Generates available 30-min-interval start times for a coach at a given location & date,
  * checking existing bookings to avoid double-booking.
@@ -105,10 +116,19 @@ export function getAvailableSlots(params: {
   const slots: AvailableSlot[] = [];
 
   for (const rule of rules) {
-    const startMin = rule.startHour * 60;
-    const endMin = rule.endHour * 60;
+    const startMin = rule.startTime
+      ? toMinutes(rule.startTime)
+      : Math.round(rule.startHour * 60);
+    const endMin = rule.endTime
+      ? toMinutes(rule.endTime)
+      : Math.round(rule.endHour * 60);
+    const stepMin = startMin % 30 !== 0 || durationMinutes % 30 !== 0 ? 15 : 30;
 
-    for (let cursor = startMin; cursor + durationMinutes <= endMin; cursor += 30) {
+    for (
+      let cursor = startMin;
+      cursor + durationMinutes <= endMin;
+      cursor += stepMin
+    ) {
       const h = Math.floor(cursor / 60);
       const m = cursor % 60;
       const startTime = `${h.toString().padStart(2, "0")}:${m

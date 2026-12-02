@@ -11,11 +11,14 @@ import {
   Camera,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   ExternalLink,
   Flag,
   Globe,
+  HelpCircle,
   Link2,
   Lock,
   Mail,
@@ -53,7 +56,7 @@ import {
   formatPrice,
   getServicesByCoach,
 } from "@/lib/data";
-import { formatTime12h } from "@/lib/availability";
+import { formatTime12h, ruleToTime24 } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
@@ -71,10 +74,60 @@ const DAY_NAMES = [
 
 const PAYMENT_OPTIONS = ["Venmo", "Zelle", "Cash at Lesson", "Apple Cash"];
 
-function formatHour12(hour: number): string {
-  const period = hour >= 12 ? "PM" : "AM";
-  const h12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${h12}:00 ${period}`;
+function timeStrToMinutes(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return 0;
+  return h * 60 + m;
+}
+
+function CoachHowToGuide({
+  title,
+  steps,
+  defaultOpen = false,
+}: {
+  title: string;
+  steps: { label: string; detail: string }[];
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="rounded-2xl border border-brand-200/80 bg-brand-50/50 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-brand-50 transition-colors"
+      >
+        <span className="inline-flex items-center gap-2 text-xs font-bold text-brand-900">
+          <HelpCircle className="w-4 h-4 text-brand-600 shrink-0" />
+          {title}
+        </span>
+        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 shrink-0">
+          {open ? "Hide directions" : "Show directions"}
+          {open ? (
+            <ChevronUp className="w-3.5 h-3.5" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5" />
+          )}
+        </span>
+      </button>
+      {open && (
+        <ul className="px-4 pb-4 pt-1 space-y-2 border-t border-brand-200/60">
+          {steps.map((s) => (
+            <li
+              key={s.label}
+              className="text-xs text-slate-700 leading-relaxed flex items-start gap-2"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-brand-500 mt-1.5 shrink-0" />
+              <span>
+                <strong className="text-slate-900">{s.label}:</strong>{" "}
+                {s.detail}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 export default function CoachDashboardPage() {
@@ -126,8 +179,8 @@ export default function CoachDashboardPage() {
 
   // Coach Weekly Availability Builder State
   const [newRuleDay, setNewRuleDay] = useState<number>(2);
-  const [newRuleStart, setNewRuleStart] = useState<number>(16);
-  const [newRuleEnd, setNewRuleEnd] = useState<number>(20);
+  const [newRuleStart, setNewRuleStart] = useState<string>("16:00");
+  const [newRuleEnd, setNewRuleEnd] = useState<string>("20:00");
   const [newRuleLocationId, setNewRuleLocationId] = useState<string>(
     LOCATIONS[0].id
   );
@@ -156,6 +209,7 @@ export default function CoachDashboardPage() {
     null
   );
   const [showCalGuide, setShowCalGuide] = useState(false);
+  const [showExportCalGuide, setShowExportCalGuide] = useState(false);
 
   // Coach Custom Lesson & Pricing Builder State
   const [lessonForm, setLessonForm] = useState({
@@ -492,7 +546,9 @@ export default function CoachDashboardPage() {
 
   async function handleAddScheduleRule(e: React.FormEvent) {
     e.preventDefault();
-    if (newRuleEnd <= newRuleStart) return;
+    const startMin = timeStrToMinutes(newRuleStart);
+    const endMin = timeStrToMinutes(newRuleEnd);
+    if (endMin <= startMin) return;
     setSavingSchedule(true);
     setScheduleSavedMsg(null);
     setCustomGymError(null);
@@ -547,8 +603,10 @@ export default function CoachDashboardPage() {
         ...(activeCoach.schedule || []),
         {
           dayOfWeek: newRuleDay,
-          startHour: newRuleStart,
-          endHour: newRuleEnd,
+          startHour: Number((startMin / 60).toFixed(4)),
+          endHour: Number((endMin / 60).toFixed(4)),
+          startTime: newRuleStart,
+          endTime: newRuleEnd,
           locationId: resolvedLocationId,
           skills: newRuleSkills.length > 0 ? newRuleSkills : undefined,
         },
@@ -1323,6 +1381,32 @@ export default function CoachDashboardPage() {
           {/* ---- TAB 1: SCHEDULE & BOOKINGS ---- */}
           {coachTab === "bookings" && (
             <>
+              <CoachHowToGuide
+                title="How to use Schedule & Bookings"
+                steps={[
+                  {
+                    label: "Share Your Bio Link",
+                    detail:
+                      "Tap 'Copy Bio Link' above and put it in your Instagram bio or text it to parents so they can book your open slots directly.",
+                  },
+                  {
+                    label: "Track Direct Payments",
+                    detail:
+                      "Families pay you directly (Venmo, Zelle, or Cash). Tap 'Mark Paid' after a lesson to keep your personal earnings tally up to date.",
+                  },
+                  {
+                    label: "Flag Unpaid / No-Shows",
+                    detail:
+                      "If an athlete skips or doesn't pay, tap 'Flag Unpaid'. CheerSphere will automatically show you a reminder banner if that email books you again.",
+                  },
+                  {
+                    label: "Cancel a Lesson",
+                    detail:
+                      "Tap 'Cancel' on any booking to immediately reopen that time slot on your schedule.",
+                  },
+                ]}
+              />
+
               {/* Coach Personal KPIs */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
@@ -1527,7 +1611,28 @@ export default function CoachDashboardPage() {
 
           {/* ---- TAB 1B: MY LESSONS & PRICING ---- */}
           {coachTab === "lessons" && (
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+            <div className="space-y-5">
+              <CoachHowToGuide
+                title="How to use My Lessons & Pricing"
+                steps={[
+                  {
+                    label: "Create Custom Lesson Types",
+                    detail:
+                      "Use the form on the right to add each type of lesson you offer (e.g., Tumbling Private, Coed Stunt, 2-Man Stunt, Flyer Prep) with its own price and duration.",
+                  },
+                  {
+                    label: "Offer Two Durations",
+                    detail:
+                      "Check 'Add a 2nd duration / price option' if you want parents to choose between two lengths (like 45 min vs. 60 min) on the same lesson.",
+                  },
+                  {
+                    label: "Live Immediately",
+                    detail:
+                      "Every lesson you add or remove updates immediately on your public /coaches profile and on /book.",
+                  },
+                ]}
+              />
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
               {/* Active Lessons List */}
               <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
                 <div className="px-6 py-4 border-b border-slate-100">
@@ -1808,15 +1913,42 @@ export default function CoachDashboardPage() {
                   </p>
                 )}
               </form>
+              </div>
             </div>
           )}
 
           {/* ---- TAB 2: PROFILE, PAYMENTS & POLICY ---- */}
           {coachTab === "profile" && (
-            <form
-              onSubmit={handleSaveCoachProfile}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6"
-            >
+            <div className="space-y-5">
+              <CoachHowToGuide
+                title="How to use Profile, Payments & Policy"
+                steps={[
+                  {
+                    label: "Photo & Bio",
+                    detail:
+                      "Upload a headshot or action photo and write a short bio — this is what parents see first on /coaches and your shareable bio link.",
+                  },
+                  {
+                    label: "Direct Payment Instructions",
+                    detail:
+                      "Select the payment methods you accept and paste your Venmo handle, Zelle info, or cash rules. CheerSphere automatically includes this in every parent confirmation email.",
+                  },
+                  {
+                    label: "Booking Lead Time",
+                    detail:
+                      "Set how many hours in advance a family must book (e.g., 12 or 24 hours) so nobody books a last-minute slot while you're already on the floor.",
+                  },
+                  {
+                    label: "Save Changes",
+                    detail:
+                      "Always tap 'Save Coach Profile' at the bottom — look for the green 'Saved!' confirmation bar.",
+                  },
+                ]}
+              />
+              <form
+                onSubmit={handleSaveCoachProfile}
+                className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6"
+              >
               <div>
                 <h2 className="font-display font-bold text-lg text-slate-900">
                   Coach Profile, Payment Instructions &amp; Cancellation Policy
@@ -2102,27 +2234,85 @@ export default function CoachDashboardPage() {
                   </p>
                 )}
               </div>
-            </form>
+              </form>
+            </div>
           )}
 
           {/* ---- TAB 3: WEEKLY AVAILABILITY BUILDER ---- */}
           {coachTab === "availability" && (
             <div className="space-y-6">
+              <CoachHowToGuide
+                title="How to use Weekly Availability & Calendar Sync"
+                steps={[
+                  {
+                    label: "Exact Start & End Times",
+                    detail:
+                      "Tap Start Time or End Time to use your phone's alarm-clock wheel (or type any time like 1:15 PM – 5:45 PM). CheerSphere automatically generates open booking slots inside each window.",
+                  },
+                  {
+                    label: "Either of My Gyms (Day Lock)",
+                    detail:
+                      "If you coach at 2+ gyms, choose 'Either of My Gyms (1st booking locks day)'. Whoever books first that day picks the gym, and all remaining slots that day automatically lock to that same gym so you never have to commute mid-day.",
+                  },
+                  {
+                    label: "Add Another Gym",
+                    detail:
+                      "Need to add a new or rented gym? Pick '+ Add another gym I coach at...' in the Gym Location dropdown and enter its name and street address.",
+                  },
+                  {
+                    label: "Two-Way Calendar Sync",
+                    detail:
+                      "Use Box 1 to push CheerSphere bookings onto your Apple or Google Calendar, and Box 2 to auto-block your CheerSphere slots whenever you add a practice or personal event to Google Calendar.",
+                  },
+                  {
+                    label: "Time Off & Blocked Dates",
+                    detail:
+                      "Traveling for a competition or taking a day off? Block individual dates at the bottom without deleting your normal weekly schedule.",
+                  },
+                ]}
+              />
+
               {/* Two-Way Calendar Sync Card (Plain English + 3-Step Google Guide) */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* 1. Export CheerSphere Bookings to Phone Calendar */}
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link2 className="w-4 h-4 text-brand-600" />
-                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
-                      1. Show CheerSphere Lessons on Your Phone
-                    </h2>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Link2 className="w-4 h-4 text-brand-600" />
+                      <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
+                        1. Show CheerSphere Lessons on Your Phone
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowExportCalGuide((v) => !v)}
+                      className="text-[11px] font-semibold text-brand-600 hover:underline"
+                    >
+                      {showExportCalGuide ? "Hide instructions" : "How to set up"}
+                    </button>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">
                     Subscribe once so every new CheerSphere lesson automatically
                     appears on your Apple or Google Calendar (and removes itself
                     if cancelled).
                   </p>
+                  {showExportCalGuide && (
+                    <ul className="rounded-xl bg-brand-50/70 border border-brand-200 p-3 text-[11px] text-brand-950 space-y-1.5">
+                      <li>
+                        <strong>iPhone / Apple Calendar:</strong> Tap{" "}
+                        <strong>Apple Calendar (1-Tap)</strong> below and hit{" "}
+                        <strong>Subscribe</strong>. Done!
+                      </li>
+                      <li>
+                        <strong>Google Calendar:</strong> Tap{" "}
+                        <strong>Copy Link for Google Calendar</strong>, open{" "}
+                        <code>calendar.google.com</code> in a web browser → click{" "}
+                        <strong>+</strong> next to <em>Other calendars</em> →{" "}
+                        <strong>From URL</strong> → paste the link and click{" "}
+                        <strong>Add calendar</strong>.
+                      </li>
+                    </ul>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <button
                       type="button"
@@ -2181,8 +2371,8 @@ export default function CoachDashboardPage() {
                   {showCalGuide && (
                     <ol className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1 list-decimal list-inside">
                       <li>
-                        Open <strong>Google Calendar</strong> on a computer (
-                        <code>calendar.google.com</code>).
+                        Open <strong>Google Calendar</strong> in a web browser (
+                        <code>calendar.google.com</code> — not the mobile app).
                       </li>
                       <li>
                         Hover over your calendar on the left → click{" "}
@@ -2251,8 +2441,13 @@ export default function CoachDashboardPage() {
                           <div>
                             <p className="text-sm font-bold text-slate-900">
                               {DAY_NAMES[rule.dayOfWeek]} ·{" "}
-                              {formatHour12(rule.startHour)} –{" "}
-                              {formatHour12(rule.endHour)}
+                              {formatTime12h(
+                                ruleToTime24(rule.startHour, rule.startTime)
+                              )}{" "}
+                              –{" "}
+                              {formatTime12h(
+                                ruleToTime24(rule.endHour, rule.endTime)
+                              )}
                             </p>
                             <p className="text-xs font-medium text-slate-700 mt-0.5">
                               {rule.locationId === "__any__" ? (
@@ -2338,35 +2533,33 @@ export default function CoachDashboardPage() {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Start Time
                     </label>
-                    <select
+                    <input
+                      type="time"
+                      step={60}
+                      required
                       value={newRuleStart}
-                      onChange={(e) => setNewRuleStart(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-                    >
-                      {Array.from({ length: 15 }, (_, i) => i + 7).map((h) => (
-                        <option key={h} value={h}>
-                          {formatHour12(h)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(e) => setNewRuleStart(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       End Time
                     </label>
-                    <select
+                    <input
+                      type="time"
+                      step={60}
+                      required
                       value={newRuleEnd}
-                      onChange={(e) => setNewRuleEnd(Number(e.target.value))}
-                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-                    >
-                      {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => (
-                        <option key={h} value={h}>
-                          {formatHour12(h)}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(e) => setNewRuleEnd(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
                   </div>
                 </div>
+                <p className="text-[11px] text-slate-500 -mt-2">
+                  Pick any exact start &amp; end time (e.g., 1:15 PM – 5:45 PM)
+                  using your phone&apos;s clock wheel or keyboard.
+                </p>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -2520,7 +2713,8 @@ export default function CoachDashboardPage() {
                   </div>
                 </div>
 
-                {newRuleEnd <= newRuleStart && (
+                {timeStrToMinutes(newRuleEnd) <=
+                  timeStrToMinutes(newRuleStart) && (
                   <p className="text-xs text-red-600 font-medium">
                     End time must be after start time.
                   </p>
@@ -2528,7 +2722,11 @@ export default function CoachDashboardPage() {
 
                 <button
                   type="submit"
-                  disabled={savingSchedule || newRuleEnd <= newRuleStart}
+                  disabled={
+                    savingSchedule ||
+                    timeStrToMinutes(newRuleEnd) <=
+                      timeStrToMinutes(newRuleStart)
+                  }
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
                 >
                   <Plus className="w-4 h-4" />

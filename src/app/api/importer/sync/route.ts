@@ -22,7 +22,10 @@ async function runSync(sourceId?: string) {
     const existingForSource = allListings.filter((l) => l.sourceId === src.id);
     const result = await syncExternalSourceLive(src, existingForSource);
     await dbUpsertGymSource(result.source);
-    if (src.platform === "linktree") {
+    if (
+      src.platform === "linktree" ||
+      (src.platform === "custom" && result.listings.length > 0)
+    ) {
       await dbReplaceListingsForSource(src.id, result.listings);
     }
     synced.push({

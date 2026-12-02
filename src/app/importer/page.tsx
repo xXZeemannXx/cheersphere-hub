@@ -85,7 +85,7 @@ export default function ImporterPage() {
 
   async function handleAddSource(e: React.FormEvent) {
     e.preventDefault();
-    if (!gymName.trim() || !sourceUrl.trim()) return;
+    if (!sourceUrl.trim()) return;
     setAdding(true);
     setFeedback(null);
     try {
@@ -93,16 +93,18 @@ export default function ImporterPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          gymName,
-          city: city || "Frederick, MD",
-          sourceUrl,
+          gymName: gymName.trim() || undefined,
+          city: city.trim() || undefined,
+          sourceUrl: sourceUrl.trim(),
           autoPublish,
         }),
       });
       const data = await res.json();
       if (res.ok) {
         setFeedback(
-          `Added ${gymName} — ${data.summary || "synced successfully"}.`
+          `Added ${data.source?.gymName || gymName || "source"} — ${
+            data.summary || "synced successfully"
+          }.`
         );
         setGymName("");
         setCity("");
@@ -238,9 +240,10 @@ export default function ImporterPage() {
             Auto-Import Gym Listings
           </h1>
           <p className="text-sm text-slate-600 mt-1 max-w-2xl">
-            Paste any gym&apos;s Acuity, iClassPro, Jackrabbit, or website URL
-            to automatically pull classes, privates, clinics, and floor rentals
-            into CheerSphere&apos;s unified search.
+            Paste any gym&apos;s website (including plain-text pages like World
+            Cup All Stars), Linktree, Acuity, iClassPro, Jackrabbit, or GoMotion
+            URL. CheerSphere auto-detects the gym, city, and dated clinics,
+            open gyms, and classes — and re-scans every night at 3 AM.
           </p>
         </div>
 
@@ -285,44 +288,42 @@ export default function ImporterPage() {
           onSubmit={handleAddSource}
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
         >
-          <div className="lg:col-span-3">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Gym Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={gymName}
-              onChange={(e) => setGymName(e.target.value)}
-              placeholder="e.g. Central Jersey All Stars"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-            />
-          </div>
-
-          <div className="lg:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              City, State *
-            </label>
-            <input
-              type="text"
-              required
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              placeholder="e.g. Frederick, MD"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-            />
-          </div>
-
           <div className="lg:col-span-5">
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Portal / Website URL * (Acuity, iClassPro, Jackrabbit, or Web)
+              Website, Linktree, or Portal URL *
             </label>
             <input
               type="text"
               required
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="https://portal.iclasspro.com/..."
+              placeholder="https://www.worldcupallstars.com/freehold-nj or linktr.ee/..."
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+            />
+          </div>
+
+          <div className="lg:col-span-3">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Gym Name <span className="text-slate-400 font-normal">(optional)</span>
+            </label>
+            <input
+              type="text"
+              value={gymName}
+              onChange={(e) => setGymName(e.target.value)}
+              placeholder="Auto-detected from URL"
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+            />
+          </div>
+
+          <div className="lg:col-span-2">
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              City, State <span className="text-slate-400 font-normal">(optional)</span>
+            </label>
+            <input
+              type="text"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              placeholder="Auto-detected"
               className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
             />
           </div>

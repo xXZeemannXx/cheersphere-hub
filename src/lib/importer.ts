@@ -1026,6 +1026,310 @@ function cleanSourceUrl(rawUrl: string): string {
   }
 }
 
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&rsquo;|&#39;|&#x27;/gi, "'")
+    .replace(/&ldquo;|&rdquo;|&quot;/gi, '"')
+    .replace(/&#(\d+);/g, (_, num) => String.fromCharCode(Number(num)))
+    .replace(/\u200b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const MONTH_PATTERN =
+  "(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)";
+const DAY_OF_WEEK_PATTERN =
+  "(?:Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sun|Mon|Tue|Tues|Wed|Thu|Thur|Thurs|Fri|Sat)";
+
+const STANDALONE_DATE_LINE_REGEX = new RegExp(
+  `^(?:${DAY_OF_WEEK_PATTERN},?\\s+)?${MONTH_PATTERN}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*,?\\s*\\d{4})?$`,
+  "i"
+);
+
+const INLINE_DATE_EVENT_REGEX = new RegExp(
+  `((?:${DAY_OF_WEEK_PATTERN},?\\s+)?${MONTH_PATTERN}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*,?\\s*\\d{4})?)\\s*[-–—:|]\\s*(.{4,120})`,
+  "i"
+);
+
+const CLOSURE_NOISE_REGEX =
+  /\b(closure|re-?open|memorial day|fourth of july|4th of july|labor day|thanksgiving break|christmas break|new year'?s? break|summer break|halloween|closed for|privacy policy|terms of use|copyright|admin:|front desk|website design)\b/i;
+
+const PLAIN_TEXT_EVENT_KEYWORD_REGEX =
+  /\b(clinic|camp|open\s*gym|evaluation|tryout|try-?out|registration|kick\s*off|showcase|wonderland|tumbling|stunt|private|class|workshop|combine|prep|gives thanks|pop[\s-]?up|skills|flyer|jumps|cheer)\b/i;
+
+const TIME_RANGE_REGEX =
+  /(\d{1,2}(?::\d{2})?\s*(?:am|pm)?\s*[-–—]\s*\d{1,2}(?::\d{2})?\s*(?:am|pm))/i;
+
+const PRICE_TEXT_REGEX = /\$(\d{1,4})(?:\.\d{2})?|\b(free)\b/i;
+
+const STOP_SECTION_REGEX =
+  /^(gym\s+info|contact\s+info|hours:?|202\d[-–]202\d\s+gym\s+closures|gym\s+closures|contact\s+us|find\s+us|about\s+|our\s+locations|follow\s+us)/i;
+
+export interface PlainTextPageMeta {
+  title?: string;
+  city?: string;
+  state?: string;
+  address?: string;
+  portalUrl?: string;
+}
+
+/**
+ * Extracts gym name, city/state/address, and dated plain-text events/clinics/open gyms
+ * from standard gym websites (Wix, Squarespace, WordPress, World Cup All Stars, etc.).
+ */
+export async function scrapePlainTextGymWebsite(
+  source: GymSource
+): Promise<{ listings: ImportedListing[]; meta: PlainTextPageMeta }> {
+  const cleanUrl = cleanSourceUrl(source.sourceUrl);
+  const now = new Date().toISOString();
+  const status = source.autoPublish ? "published" : "pending_review";
+  const meta: PlainTextPageMeta = {};
+  const extracted: {
+    title: string;
+    dateLabel: string;
+    timeLabel?: string;
+    priceLabel: string;
+    priceCents?: number;
+    url: string;
+  }[] = [];
+
+  try {
+    const res = await fetch(cleanUrl, {
+      signal: AbortSignal.timeout(6500),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+
+    if (res.ok) {
+      const html = await res.text();
+
+      // Extract clean page title
+      const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+      if (titleMatch?.[1]) {
+        meta.title = decodeHtmlEntities(titleMatch[1]).slice(0, 90);
+      }
+
+      // Look for an embedded Parent Portal / Registration URL (iClassPro, Jackrabbit, Acuity, etc.)
+      const portalAnchorRegex =
+        /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+      let aMatch: RegExpExecArray | null;
+      while ((aMatch = portalAnchorRegex.exec(html)) !== null) {
+        const href = aMatch[1].trim();
+        const label = decodeHtmlEntities(aMatch[2].replace(/<[^>]+>/g, " "));
+        if (
+          /iclasspro|jackrabbit|acuity|gomotion|app\.iclasspro|portal\./i.test(
+            href
+          ) ||
+          /\b(parent portal|register now|sign up|book now)\b/i.test(label)
+        ) {
+          if (!/facebook|instagram|tiktok|twitter|youtube/i.test(href)) {
+            meta.portalUrl = href;
+            break;
+          }
+        }
+      }
+
+      // Convert HTML to clean plain-text lines
+      const stripped = html
+        .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, "\n")
+        .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)[^>]*>/gi, "\n")
+        .replace(/<[^>]+>/g, " ");
+
+      const lines = stripped
+        .split(/\r?\n/)
+        .map((l) => decodeHtmlEntities(l))
+        .filter((l) => l.length >= 3 && l.length <= 220);
+
+      // Try to detect "City, ST 12345" and preceding street line for auto-addressing
+      const cityStateZipRegex =
+        /^([A-Za-z][A-Za-z.\s]{1,28}),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/;
+      for (let i = 0; i < lines.length; i++) {
+        const m = lines[i].match(cityStateZipRegex);
+        if (m) {
+          meta.city = m[1].trim();
+          meta.state = m[2].trim();
+          const prevLine = i > 0 ? lines[i - 1] : "";
+          if (/^\d{1,6}\s+[A-Za-z0-9.\s]+/.test(prevLine) && prevLine.length < 70) {
+            meta.address = `${prevLine}, ${m[1].trim()}, ${m[2].trim()} ${m[3]}`;
+          } else {
+            meta.address = `${m[1].trim()}, ${m[2].trim()} ${m[3]}`;
+          }
+          break;
+        }
+      }
+
+      // Scan lines for plain-text dated events (like World Cup's "Saturday, December 5th" -> "Winter Wonderland...")
+      let inClosureSection = false;
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+
+        if (/gym\s+closures/i.test(line)) {
+          inClosureSection = true;
+          continue;
+        }
+        if (inClosureSection && /^(contact|about|camps|clinics|events)/i.test(line)) {
+          inClosureSection = false;
+        }
+        if (inClosureSection || CLOSURE_NOISE_REGEX.test(line)) continue;
+
+        // Pattern A: Standalone Date Heading line followed by 1–3 event lines
+        if (STANDALONE_DATE_LINE_REGEX.test(line)) {
+          const dateLabel = line;
+          for (let j = i + 1; j <= Math.min(i + 3, lines.length - 1); j++) {
+            const nextLine = lines[j];
+            if (
+              STANDALONE_DATE_LINE_REGEX.test(nextLine) ||
+              STOP_SECTION_REGEX.test(nextLine) ||
+              CLOSURE_NOISE_REGEX.test(nextLine) ||
+              /^please\s+email\b/i.test(nextLine) ||
+              /^to\s+register:?$/i.test(nextLine) ||
+              /^parent\s+portal$/i.test(nextLine) ||
+              /^save\s+the\s+dates!?$/i.test(nextLine)
+            ) {
+              break;
+            }
+            if (
+              nextLine.length >= 6 &&
+              nextLine.length <= 140 &&
+              (PLAIN_TEXT_EVENT_KEYWORD_REGEX.test(nextLine) ||
+                TIME_RANGE_REGEX.test(nextLine) ||
+                /open to public|kick\s*off|clinic|camp|gym|stunt|tumble|tryout|eval/i.test(
+                  nextLine
+                ))
+            ) {
+              const timeMatch = nextLine.match(TIME_RANGE_REGEX);
+              const priceMatch = nextLine.match(PRICE_TEXT_REGEX);
+              const isFree = Boolean(priceMatch?.[2]);
+              const priceCents = priceMatch?.[1]
+                ? Number(priceMatch[1]) * 100
+                : isFree
+                ? 0
+                : undefined;
+              const priceLabel = isFree
+                ? "FREE"
+                : priceMatch?.[1]
+                ? `$${priceMatch[1]}`
+                : "See Gym Site";
+
+              extracted.push({
+                title: nextLine.replace(/\s*\([^)]*\)\s*$/, "").trim() || nextLine,
+                dateLabel,
+                timeLabel: timeMatch?.[1],
+                priceLabel,
+                priceCents,
+                url: meta.portalUrl || cleanUrl,
+              });
+            }
+          }
+          continue;
+        }
+
+        // Pattern B: Inline "Date — Event Title" on a single line
+        const inlineMatch = line.match(INLINE_DATE_EVENT_REGEX);
+        if (
+          inlineMatch &&
+          PLAIN_TEXT_EVENT_KEYWORD_REGEX.test(inlineMatch[2]) &&
+          !CLOSURE_NOISE_REGEX.test(inlineMatch[2])
+        ) {
+          const dateLabel = inlineMatch[1].trim();
+          const body = inlineMatch[2].trim();
+          const timeMatch = body.match(TIME_RANGE_REGEX);
+          const priceMatch = body.match(PRICE_TEXT_REGEX);
+          const isFree = Boolean(priceMatch?.[2]);
+          extracted.push({
+            title: body.replace(/\s*\([^)]*\)\s*$/, "").trim() || body,
+            dateLabel,
+            timeLabel: timeMatch?.[1],
+            priceLabel: isFree
+              ? "FREE"
+              : priceMatch?.[1]
+              ? `$${priceMatch[1]}`
+              : "See Gym Site",
+            priceCents: priceMatch?.[1]
+              ? Number(priceMatch[1]) * 100
+              : isFree
+              ? 0
+              : undefined,
+            url: meta.portalUrl || cleanUrl,
+          });
+        }
+      }
+    }
+  } catch {
+    // Network unreachable or timed out
+  }
+
+  // Deduplicate extracted events
+  const seen = new Set<string>();
+  const listings: ImportedListing[] = [];
+  const effectiveCity =
+    source.city && source.city !== "United States"
+      ? source.city
+      : meta.city || source.city;
+  const effectiveState =
+    source.state && source.state !== "US"
+      ? source.state
+      : meta.state || source.state;
+  const effectiveAddress =
+    source.address && !source.address.startsWith("United States")
+      ? source.address
+      : meta.address || `${effectiveCity}, ${effectiveState}`;
+
+  for (const ev of extracted) {
+    const key = `${ev.dateLabel.toLowerCase()}|${ev.title.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const slugPart = ev.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 28);
+
+    const combinedText = `${ev.title} ${ev.dateLabel}`;
+    const offeringType: OfferingType =
+      /\b(rental|floor rental|party|parties)\b/i.test(combinedText)
+        ? "Gym Rental"
+        : /\b(private)\b/i.test(combinedText)
+        ? "Private Lesson"
+        : /\b(class|team|satellite)\b/i.test(combinedText)
+        ? "Class & Team"
+        : "Clinic & Open Gym";
+
+    listings.push({
+      id: `imp_${source.id}_pt_${slugPart}_${listings.length + 1}`,
+      sourceId: source.id,
+      gymName: source.gymName,
+      city: effectiveCity,
+      state: effectiveState,
+      address: effectiveAddress,
+      platform: source.platform,
+      title: ev.title,
+      offeringType,
+      category: inferCategory(ev.title),
+      durationLabel: ev.timeLabel ? ev.timeLabel : "Gym Event / Clinic",
+      priceCents: ev.priceCents,
+      priceLabel: ev.priceLabel,
+      scheduleNote: `${ev.dateLabel}${ev.timeLabel ? ` · ${ev.timeLabel}` : ""} · Auto-parsed from ${new URL(cleanUrl).hostname}`,
+      level: "All Levels",
+      externalUrl: ev.url,
+      lastSyncedAt: now,
+      status,
+    });
+
+    if (listings.length >= 15) break;
+  }
+
+  return { listings, meta };
+}
+
 /**
  * Live Linktree & College Clinic Scraper.
  * Reads Linktree's structured __NEXT_DATA__ JSON (and falls back to <a> tags)
@@ -1208,6 +1512,39 @@ export async function syncExternalSourceLive(
     };
   }
 
+  // Plain-text gym websites (e.g., World Cup All Stars, Wix/Squarespace/WordPress gym pages)
+  if (source.platform === "custom") {
+    const { listings: plainListings, meta } =
+      await scrapePlainTextGymWebsite(source);
+    if (plainListings.length > 0) {
+      const updatedSource: GymSource = {
+        ...source,
+        city:
+          source.city === "United States" && meta.city
+            ? meta.city
+            : source.city,
+        state:
+          source.state === "US" && meta.state ? meta.state : source.state,
+        address:
+          source.address.startsWith("United States") && meta.address
+            ? meta.address
+            : source.address,
+        status: "active",
+        lastSyncedAt: now,
+        listingCount: plainListings.length,
+        lastSyncSummary: `Auto-parsed ${plainListings.length} plain-text event${
+          plainListings.length === 1 ? "" : "s"
+        } from ${new URL(source.sourceUrl).hostname}`,
+      };
+      return {
+        source: updatedSource,
+        listings: plainListings,
+        syncedCount: plainListings.length,
+        summary: updatedSource.lastSyncSummary,
+      };
+    }
+  }
+
   const refreshed = existingListings.map((l) => ({
     ...l,
     lastSyncedAt: now,
@@ -1372,66 +1709,87 @@ export async function syncGymSourceById(sourceId: string): Promise<{
         });
       });
     } else {
-      // Generic live public HTML extractor
-      let extractedTitle = `${source.gymName} Cheer Training & Classes`;
-      let extractedPriceLabel = `See pricing on ${platformLabel(source.platform)}`;
-      let extractedPriceCents: number | undefined = undefined;
-      let extractedDuration = "60 min";
-      let note = `Auto-imported via ${platformLabel(source.platform)} adapter`;
+      // First try smart plain-text event/clinic parser (catches World Cup All Stars & plain-text gym pages!)
+      const { listings: plainListings, meta: plainMeta } =
+        await scrapePlainTextGymWebsite(source);
 
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5000);
-        const res = await fetch(source.sourceUrl, {
-          signal: controller.signal,
-          headers: {
-            "User-Agent": "CheerSphere-CatalogSync/1.0 (+https://cheersphere.net)",
-          },
-        });
-        clearTimeout(timeout);
-
-        if (res.ok) {
-          const html = await res.text();
-          const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-          if (titleMatch?.[1]) {
-            const clean = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 72);
-            if (clean.length > 4) extractedTitle = clean;
-          }
-          const priceMatch = html.match(/\$(\d{2,3})(?:\.\d{2})?/);
-          if (priceMatch?.[1]) {
-            extractedPriceCents = Number(priceMatch[1]) * 100;
-            extractedPriceLabel = `From $${priceMatch[1]}`;
-          }
-          const durMatch = html.match(/\b(30|45|60|90|120)\s*(?:min|minutes)\b/i);
-          if (durMatch?.[1]) {
-            extractedDuration = `${durMatch[1]} min`;
-          }
-          note = `Fetched live from ${new URL(source.sourceUrl).hostname}`;
+      if (plainListings.length > 0) {
+        if (source.city === "United States" && plainMeta.city) {
+          source.city = plainMeta.city;
         }
-      } catch {
-        note = `Queued from ${platformLabel(source.platform)} URL`;
-      }
+        if (source.state === "US" && plainMeta.state) {
+          source.state = plainMeta.state;
+        }
+        if (
+          (!source.address || source.address.startsWith("United States")) &&
+          plainMeta.address
+        ) {
+          source.address = plainMeta.address;
+        }
+        importedBatch.push(...plainListings);
+      } else {
+        // Fallback: generic live public HTML hub card
+        let extractedTitle =
+          plainMeta.title || `${source.gymName} Cheer Training & Classes`;
+        let extractedPriceLabel = `See pricing on ${platformLabel(source.platform)}`;
+        let extractedPriceCents: number | undefined = undefined;
+        let extractedDuration = "60 min";
+        let note = `Auto-imported via ${platformLabel(source.platform)} adapter`;
 
-      importedBatch.push({
-        id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        sourceId: source.id,
-        gymName: source.gymName,
-        city: source.city,
-        state: source.state,
-        address: source.address || `${source.city}, ${source.state}`,
-        platform: source.platform,
-        title: extractedTitle,
-        offeringType: inferOfferingType(extractedTitle),
-        category: inferCategory(extractedTitle),
-        durationLabel: extractedDuration,
-        priceCents: extractedPriceCents,
-        priceLabel: extractedPriceLabel,
-        scheduleNote: note,
-        level: "All Levels",
-        externalUrl: source.sourceUrl,
-        lastSyncedAt: now,
-        status: source.autoPublish ? "published" : "pending_review",
-      });
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(source.sourceUrl, {
+            signal: controller.signal,
+            headers: {
+              "User-Agent": "CheerSphere-CatalogSync/1.0 (+https://cheersphere.net)",
+            },
+          });
+          clearTimeout(timeout);
+
+          if (res.ok) {
+            const html = await res.text();
+            const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+            if (titleMatch?.[1]) {
+              const clean = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 72);
+              if (clean.length > 4) extractedTitle = clean;
+            }
+            const priceMatch = html.match(/\$(\d{2,3})(?:\.\d{2})?/);
+            if (priceMatch?.[1]) {
+              extractedPriceCents = Number(priceMatch[1]) * 100;
+              extractedPriceLabel = `From $${priceMatch[1]}`;
+            }
+            const durMatch = html.match(/\b(30|45|60|90|120)\s*(?:min|minutes)\b/i);
+            if (durMatch?.[1]) {
+              extractedDuration = `${durMatch[1]} min`;
+            }
+            note = `Fetched live from ${new URL(source.sourceUrl).hostname}`;
+          }
+        } catch {
+          note = `Queued from ${platformLabel(source.platform)} URL`;
+        }
+
+        importedBatch.push({
+          id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          sourceId: source.id,
+          gymName: source.gymName,
+          city: source.city,
+          state: source.state,
+          address: source.address || `${source.city}, ${source.state}`,
+          platform: source.platform,
+          title: extractedTitle,
+          offeringType: inferOfferingType(extractedTitle),
+          category: inferCategory(extractedTitle),
+          durationLabel: extractedDuration,
+          priceCents: extractedPriceCents,
+          priceLabel: extractedPriceLabel,
+          scheduleNote: note,
+          level: "All Levels",
+          externalUrl: plainMeta.portalUrl || source.sourceUrl,
+          lastSyncedAt: now,
+          status: source.autoPublish ? "published" : "pending_review",
+        });
+      }
     }
 
     listings.unshift(...importedBatch);

@@ -55,9 +55,9 @@ export async function POST(request: NextRequest) {
       autoPublish?: boolean;
     };
 
-    if (!body.gymName?.trim() || !body.sourceUrl?.trim()) {
+    if (!body.sourceUrl?.trim()) {
       return NextResponse.json(
-        { error: "Gym name and booking/website URL are required." },
+        { error: "Please paste a gym website, Linktree, or booking portal URL." },
         { status: 400 }
       );
     }
@@ -65,6 +65,31 @@ export async function POST(request: NextRequest) {
     let normalizedUrl = body.sourceUrl.trim();
     if (!/^https?:\/\//i.test(normalizedUrl)) {
       normalizedUrl = `https://${normalizedUrl}`;
+    }
+
+    // Derive a friendly gym name automatically if left blank
+    let resolvedGymName = body.gymName?.trim() || "";
+    if (!resolvedGymName) {
+      try {
+        const u = new URL(normalizedUrl);
+        const slugPart = u.pathname
+          .split("/")
+          .filter(Boolean)
+          .pop()
+          ?.replace(/[-_]+/g, " ");
+        const hostBase = u.hostname.replace(/^www\./i, "").split(".")[0];
+        const rawLabel =
+          u.hostname.includes("linktr.ee") && slugPart
+            ? slugPart
+            : slugPart && slugPart.length > 2
+            ? `${hostBase} ${slugPart}`
+            : hostBase;
+        resolvedGymName = rawLabel
+          .replace(/\b\w/g, (c) => c.toUpperCase())
+          .trim();
+      } catch {
+        resolvedGymName = "Imported Gym Portal";
+      }
     }
 
     // Parse "Frederick, MD" cleanly even if passed inside city
@@ -81,7 +106,7 @@ export async function POST(request: NextRequest) {
     const coords = await geocodeLocation(parsedCity, parsedState);
     const platform = detectPlatformFromUrl(normalizedUrl);
     const source = addGymSource({
-      gymName: body.gymName.trim(),
+      gymName: resolvedGymName,
       city: parsedCity,
       state: parsedState,
       address: body.address?.trim() || `${parsedCity}, ${parsedState}`,
@@ -93,6 +118,19 @@ export async function POST(request: NextRequest) {
     });
 
     const syncResult = await syncGymSourceById(source.id);
+    // Re-geocode if plain-text scraper auto-detected the real City & State!
+    if (
+      parsedCity === "United States" &&
+      syncResult.source.city &&
+      syncResult.source.city !== "United States"
+    ) {
+      const refinedCoords = await geocodeLocation(
+        syncResult.source.city,
+        syncResult.source.state
+      );
+      syncResult.source.lat = refinedCoords.lat;
+      syncResult.source.lng = refinedCoords.lng;
+    }
     await dbUpsertGymSource(syncResult.source);
     const allLocalListings = listImportedListings(false);
     await dbUpsertImportedListings(

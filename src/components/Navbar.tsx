@@ -67,23 +67,23 @@ export function Navbar() {
     <>
       <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
+          <div className="flex items-center justify-between h-12 md:h-16">
             {/* Logo */}
             <Link
               href="/"
-              className="flex items-center gap-2.5 group"
+              className="flex items-center gap-2 md:gap-2.5 group"
               onClick={() => setMobileOpen(false)}
             >
               <img
                 src="/images/cheersphere-logo.png"
                 alt="CheerSphere"
-                className="w-10 h-10 object-contain group-hover:scale-105 transition-transform"
+                className="w-7 h-7 md:w-10 md:h-10 object-contain group-hover:scale-105 transition-transform"
               />
               <div className="flex flex-col">
-                <span className="font-display font-extrabold text-lg leading-none tracking-tight text-slate-900">
+                <span className="font-display font-extrabold text-base md:text-lg leading-none tracking-tight text-slate-900">
                   Cheer<span className="text-brand-600">Sphere</span>
                 </span>
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
+                <span className="hidden sm:block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mt-0.5">
                   All Cheer · Right Here
                 </span>
               </div>
@@ -135,20 +135,20 @@ export function Navbar() {
               onClick={() => setMobileOpen((prev) => !prev)}
               aria-expanded={mobileOpen}
               aria-label={mobileOpen ? "Close menu" : "Open menu"}
-              className={`md:hidden w-10 h-10 rounded-xl flex items-center justify-center transition-all duration-300 active:scale-90 ${
+              className={`md:hidden w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-300 active:scale-90 ${
                 mobileOpen
                   ? "bg-brand-600 text-white shadow-md ring-4 ring-brand-500/20"
                   : "bg-slate-100 hover:bg-slate-200/80 text-slate-700"
               }`}
             >
               <span
-                className={`relative w-5 h-3.5 flex flex-col justify-between transition-transform duration-300 ${
+                className={`relative w-4 h-3 flex flex-col justify-between transition-transform duration-300 ${
                   mobileOpen ? "rotate-90" : "rotate-0"
                 }`}
               >
                 <span
                   className={`block h-[2px] w-full rounded-full bg-current transition-all duration-300 ease-out origin-center ${
-                    mobileOpen ? "translate-y-[6px] rotate-45" : ""
+                    mobileOpen ? "translate-y-[5px] rotate-45" : ""
                   }`}
                 />
                 <span
@@ -158,7 +158,7 @@ export function Navbar() {
                 />
                 <span
                   className={`block h-[2px] w-full rounded-full bg-current transition-all duration-300 ease-out origin-center ${
-                    mobileOpen ? "-translate-y-[6px] -rotate-45" : ""
+                    mobileOpen ? "-translate-y-[5px] -rotate-45" : ""
                   }`}
                 />
               </span>
@@ -171,7 +171,7 @@ export function Navbar() {
       <div
         onClick={() => setMobileOpen(false)}
         aria-hidden={!mobileOpen}
-        className={`md:hidden fixed inset-0 top-16 z-40 bg-brand-950/50 backdrop-blur-sm transition-opacity duration-300 ease-out ${
+        className={`md:hidden fixed inset-0 top-12 z-40 bg-brand-950/50 backdrop-blur-sm transition-opacity duration-300 ease-out ${
           mobileOpen
             ? "opacity-100 pointer-events-auto"
             : "opacity-0 pointer-events-none"
@@ -186,7 +186,7 @@ export function Navbar() {
             ? "cubic-bezier(0.34, 1.32, 0.64, 1)"
             : "cubic-bezier(0.4, 0, 0.2, 1)",
         }}
-        className={`md:hidden fixed inset-x-3 top-[74px] z-50 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-3 space-y-1 transition-all duration-300 origin-top-right ${
+        className={`md:hidden fixed inset-x-3 top-[56px] z-50 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-3 space-y-1 transition-all duration-300 origin-top-right ${
           mobileOpen
             ? "opacity-100 scale-100 translate-y-0 translate-x-0 pointer-events-auto"
             : "opacity-0 scale-[0.88] -translate-y-4 translate-x-2 pointer-events-none"

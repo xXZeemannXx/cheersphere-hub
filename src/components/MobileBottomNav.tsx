@@ -29,9 +29,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(15,23,42,0.05)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-5 h-16 px-1">
+      <div className="grid grid-cols-5 h-12 px-1">
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const active =
@@ -46,10 +46,10 @@ export function MobileBottomNav() {
                 href={tab.href}
                 className="flex flex-col items-center justify-center gap-0.5"
               >
-                <span className="w-10 h-10 -mt-3 rounded-2xl bg-brand-600 text-white shadow-md flex items-center justify-center active:scale-95 transition-transform">
-                  <Icon className="w-5 h-5" />
+                <span className="px-3 py-1 rounded-full bg-brand-600 text-white shadow-xs flex items-center justify-center active:scale-95 transition-transform">
+                  <Icon className="w-4 h-4" />
                 </span>
-                <span className="text-[10px] font-bold text-brand-700">
+                <span className="text-[9px] leading-none font-bold text-brand-700">
                   {tab.label}
                 </span>
               </Link>
@@ -60,13 +60,13 @@ export function MobileBottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 active ? "text-brand-600" : "text-slate-500"
               }`}
             >
-              <Icon className={`w-5 h-5 ${active ? "stroke-[2.4]" : ""}`} />
+              <Icon className={`w-4 h-4 ${active ? "stroke-[2.4]" : ""}`} />
               <span
-                className={`text-[10px] ${
+                className={`text-[9px] leading-none ${
                   active ? "font-bold" : "font-medium"
                 }`}
               >

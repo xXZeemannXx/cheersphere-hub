@@ -24,6 +24,7 @@ import {
   Mail,
   MapPin,
   MousePointerClick,
+  Pencil,
   Plus,
   Save,
   Settings2,
@@ -200,6 +201,20 @@ export default function CoachDashboardPage() {
   const [customGymError, setCustomGymError] = useState<string | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [scheduleSavedMsg, setScheduleSavedMsg] = useState<string | null>(null);
+  const [editingRuleIdx, setEditingRuleIdx] = useState<number | null>(null);
+  const [editRuleForm, setEditRuleForm] = useState<{
+    dayOfWeek: number;
+    startTime: string;
+    endTime: string;
+    locationId: string;
+    skills: SkillCategory[];
+  }>({
+    dayOfWeek: 2,
+    startTime: "16:00",
+    endTime: "20:00",
+    locationId: LOCATIONS[0].id,
+    skills: [],
+  });
   const [copiedFeed, setCopiedFeed] = useState(false);
   const [blockDateInput, setBlockDateInput] = useState("");
   const [blockReasonInput, setBlockReasonInput] = useState("");
@@ -213,19 +228,21 @@ export default function CoachDashboardPage() {
   const [showExportCalGuide, setShowExportCalGuide] = useState(false);
 
   // Coach Custom Lesson & Pricing Builder State
+  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
   const [lessonForm, setLessonForm] = useState({
     title: "",
     category: "Tumbling" as SkillCategory,
     subcategory: "Level 4",
     shortDescription: "",
     duration1: 45,
-    price1: 90,
+    price1: "",
     enableOption2: false,
     duration2: 60,
-    price2: 120,
+    price2: "",
   });
   const [savingLesson, setSavingLesson] = useState(false);
   const [lessonSavedMsg, setLessonSavedMsg] = useState<string | null>(null);
+  const [lessonErrorMsg, setLessonErrorMsg] = useState<string | null>(null);
 
   async function loadAll() {
     setLoading(true);
@@ -644,6 +661,61 @@ export default function CoachDashboardPage() {
     }
   }
 
+  function startEditScheduleRule(idx: number, rule: CoachScheduleRule) {
+    setEditingRuleIdx(idx);
+    setScheduleSavedMsg(null);
+    setEditRuleForm({
+      dayOfWeek: rule.dayOfWeek,
+      startTime: ruleToTime24(rule.startHour, rule.startTime),
+      endTime: ruleToTime24(rule.endHour, rule.endTime),
+      locationId: rule.locationId,
+      skills: rule.skills ? [...rule.skills] : [],
+    });
+  }
+
+  async function handleSaveEditScheduleRule(idx: number) {
+    const startMin = timeStrToMinutes(editRuleForm.startTime);
+    const endMin = timeStrToMinutes(editRuleForm.endTime);
+    if (endMin <= startMin) return;
+
+    setSavingSchedule(true);
+    setScheduleSavedMsg(null);
+    const nextSchedule = (activeCoach.schedule || []).map((rule, i) =>
+      i === idx
+        ? {
+            dayOfWeek: editRuleForm.dayOfWeek,
+            startHour: Number((startMin / 60).toFixed(4)),
+            endHour: Number((endMin / 60).toFixed(4)),
+            startTime: editRuleForm.startTime,
+            endTime: editRuleForm.endTime,
+            locationId: editRuleForm.locationId,
+            skills:
+              editRuleForm.skills.length > 0 ? editRuleForm.skills : undefined,
+          }
+        : rule
+    );
+    try {
+      const res = await authFetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          schedule: nextSchedule,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setEditingRuleIdx(null);
+        setScheduleSavedMsg("Availability block updated!");
+      }
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
+
   async function handleRemoveScheduleRule(index: number) {
     setSavingSchedule(true);
     setScheduleSavedMsg(null);
@@ -792,11 +864,51 @@ export default function CoachDashboardPage() {
     return getServicesByCoach(activeCoach.id);
   }, [activeCoach]);
 
+  function startEditLessonOffering(svc: Service) {
+    const opt1 = svc.options[0];
+    const opt2 = svc.options[1];
+    setEditingLessonId(svc.id);
+    setLessonSavedMsg(null);
+    setLessonErrorMsg(null);
+    setLessonForm({
+      title: svc.title,
+      category: svc.category,
+      subcategory: svc.subcategory || "",
+      shortDescription: svc.shortDescription || "",
+      duration1: opt1?.durationMinutes || 45,
+      price1: opt1 ? String(Math.round(opt1.priceCents / 100)) : "",
+      enableOption2: Boolean(opt2),
+      duration2: opt2?.durationMinutes || 60,
+      price2: opt2 ? String(Math.round(opt2.priceCents / 100)) : "",
+    });
+  }
+
   async function handleAddLessonOffering(e: React.FormEvent) {
     e.preventDefault();
-    if (!lessonForm.title.trim()) return;
-    setSavingLesson(true);
     setLessonSavedMsg(null);
+    setLessonErrorMsg(null);
+
+    if (!lessonForm.title.trim()) {
+      setLessonErrorMsg("Please enter a lesson title.");
+      return;
+    }
+
+    const parsedPrice1 = Number(lessonForm.price1);
+    if (!lessonForm.price1.trim() || Number.isNaN(parsedPrice1) || parsedPrice1 < 5) {
+      setLessonErrorMsg("Please enter a valid price (at least $5) — price cannot be left blank.");
+      return;
+    }
+
+    const parsedPrice2 = Number(lessonForm.price2);
+    if (
+      lessonForm.enableOption2 &&
+      (!lessonForm.price2.trim() || Number.isNaN(parsedPrice2) || parsedPrice2 < 5)
+    ) {
+      setLessonErrorMsg("Please enter a valid 2nd option price (at least $5) or uncheck the 2nd option.");
+      return;
+    }
+
+    setSavingLesson(true);
 
     const slugBase = lessonForm.title
       .trim()
@@ -804,13 +916,15 @@ export default function CoachDashboardPage() {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
       .slice(0, 32);
-    const svcId = `svc_${activeCoach.id}_${slugBase}_${Date.now().toString(36).slice(-4)}`;
+    const svcId =
+      editingLessonId ||
+      `svc_${activeCoach.id}_${slugBase}_${Date.now().toString(36).slice(-4)}`;
 
     const options = [
       {
         id: `${svcId}_opt1`,
         durationMinutes: Number(lessonForm.duration1) || 60,
-        priceCents: Math.round((Number(lessonForm.price1) || 80) * 100),
+        priceCents: Math.round(parsedPrice1 * 100),
         label: `${Number(lessonForm.duration1) || 60}-Minute Private`,
         popular: true,
       },
@@ -819,14 +933,14 @@ export default function CoachDashboardPage() {
             {
               id: `${svcId}_opt2`,
               durationMinutes: Number(lessonForm.duration2) || 90,
-              priceCents: Math.round((Number(lessonForm.price2) || 120) * 100),
+              priceCents: Math.round(parsedPrice2 * 100),
               label: `${Number(lessonForm.duration2) || 90}-Minute Extended`,
             },
           ]
         : []),
     ];
 
-    const newService: Service = {
+    const builtService: Service = {
       id: svcId,
       slug: svcId,
       coachId: activeCoach.id,
@@ -853,7 +967,11 @@ export default function CoachDashboardPage() {
       options,
     };
 
-    const nextServices = [...activeCoachServices, newService];
+    const nextServices = editingLessonId
+      ? activeCoachServices.map((s) =>
+          s.id === editingLessonId ? builtService : s
+        )
+      : [...activeCoachServices, builtService];
     try {
       const res = await authFetch("/api/coaches", {
         method: "PATCH",
@@ -868,13 +986,20 @@ export default function CoachDashboardPage() {
         setCoaches((prev) =>
           prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
         );
+        const wasEditing = Boolean(editingLessonId);
+        setEditingLessonId(null);
         setLessonForm((f) => ({
           ...f,
           title: "",
           shortDescription: "",
+          price1: "",
+          price2: "",
+          enableOption2: false,
         }));
         setLessonSavedMsg(
-          `Saved "${newService.title}"! Live immediately on /coaches and /book.`
+          wasEditing
+            ? `Updated "${builtService.title}"! Changes are live immediately.`
+            : `Saved "${builtService.title}"! Live immediately on /coaches and /book.`
         );
       }
     } finally {
@@ -1705,29 +1830,64 @@ export default function CoachDashboardPage() {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={savingLesson}
-                          onClick={() => handleRemoveLessonOffering(svc.id)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 shrink-0"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Remove
-                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={savingLesson}
+                            onClick={() => startEditLessonOffering(svc)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingLesson}
+                            onClick={() => handleRemoveLessonOffering(svc.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Remove
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
 
-              {/* Add New Lesson Type Form */}
+              {/* Add / Edit Lesson Type Form */}
               <form
                 onSubmit={handleAddLessonOffering}
                 className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
               >
-                <h3 className="font-display font-bold text-base text-slate-900">
-                  Add Lesson Type &amp; Price
-                </h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display font-bold text-base text-slate-900">
+                    {editingLessonId
+                      ? "Edit Lesson Type & Price"
+                      : "Add Lesson Type & Price"}
+                  </h3>
+                  {editingLessonId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingLessonId(null);
+                        setLessonErrorMsg(null);
+                        setLessonForm((f) => ({
+                          ...f,
+                          title: "",
+                          shortDescription: "",
+                          price1: "",
+                          price2: "",
+                          enableOption2: false,
+                        }));
+                      }}
+                      className="text-xs font-semibold text-slate-500 hover:text-slate-800 underline"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1818,20 +1978,22 @@ export default function CoachDashboardPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Price (USD)
+                      Price (USD) *
                     </label>
                     <input
                       type="number"
-                      min={10}
+                      min={5}
                       max={1000}
                       required
+                      placeholder="e.g. 90"
                       value={lessonForm.price1}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        setLessonErrorMsg(null);
                         setLessonForm((f) => ({
                           ...f,
-                          price1: Number(e.target.value),
-                        }))
-                      }
+                          price1: e.target.value,
+                        }));
+                      }}
                       className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
                     />
                   </div>
@@ -1877,19 +2039,22 @@ export default function CoachDashboardPage() {
                     </div>
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        2nd Price (USD)
+                        2nd Price (USD) *
                       </label>
                       <input
                         type="number"
-                        min={10}
+                        min={5}
                         max={1000}
+                        required={lessonForm.enableOption2}
+                        placeholder="e.g. 120"
                         value={lessonForm.price2}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          setLessonErrorMsg(null);
                           setLessonForm((f) => ({
                             ...f,
-                            price2: Number(e.target.value),
-                          }))
-                        }
+                            price2: e.target.value,
+                          }));
+                        }}
                         className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
                       />
                     </div>
@@ -1914,13 +2079,27 @@ export default function CoachDashboardPage() {
                   />
                 </div>
 
+                {lessonErrorMsg && (
+                  <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+                    {lessonErrorMsg}
+                  </p>
+                )}
+
                 <button
                   type="submit"
                   disabled={savingLesson}
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
                 >
-                  <Plus className="w-4 h-4" />
-                  {savingLesson ? "Saving Lesson..." : "Add Lesson & Price"}
+                  {editingLessonId ? (
+                    <Save className="w-4 h-4" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  {savingLesson
+                    ? "Saving Lesson..."
+                    : editingLessonId
+                    ? "Save Lesson Changes"
+                    : "Add Lesson & Price"}
                 </button>
 
                 {lessonSavedMsg && (
@@ -2486,6 +2665,177 @@ export default function CoachDashboardPage() {
                       const loc = locations.find(
                         (l) => l.id === rule.locationId
                       );
+                      const isEditing = editingRuleIdx === idx;
+                      const editInvalid =
+                        timeStrToMinutes(editRuleForm.endTime) <=
+                        timeStrToMinutes(editRuleForm.startTime);
+
+                      if (isEditing) {
+                        return (
+                          <div
+                            key={`edit-${idx}`}
+                            className="px-6 py-4 bg-brand-50/40 space-y-3"
+                          >
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Day
+                                </label>
+                                <select
+                                  value={editRuleForm.dayOfWeek}
+                                  onChange={(e) =>
+                                    setEditRuleForm((f) => ({
+                                      ...f,
+                                      dayOfWeek: Number(e.target.value),
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                                >
+                                  {DAY_NAMES.map((day, dIdx) => (
+                                    <option key={day} value={dIdx}>
+                                      {day}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Start Time
+                                </label>
+                                <input
+                                  type="time"
+                                  step={60}
+                                  value={editRuleForm.startTime}
+                                  onChange={(e) =>
+                                    setEditRuleForm((f) => ({
+                                      ...f,
+                                      startTime: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  End Time
+                                </label>
+                                <input
+                                  type="time"
+                                  step={60}
+                                  value={editRuleForm.endTime}
+                                  onChange={(e) =>
+                                    setEditRuleForm((f) => ({
+                                      ...f,
+                                      endTime: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Gym Location
+                              </label>
+                              <select
+                                value={editRuleForm.locationId}
+                                onChange={(e) =>
+                                  setEditRuleForm((f) => ({
+                                    ...f,
+                                    locationId: e.target.value,
+                                  }))
+                                }
+                                className="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+                              >
+                                {(activeCoach.locationIds || []).length >= 2 && (
+                                  <option value="__any__">
+                                    Either of My Gyms (1st booking locks day)
+                                  </option>
+                                )}
+                                {locations
+                                  .filter(
+                                    (l) =>
+                                      (activeCoach.locationIds || []).includes(
+                                        l.id
+                                      ) ||
+                                      (activeCoach.schedule || []).some(
+                                        (r) => r.locationId === l.id
+                                      )
+                                  )
+                                  .map((l) => (
+                                    <option key={l.id} value={l.id}>
+                                      {l.name} ({l.city}, {l.state})
+                                    </option>
+                                  ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Skills Offered
+                              </label>
+                              <div className="flex flex-wrap gap-1.5">
+                                {SKILL_CATEGORIES.map((cat) => {
+                                  const active = editRuleForm.skills.includes(
+                                    cat.name
+                                  );
+                                  return (
+                                    <button
+                                      key={cat.name}
+                                      type="button"
+                                      onClick={() =>
+                                        setEditRuleForm((f) => ({
+                                          ...f,
+                                          skills: active
+                                            ? f.skills.filter(
+                                                (s) => s !== cat.name
+                                              )
+                                            : [...f.skills, cat.name],
+                                        }))
+                                      }
+                                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                        active
+                                          ? "bg-brand-50 border-brand-500 text-brand-700"
+                                          : "bg-white border-slate-200 text-slate-600"
+                                      }`}
+                                    >
+                                      {active ? "✓ " : "+ "}
+                                      {cat.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {editInvalid && (
+                              <p className="text-[11px] font-semibold text-red-600">
+                                End time must be after start time.
+                              </p>
+                            )}
+
+                            <div className="flex items-center gap-2 pt-1">
+                              <button
+                                type="button"
+                                disabled={savingSchedule || editInvalid}
+                                onClick={() => handleSaveEditScheduleRule(idx)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold disabled:opacity-60"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                {savingSchedule ? "Saving..." : "Save Changes"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingRuleIdx(null)}
+                                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      }
+
                       return (
                         <div
                           key={`${rule.dayOfWeek}-${rule.startHour}-${rule.locationId}-${idx}`}
@@ -2539,15 +2889,26 @@ export default function CoachDashboardPage() {
                               </div>
                             )}
                           </div>
-                          <button
-                            type="button"
-                            disabled={savingSchedule}
-                            onClick={() => handleRemoveScheduleRule(idx)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Remove
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={savingSchedule}
+                              onClick={() => startEditScheduleRule(idx, rule)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-brand-700 hover:bg-brand-50 border border-transparent hover:border-brand-200"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingSchedule}
+                              onClick={() => handleRemoveScheduleRule(idx)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Remove
+                            </button>
+                          </div>
                         </div>
                       );
                     })}

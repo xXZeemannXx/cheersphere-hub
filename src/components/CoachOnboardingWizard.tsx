@@ -58,7 +58,7 @@ export function CoachOnboardingWizard({
   const [subcategory, setSubcategory] = useState<string>("Level 4");
   const [lessonTitle, setLessonTitle] = useState("1-on-1 Tumbling Private");
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
-  const [priceDollars, setPriceDollars] = useState<number>(90);
+  const [priceDollars, setPriceDollars] = useState<string>("");
   const [externalBookingUrl, setExternalBookingUrl] = useState<string>("");
 
   useEffect(() => {
@@ -98,6 +98,11 @@ export function CoachOnboardingWizard({
   }
 
   async function handleFinish() {
+    const parsedPrice = Number(priceDollars);
+    if (!priceDollars.trim() || Number.isNaN(parsedPrice) || parsedPrice < 5) {
+      setErrorMsg("Please enter a lesson price (at least $5) before publishing — price cannot be left blank.");
+      return;
+    }
     setSaving(true);
     setErrorMsg(null);
     try {
@@ -144,7 +149,7 @@ export function CoachOnboardingWizard({
           {
             id: `${svcId}_opt1`,
             durationMinutes,
-            priceCents: Math.round(priceDollars * 100),
+            priceCents: Math.round(parsedPrice * 100),
             label: `${durationMinutes}-Minute Private`,
             popular: true,
           },
@@ -542,14 +547,19 @@ export function CoachOnboardingWizard({
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Your Price (USD)
+                  Your Price (USD) *
                 </label>
                 <input
                   type="number"
-                  min={15}
+                  min={5}
                   max={1000}
+                  required
+                  placeholder="e.g. 90"
                   value={priceDollars}
-                  onChange={(e) => setPriceDollars(Number(e.target.value))}
+                  onChange={(e) => {
+                    setErrorMsg(null);
+                    setPriceDollars(e.target.value);
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>

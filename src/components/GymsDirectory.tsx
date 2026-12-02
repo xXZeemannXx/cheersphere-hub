@@ -51,6 +51,13 @@ export function GymsDirectory() {
         const gymListings = importedListings.filter(
           (l) => l.sourceId === src.id
         );
+        // Avoid showing a redundant bottom tile if there's only 1 listing pointing to the exact same URL as Website
+        const distinctListings =
+          gymListings.length === 1 &&
+          gymListings[0].externalUrl.replace(/\/+$/, "") ===
+            src.sourceUrl.replace(/\/+$/, "")
+            ? []
+            : gymListings;
         const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
           `${src.gymName} ${src.city} ${src.state}`
         )}`;
@@ -61,11 +68,11 @@ export function GymsDirectory() {
               id={src.id}
               className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden"
             >
-              <div className="p-4 sm:p-6">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="p-4 sm:p-5">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display font-extrabold text-lg sm:text-2xl text-slate-900">
+                      <h2 className="font-display font-extrabold text-lg sm:text-xl text-slate-900">
                         {src.gymName}
                       </h2>
                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700">
@@ -86,30 +93,38 @@ export function GymsDirectory() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <Link
-                      href={`/browse?location=${src.id}`}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold"
-                    >
-                      Browse {gymListings.length} Offering
-                      {gymListings.length === 1 ? "" : "s"}
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+                    {distinctListings.length > 0 && (
+                      <Link
+                        href={`/browse?location=${src.id}`}
+                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold"
+                      >
+                        Browse {distinctListings.length} Offering
+                        {distinctListings.length === 1 ? "" : "s"}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    )}
                     <a
                       href={src.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm font-semibold"
+                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold ${
+                        distinctListings.length === 0
+                          ? "bg-brand-600 hover:bg-brand-700 text-white"
+                          : "bg-white hover:bg-slate-50 border border-slate-200 text-slate-700"
+                      }`}
                     >
-                      Website
+                      {distinctListings.length === 0
+                        ? "View Clinics & Portal"
+                        : "Website"}
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   </div>
                 </div>
 
-                {gymListings.length > 0 && (
+                {distinctListings.length > 0 && (
                   <div className="mt-4 pt-4 border-t border-slate-100">
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {gymListings.slice(0, 6).map((item) => (
+                      {distinctListings.slice(0, 6).map((item) => (
                         <a
                           key={item.id}
                           href={item.externalUrl}

@@ -70,8 +70,19 @@ export function BookingWizard() {
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
   const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
   const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
+  const [discoveryStage, setDiscoveryStage] = useState<
+    "skill" | "location" | "lessons"
+  >(
+    searchParams.get("coach") || searchParams.get("service")
+      ? "lessons"
+      : "skill"
+  );
   const [lessonSearch, setLessonSearch] = useState("");
+  const [locationSearch, setLocationSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<string>("All");
+  const [locationFilterId, setLocationFilterId] = useState<string>(
+    searchParams.get("location") || "All"
+  );
   const [coachFilterId, setCoachFilterId] = useState<string>(
     searchParams.get("coach") || ""
   );
@@ -104,6 +115,16 @@ export function BookingWizard() {
       if (categoryFilter !== "All" && s.category !== categoryFilter) {
         return false;
       }
+      if (locationFilterId !== "All") {
+        const sCoach = liveCoaches.find((c) => c.id === s.coachId);
+        const teachesAtLoc =
+          s.locationIds.includes(locationFilterId) ||
+          (sCoach?.locationIds || []).includes(locationFilterId) ||
+          (sCoach?.schedule || []).some(
+            (r) => r.locationId === locationFilterId
+          );
+        if (!teachesAtLoc) return false;
+      }
       if (!q) return true;
       const sCoach = liveCoaches.find((c) => c.id === s.coachId);
       const sGyms = s.locationIds
@@ -122,8 +143,31 @@ export function BookingWizard() {
     liveLocations,
     lessonSearch,
     categoryFilter,
+    locationFilterId,
     coachFilterId,
   ]);
+
+  // Locations that match the selected skill for Question 2 ("Where are you looking to train?")
+  const matchingLocationsForSkill = useMemo(() => {
+    const servicesForSkill =
+      categoryFilter === "All"
+        ? liveServices
+        : liveServices.filter((s) => s.category === categoryFilter);
+    const locIds = new Set<string>();
+    for (const s of servicesForSkill) {
+      s.locationIds.forEach((id) => locIds.add(id));
+      const sCoach = liveCoaches.find((c) => c.id === s.coachId);
+      (sCoach?.locationIds || []).forEach((id) => locIds.add(id));
+    }
+    const q = locationSearch.trim().toLowerCase();
+    return liveLocations.filter((loc) => {
+      if (locIds.size > 0 && !locIds.has(loc.id)) return false;
+      if (!q) return true;
+      return `${loc.name} ${loc.city} ${loc.state} ${loc.address}`
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [categoryFilter, liveServices, liveCoaches, liveLocations, locationSearch]);
 
   const [serviceId, setServiceId] = useState(initialServiceId);
   const service = useMemo(
@@ -371,78 +415,267 @@ export function BookingWizard() {
           </div>
         )}
 
-        {/* STEP 1: LESSON, GYM & DURATION */}
+        {/* STEP 1: GUIDED Q&A DISCOVERY -> LESSON, GYM & DURATION */}
         {step === 1 && (
           <div
-            key="step-1"
-            className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-7 ${
+            key={`step-1-${discoveryStage}`}
+            className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-8 space-y-6 ${
               stepDirection === "forward"
                 ? "animate-step-forward"
                 : "animate-step-backward"
             }`}
           >
+            {/* QUESTION 1: WHAT ARE YOU LOOKING TO TRAIN? */}
+            {discoveryStage === "skill" && (
+              <div className="space-y-5">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+                    Question 1 of 2
+                  </p>
+                  <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900 mt-0.5">
+                    What are you looking to train?
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                    Pick a skill below and we&apos;ll narrow down matching
+                    gyms, coaches, and open times for you.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {SKILL_CATEGORIES.map((cat) => {
+                    const count = liveServices.filter(
+                      (s) => s.category === cat.name
+                    ).length;
+                    const coachCount = new Set(
+                      liveServices
+                        .filter((s) => s.category === cat.name)
+                        .map((s) => s.coachId)
+                    ).size;
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() => {
+                          setCategoryFilter(cat.name);
+                          setLocationFilterId("All");
+                          setDiscoveryStage("location");
+                        }}
+                        className="text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all group flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-display font-bold text-base text-slate-900 group-hover:text-brand-700">
+                            {cat.name}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {count > 0
+                              ? `${count} lesson${count === 1 ? "" : "s"} · ${coachCount} coach${coachCount === 1 ? "" : "es"}`
+                              : "Browse available coaches"}
+                          </p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-1 flex justify-between items-center border-t border-slate-100">
+                  <span className="text-xs text-slate-500">
+                    {liveServices.length} total lessons across{" "}
+                    {liveCoaches.length} verified coaches
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter("All");
+                      setDiscoveryStage("location");
+                    }}
+                    className="text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    Show all skills →
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* QUESTION 2: WHERE ARE YOU LOOKING TO TRAIN? */}
+            {discoveryStage === "location" && (
+              <div className="space-y-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+                      Question 2 of 2 ·{" "}
+                      {categoryFilter === "All" ? "All Skills" : categoryFilter}
+                    </p>
+                    <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900 mt-0.5">
+                      Where are you looking to train?
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                      Choose a gym or area to see only the coaches &amp; lessons
+                      available there.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryStage("skill")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-brand-600 shrink-0"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Back
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={locationSearch}
+                    onChange={(e) => setLocationSearch(e.target.value)}
+                    placeholder="Filter by gym name, city, or state..."
+                    className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLocationFilterId("All");
+                      setDiscoveryStage("lessons");
+                    }}
+                    className="text-left p-4 rounded-2xl border-2 border-brand-200 bg-brand-50/40 hover:border-brand-500 transition-all group flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="font-display font-bold text-sm sm:text-base text-brand-900">
+                        Any Gym / Show All Nearby
+                      </p>
+                      <p className="text-xs text-brand-700/80 mt-0.5">
+                        See every matching coach &amp; gym
+                      </p>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-brand-600 shrink-0" />
+                  </button>
+
+                  {matchingLocationsForSkill.map((loc) => (
+                    <button
+                      key={loc.id}
+                      type="button"
+                      onClick={() => {
+                        setLocationFilterId(loc.id);
+                        setLocationId(loc.id);
+                        // Auto-select first matching service for this skill + location
+                        const match = liveServices.find((s) => {
+                          if (
+                            categoryFilter !== "All" &&
+                            s.category !== categoryFilter
+                          ) {
+                            return false;
+                          }
+                          const sCoach = liveCoaches.find(
+                            (c) => c.id === s.coachId
+                          );
+                          return (
+                            s.locationIds.includes(loc.id) ||
+                            (sCoach?.locationIds || []).includes(loc.id)
+                          );
+                        });
+                        if (match) setServiceId(match.id);
+                        setDiscoveryStage("lessons");
+                      }}
+                      className="text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all group flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-1.5">
+                          <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
+                          <span className="truncate">{loc.name}</span>
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5 pl-5 truncate">
+                          {loc.city}, {loc.state}
+                        </p>
+                      </div>
+                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* STAGE 3: MATCHING LESSONS, FACILITY & DURATION */}
+            {discoveryStage === "lessons" && (
+              <>
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display font-bold text-xl text-slate-900">
-                    1. Choose a CheerSphere coach lesson
+                    Choose your coach &amp; lesson
                   </h2>
-                  <p className="text-sm text-slate-500 mt-1">
-                    Search by coach, skill, city, or gym — free to reserve, pay
-                    your coach directly.
+                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Free to reserve — pay your coach directly at the lesson.
                   </p>
                 </div>
-                {coachFilterId && (
+                {coachFilterId ? (
                   <button
                     type="button"
-                    onClick={() => setCoachFilterId("")}
+                    onClick={() => {
+                      setCoachFilterId("");
+                      setDiscoveryStage("skill");
+                    }}
                     className="text-xs font-semibold text-brand-600 hover:underline"
                   >
-                    Showing selected coach · Show all coaches
+                    Showing selected coach · Change
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryStage("skill")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    Change Skill / Location
                   </button>
                 )}
               </div>
 
-              {/* Scalable Search + Skill Category Filter Bar (built for 200+ coaches) */}
+              {/* Active Q&A Filter Chips */}
               {!coachFilterId && (
-                <div className="mt-4 space-y-3">
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={lessonSearch}
-                      onChange={(e) => {
-                        setLessonSearch(e.target.value);
-                        setVisibleLimit(6);
-                      }}
-                      placeholder="Search coach name, skill (2-man, tumbling, acro), city, or gym..."
-                      className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
-                    />
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {["All", ...SKILL_CATEGORIES.map((c) => c.name)].map(
-                      (catName) => {
-                        const active = categoryFilter === catName;
-                        return (
-                          <button
-                            key={catName}
-                            type="button"
-                            onClick={() => {
-                              setCategoryFilter(catName);
-                              setVisibleLimit(6);
-                            }}
-                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                              active
-                                ? "bg-brand-600 border-brand-600 text-white"
-                                : "bg-white border-slate-200 text-slate-600 hover:border-brand-300"
-                            }`}
-                          >
-                            {catName}
-                          </button>
-                        );
-                      }
-                    )}
-                  </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryStage("skill")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                  >
+                    Skill: {categoryFilter === "All" ? "Any" : categoryFilter}
+                    <span className="text-brand-500">✎</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscoveryStage("location")}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                  >
+                    Gym:{" "}
+                    {locationFilterId === "All"
+                      ? "Any Location"
+                      : liveLocations.find((l) => l.id === locationFilterId)
+                          ?.shortName ||
+                        liveLocations.find((l) => l.id === locationFilterId)
+                          ?.name ||
+                        "Selected"}
+                    <span className="text-brand-500">✎</span>
+                  </button>
+                  {filteredServices.length > 4 && (
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={lessonSearch}
+                        onChange={(e) => {
+                          setLessonSearch(e.target.value);
+                          setVisibleLimit(6);
+                        }}
+                        placeholder="Filter by coach name..."
+                        className="w-full h-8 pl-8 pr-3 rounded-full border border-slate-200 bg-slate-50 focus:bg-white text-xs"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -595,6 +828,8 @@ export function BookingWizard() {
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
+              </>
+            )}
           </div>
         )}
 

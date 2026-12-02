@@ -78,21 +78,17 @@ export function GymsDirectory() {
                     <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-2">
                       {src.gymName}
                     </h2>
-                    <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-slate-600">
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-brand-600" />
-                        {src.address}
-                      </span>
-                      <a
-                        href={mapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-brand-600 font-semibold hover:underline"
-                      >
-                        Directions
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open directions in Google Maps"
+                      className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300 hover:decoration-brand-600 transition-colors"
+                    >
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      <span>{src.address}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                    </a>
                     <p className="mt-4 text-sm text-slate-600 leading-relaxed max-w-3xl">
                       {src.lastSyncSummary}
                     </p>
@@ -176,21 +172,17 @@ export function GymsDirectory() {
                     <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-2">
                       {loc.name}
                     </h2>
-                    <div className="mt-2 flex flex-wrap items-center gap-4 text-sm text-slate-600">
-                      <span className="inline-flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-brand-600" />
-                        {loc.address}
-                      </span>
-                      <a
-                        href={loc.googleMapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-brand-600 font-semibold hover:underline"
-                      >
-                        Directions
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
+                    <a
+                      href={loc.googleMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open directions in Google Maps"
+                      className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300 hover:decoration-brand-600 transition-colors"
+                    >
+                      <MapPin className="w-4 h-4 shrink-0" />
+                      <span>{loc.address}</span>
+                      <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                    </a>
                     <p className="mt-4 text-sm text-slate-600 leading-relaxed max-w-3xl">
                       {loc.description}
                     </p>

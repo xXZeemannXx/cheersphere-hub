@@ -26,24 +26,19 @@ export function Footer() {
 
   return (
     <footer className="bg-brand-950 text-slate-300 border-t border-slate-800">
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 md:py-14">
+      <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-5 md:py-8">
         {/* Compact Mobile Footer */}
-        <div className="md:hidden space-y-6">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+        <div className="md:hidden space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <img
                 src="/images/cheersphere-logo.png"
                 alt="CheerSphere"
-                className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0"
+                className="w-7 h-7 rounded-full bg-white p-0.5 object-contain shrink-0"
               />
-              <div>
-                <span className="font-display font-bold text-base text-white block leading-none">
-                  CheerSphere
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  All Cheer · Coaches &amp; Gyms
-                </span>
-              </div>
+              <span className="font-display font-bold text-sm text-white leading-none">
+                CheerSphere
+              </span>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
@@ -51,65 +46,64 @@ export function Footer() {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sm pt-2 border-t border-slate-800/80">
+          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs pt-2 border-t border-slate-800/80">
             <Link href="/browse" className="hover:text-white transition-colors">
-              Explore All Cheer
+              Explore
             </Link>
             <Link href="/coaches" className="hover:text-white transition-colors">
               Coaches
             </Link>
             <Link href="/gyms" className="hover:text-white transition-colors">
-              Gyms &amp; Rentals
+              Gyms
             </Link>
             <Link href="/account" className="hover:text-white transition-colors">
-              Account / Sign Up
+              Account
             </Link>
             <Link
               href="/dashboard"
               className="hover:text-white transition-colors text-slate-400"
             >
-              Admin &amp; Coach Hub
+              Coach Hub
             </Link>
           </div>
         </div>
 
-        {/* Full Desktop Footer */}
-        <div className="hidden md:grid md:grid-cols-4 gap-10">
+        {/* Compact Desktop Footer */}
+        <div className="hidden md:grid md:grid-cols-4 gap-6">
           {/* Brand */}
-          <div className="md:col-span-1 space-y-4">
-            <div className="flex items-center gap-2.5">
+          <div className="md:col-span-1 space-y-2.5">
+            <div className="flex items-center gap-2">
               <img
                 src="/images/cheersphere-logo.png"
                 alt="CheerSphere"
-                className="w-9 h-9 rounded-full bg-white p-0.5 object-contain shrink-0"
+                className="w-7 h-7 rounded-full bg-white p-0.5 object-contain shrink-0"
               />
-              <span className="font-display font-bold text-lg text-white">
+              <span className="font-display font-bold text-base text-white">
                 CheerSphere
               </span>
             </div>
-            <p className="text-sm text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-400 leading-relaxed">
               Every cheer coach, class, clinic, and gym floor rental in one open
-              marketplace — built for parents, athletes, coaches, and gyms
-              everywhere.
+              marketplace.
             </p>
-            <div className="flex items-center gap-2 text-xs text-emerald-400 font-medium">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
+              <ShieldCheck className="w-3.5 h-3.5" />
               Free to Book · Pay Coach Directly
             </div>
           </div>
 
           {/* Explore */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white mb-2.5">
               Explore Training
             </h3>
-            <ul className="space-y-2.5 text-sm">
+            <ul className="space-y-1.5 text-xs">
               <li>
                 <Link
                   href="/browse"
                   className="hover:text-white transition-colors"
                 >
-                  All Private Lessons
+                  All Offerings
                 </Link>
               </li>
               <li>
@@ -130,14 +124,6 @@ export function Footer() {
               </li>
               <li>
                 <Link
-                  href="/browse?category=Flyer%20Training"
-                  className="hover:text-white transition-colors"
-                >
-                  Flyer Training
-                </Link>
-              </li>
-              <li>
-                <Link
                   href="/coaches"
                   className="hover:text-white transition-colors"
                 >
@@ -149,22 +135,22 @@ export function Footer() {
 
           {/* Locations */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">
-              Recently Added Training Locations
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white mb-2.5">
+              Recently Added Locations
             </h3>
-            <ul className="space-y-3 text-sm">
+            <ul className="space-y-1.5 text-xs">
               {recentLocations.map((loc) => (
-                <li key={loc.id} className="flex items-start gap-2">
-                  <MapPin className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />
-                  <div>
+                <li key={loc.id} className="flex items-start gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-brand-400 shrink-0 mt-0.5" />
+                  <div className="leading-tight">
                     <Link
                       href={`/gyms#${loc.slug}`}
-                      className="text-slate-200 hover:text-white font-medium block"
+                      className="text-slate-200 hover:text-white font-medium"
                     >
                       {loc.name}
-                    </Link>
-                    <span className="text-xs text-slate-400">
-                      {loc.city}, {loc.state}
+                    </Link>{" "}
+                    <span className="text-[11px] text-slate-400">
+                      ({loc.city}, {loc.state})
                     </span>
                   </div>
                 </li>
@@ -174,16 +160,16 @@ export function Footer() {
 
           {/* Support & Account */}
           <div>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-white mb-4">
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-white mb-2.5">
               Support &amp; Policies
             </h3>
-            <ul className="space-y-2.5 text-sm">
+            <ul className="space-y-1.5 text-xs">
               <li>
                 <Link
                   href="/bookings"
                   className="hover:text-white transition-colors"
                 >
-                  Manage or Cancel a Booking
+                  Manage or Cancel Booking
                 </Link>
               </li>
               <li>
@@ -194,12 +180,12 @@ export function Footer() {
                   Admin &amp; Coach Hub
                 </Link>
               </li>
-              <li className="pt-1">
+              <li>
                 <a
                   href="mailto:cheerspheresupport@gmail.com"
-                  className="inline-flex items-center gap-2 text-brand-300 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 text-brand-300 hover:text-white transition-colors"
                 >
-                  <Mail className="w-4 h-4" />
+                  <Mail className="w-3.5 h-3.5" />
                   cheerspheresupport@gmail.com
                 </a>
               </li>
@@ -207,17 +193,19 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-8 md:mt-12 pt-6 md:pt-8 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
+        <div className="mt-4 md:mt-6 pt-3.5 md:pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1">
             <p>© {new Date().getFullYear()} CheerSphere LLC.</p>
             <Link href="/terms" className="hover:text-white transition-colors">
-              Terms of Service
+              Terms
             </Link>
             <Link href="/privacy" className="hover:text-white transition-colors">
-              Privacy Policy
+              Privacy
             </Link>
           </div>
-          <p>Free cancellation or reschedule up to 24 hours before your session.</p>
+          <p className="hidden sm:block">
+            Free cancellation or reschedule up to 24 hours before your session.
+          </p>
         </div>
       </div>
     </footer>

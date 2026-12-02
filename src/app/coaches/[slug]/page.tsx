@@ -167,29 +167,58 @@ export default async function CoachProfilePage({
               {/* Duration & Price Options */}
               <div className="mt-5 pt-5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex flex-wrap gap-2">
-                  {service.options.map((opt) => (
-                    <Link
-                      key={opt.id}
-                      href={`/book?service=${service.id}&option=${opt.id}`}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 transition-colors"
-                    >
-                      <span className="text-xs font-semibold text-slate-700">
-                        {opt.durationMinutes} min
-                      </span>
-                      <span className="font-display font-extrabold text-sm text-brand-700">
-                        {formatPrice(opt.priceCents)}
-                      </span>
-                    </Link>
-                  ))}
+                  {service.options.map((opt) =>
+                    coach.externalBookingUrl ? (
+                      <a
+                        key={opt.id}
+                        href={coach.externalBookingUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 transition-colors"
+                      >
+                        <span className="text-xs font-semibold text-slate-700">
+                          {opt.durationMinutes} min
+                        </span>
+                        <span className="font-display font-extrabold text-sm text-brand-700">
+                          {formatPrice(opt.priceCents)}
+                        </span>
+                      </a>
+                    ) : (
+                      <Link
+                        key={opt.id}
+                        href={`/book?service=${service.id}&option=${opt.id}`}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 transition-colors"
+                      >
+                        <span className="text-xs font-semibold text-slate-700">
+                          {opt.durationMinutes} min
+                        </span>
+                        <span className="font-display font-extrabold text-sm text-brand-700">
+                          {formatPrice(opt.priceCents)}
+                        </span>
+                      </Link>
+                    )
+                  )}
                 </div>
 
-                <Link
-                  href={`/book?service=${service.id}`}
-                  className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm shrink-0"
-                >
-                  Choose Time
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                {coach.externalBookingUrl ? (
+                  <a
+                    href={coach.externalBookingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm shrink-0"
+                  >
+                    Book on Coach&apos;s Site
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                ) : (
+                  <Link
+                    href={`/book?service=${service.id}`}
+                    className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm shrink-0"
+                  >
+                    Choose Time
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                )}
               </div>
             </div>
           ))}

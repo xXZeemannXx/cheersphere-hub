@@ -166,6 +166,7 @@ export default function CoachDashboardPage() {
     state: "",
     email: "",
     instagram: "",
+    externalBookingUrl: "",
     certifications: "",
     specialties: "",
     paymentMethods: [] as string[],
@@ -377,6 +378,7 @@ export default function CoachDashboardPage() {
       state: activeCoach.state || "",
       email: activeCoach.email || "",
       instagram: activeCoach.instagram || "",
+      externalBookingUrl: activeCoach.externalBookingUrl || "",
       certifications: (activeCoach.certifications || []).join(", "),
       specialties: (activeCoach.specialties || []).join(", "),
       paymentMethods: activeCoach.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"],
@@ -516,6 +518,7 @@ export default function CoachDashboardPage() {
           state: profileForm.state.trim(),
           email: profileForm.email.trim(),
           instagram: profileForm.instagram.trim(),
+          externalBookingUrl: profileForm.externalBookingUrl.trim() || "",
           certifications: profileForm.certifications
             .split(",")
             .map((s) => s.trim())
@@ -1131,13 +1134,18 @@ export default function CoachDashboardPage() {
 
             {/* Unmet Demand / Recruiting Insights */}
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6">
-              <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="mb-4">
                 <div className="flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-brand-600" />
                   <h2 className="font-display font-bold text-base text-slate-900">
                     Unmet Search Demand (Where to Recruit Next)
                   </h2>
                 </div>
+                <p className="text-xs text-slate-500 mt-1">
+                  Automatically logs cities or skills parents searched for on
+                  Explore that returned zero local matches — shows you where to
+                  recruit coaches next.
+                </p>
               </div>
               <div className="space-y-3">
                 {unmetSearches.length === 0 ? (
@@ -1227,13 +1235,21 @@ export default function CoachDashboardPage() {
 
           {/* All Platform Native Bookings */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h2 className="font-display font-bold text-base text-slate-900">
-                Platform-Wide Native Reservations ({bookings.length})
-              </h2>
+            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-bold text-base text-slate-900">
+                  All CheerSphere Bookings — Direct Through Site (
+                  {bookings.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Every private lesson reserved directly inside CheerSphere&apos;s
+                  built-in booking flow across all independent coaches (excludes
+                  external gym portal clicks).
+                </p>
+              </div>
               <Link
                 href="/book"
-                className="text-xs font-semibold text-brand-600 hover:underline"
+                className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
               >
                 + New Reservation
               </Link>
@@ -2127,6 +2143,30 @@ export default function CoachDashboardPage() {
                     }
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Existing External Booking Link (Optional — Acuity, Calendly,
+                    Square)
+                  </label>
+                  <input
+                    type="url"
+                    value={profileForm.externalBookingUrl}
+                    onChange={(e) =>
+                      setProfileForm((p) => ({
+                        ...p,
+                        externalBookingUrl: e.target.value,
+                      }))
+                    }
+                    placeholder="Leave blank to use CheerSphere's built-in booking calendar"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  />
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Prefer to keep your existing booking site? Paste the URL
+                    here and your &ldquo;Book&rdquo; buttons on CheerSphere will
+                    send families straight to your link.
+                  </p>
                 </div>
 
                 <div className="md:col-span-2 pt-2 border-t border-slate-100">

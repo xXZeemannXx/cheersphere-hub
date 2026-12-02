@@ -100,6 +100,7 @@ export async function POST(request: NextRequest) {
         body.paymentInstructions ||
         `Venmo ${body.instagram || "@" + slugBase} · Zelle ${resolvedEmail} · Cash at lesson`,
       instagram: body.instagram?.trim() || undefined,
+      externalBookingUrl: body.externalBookingUrl?.trim() || undefined,
       email: resolvedEmail,
       rating: 5.0,
       reviewCount: 0,

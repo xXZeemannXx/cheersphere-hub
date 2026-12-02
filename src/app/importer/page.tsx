@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
@@ -11,6 +13,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   Sparkles,
   Trash2,
 } from "lucide-react";
@@ -49,6 +52,8 @@ export default function ImporterPage() {
   const [autoPublish, setAutoPublish] = useState(true);
   const [adding, setAdding] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [expandedSources, setExpandedSources] = useState<Record<string, boolean>>({});
+  const [sourceSearch, setSourceSearch] = useState("");
 
   async function loadData() {
     setLoading(true);
@@ -351,150 +356,221 @@ export default function ImporterPage() {
         </label>
       </div>
 
-      {/* Connected Gym Sources */}
+      {/* Connected Gym Sources (with expandable listings per link!) */}
       <div className="mb-8">
-        <h2 className="font-display font-bold text-lg text-slate-900 mb-4">
-          Connected Gym Portals ({sources.length}) · Nightly Cron Active
-        </h2>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="font-display font-bold text-lg text-slate-900">
+              Connected Importer Links ({sources.length}) · Nightly 3 AM Sync
+            </h2>
+            <p className="text-xs text-slate-500">
+              Click <strong>View Listings</strong> on any link to see, hide, or
+              publish the exact listings created under it. ({publishedCount} live
+              total)
+            </p>
+          </div>
+          <div className="relative sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={sourceSearch}
+              onChange={(e) => setSourceSearch(e.target.value)}
+              placeholder="Filter gyms or colleges..."
+              className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+          </div>
+        </div>
 
         {loading ? (
           <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
             Loading sources...
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {sources.map((src) => (
-              <div
-                key={src.id}
-                className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase bg-brand-50 text-brand-700">
-                      {src.platform}
-                    </span>
-                    <span className="text-[11px] text-emerald-700 font-semibold inline-flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Synced {formatRelativeTime(src.lastSyncedAt)}
-                    </span>
-                  </div>
-                  <h3 className="font-display font-bold text-base text-slate-900">
-                    {src.gymName}
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {src.city}, {src.state} · {src.listingCount} listings
-                  </p>
-                  <p className="text-xs text-slate-600 mt-2.5 leading-relaxed">
-                    {src.lastSyncSummary}
-                  </p>
-                </div>
+          <div className="space-y-3">
+            {sources
+              .filter((src) => {
+                const q = sourceSearch.trim().toLowerCase();
+                if (!q) return true;
+                const srcListings = listings.filter((l) => l.sourceId === src.id);
+                return (
+                  src.gymName.toLowerCase().includes(q) ||
+                  src.city.toLowerCase().includes(q) ||
+                  src.sourceUrl.toLowerCase().includes(q) ||
+                  srcListings.some((l) => l.title.toLowerCase().includes(q))
+                );
+              })
+              .map((src) => {
+                const srcListings = listings.filter((l) => l.sourceId === src.id);
+                const liveCount = srcListings.filter(
+                  (l) => l.status === "published"
+                ).length;
+                const isOpen = Boolean(expandedSources[src.id]);
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <a
-                    href={src.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-brand-600 truncate"
+                return (
+                  <div
+                    key={src.id}
+                    className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden"
                   >
-                    <Globe className="w-3.5 h-3.5 shrink-0" />
-                    Source Portal
-                    <ExternalLink className="w-3 h-3 shrink-0" />
-                  </a>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleSyncOne(src.id)}
-                      disabled={syncingId === src.id}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-xs font-semibold text-slate-700 hover:text-brand-700"
-                    >
-                      <RefreshCw
-                        className={`w-3 h-3 ${
-                          syncingId === src.id ? "animate-spin" : ""
-                        }`}
-                      />
-                      Sync
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveSource(src)}
-                      aria-label={`Remove ${src.gymName}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Remove
-                    </button>
+                    <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-brand-50 text-brand-700">
+                            {src.platform}
+                          </span>
+                          <span className="text-[11px] text-emerald-700 font-semibold inline-flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Synced {formatRelativeTime(src.lastSyncedAt)}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            · {liveCount}/{srcListings.length} live
+                          </span>
+                        </div>
+                        <h3 className="font-display font-bold text-base text-slate-900">
+                          {src.gymName}
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {src.city}, {src.state} · {src.lastSyncSummary}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedSources((prev) => ({
+                              ...prev,
+                              [src.id]: !prev[src.id],
+                            }))
+                          }
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                            isOpen
+                              ? "bg-brand-50 border-brand-300 text-brand-700"
+                              : "bg-white border-slate-200 text-slate-700 hover:border-brand-300"
+                          }`}
+                        >
+                          {isOpen ? "Hide" : "View"} Listings ({srcListings.length})
+                          {isOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <a
+                          href={src.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:text-brand-600"
+                        >
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          URL
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => handleSyncOne(src.id)}
+                          disabled={syncingId === src.id}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-brand-50 text-xs font-semibold text-slate-700 hover:text-brand-700"
+                        >
+                          <RefreshCw
+                            className={`w-3 h-3 ${
+                              syncingId === src.id ? "animate-spin" : ""
+                            }`}
+                          />
+                          Sync
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSource(src)}
+                          aria-label={`Remove ${src.gymName}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Expanded Listings Specifically Under This Importer Link */}
+                    {isOpen && (
+                      <div className="border-t border-slate-100 bg-slate-50/70 divide-y divide-slate-100">
+                        {srcListings.length === 0 ? (
+                          <div className="px-5 py-4 text-xs text-slate-500">
+                            No listings found under this link yet. Click{" "}
+                            <strong>Sync</strong> above to scan it now.
+                          </div>
+                        ) : (
+                          srcListings.map((item) => (
+                            <div
+                              key={item.id}
+                              className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-white/80"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                      item.status === "published"
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : "bg-amber-50 text-amber-700"
+                                    }`}
+                                  >
+                                    {item.status === "published"
+                                      ? "Live"
+                                      : "Hidden"}
+                                  </span>
+                                  <span className="text-xs font-semibold text-slate-900">
+                                    {item.title}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  {item.offeringType} · {item.priceLabel}
+                                  {item.scheduleNote
+                                    ? ` · ${item.scheduleNote}`
+                                    : ""}
+                                </p>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <a
+                                  href={item.externalUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-600 hover:text-brand-600"
+                                >
+                                  Open
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleListing(item)}
+                                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${
+                                    item.status === "published"
+                                      ? "border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                                      : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                                  }`}
+                                >
+                                  {item.status === "published" ? (
+                                    <>
+                                      <EyeOff className="w-3 h-3" />
+                                      Hide
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="w-3 h-3" />
+                                      Publish
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              </div>
-            ))}
+                );
+              })}
           </div>
         )}
-      </div>
-
-      {/* Imported Listings Moderation */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="font-display font-bold text-base text-slate-900">
-            Imported Catalog Listings ({listings.length})
-          </h2>
-          <span className="text-xs text-slate-500">
-            {publishedCount} live on Browse
-          </span>
-        </div>
-
-        <div className="divide-y divide-slate-100">
-          {listings.map((item) => (
-            <div
-              key={item.id}
-              className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70"
-            >
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      item.status === "published"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-amber-50 text-amber-700"
-                    }`}
-                  >
-                    {item.status === "published" ? "Live" : "Hidden / Review"}
-                  </span>
-                  <span className="text-xs font-semibold text-brand-700">
-                    {item.gymName}
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    · {item.offeringType} · {item.priceLabel}
-                  </span>
-                </div>
-                <p className="font-semibold text-sm text-slate-900 mt-1">
-                  {item.title}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleToggleListing(item)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border shrink-0 self-start sm:self-auto ${
-                  item.status === "published"
-                    ? "border-slate-200 text-slate-600 hover:bg-slate-100"
-                    : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                }`}
-              >
-                {item.status === "published" ? (
-                  <>
-                    <EyeOff className="w-3.5 h-3.5" />
-                    Hide
-                  </>
-                ) : (
-                  <>
-                    <Eye className="w-3.5 h-3.5" />
-                    Publish
-                  </>
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   );

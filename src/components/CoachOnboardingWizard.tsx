@@ -59,6 +59,7 @@ export function CoachOnboardingWizard({
   const [lessonTitle, setLessonTitle] = useState("1-on-1 Tumbling Private");
   const [durationMinutes, setDurationMinutes] = useState<number>(45);
   const [priceDollars, setPriceDollars] = useState<number>(90);
+  const [externalBookingUrl, setExternalBookingUrl] = useState<string>("");
 
   useEffect(() => {
     fetch("/api/locations")
@@ -162,6 +163,7 @@ export function CoachOnboardingWizard({
             bio.trim() ||
             `Certified cheer coach specializing in ${category} based in ${city || "your area"}.`,
           instagram: instagram.trim() || undefined,
+          externalBookingUrl: externalBookingUrl.trim() || undefined,
           city: city.trim() || "United States",
           state: stateCode.trim().toUpperCase() || "US",
           homeGymId: resolvedGymId,
@@ -551,6 +553,24 @@ export function CoachOnboardingWizard({
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
                 />
               </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/90 space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-800">
+                Already use Acuity, Calendly, or Square? (Optional)
+              </label>
+              <input
+                type="url"
+                value={externalBookingUrl}
+                onChange={(e) => setExternalBookingUrl(e.target.value)}
+                placeholder="https://app.acuityscheduling.com/... (leave blank to use CheerSphere's free booking calendar)"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <p className="text-[11px] text-slate-500">
+                If you paste your existing booking link here, parents tapping
+                &ldquo;Book&rdquo; on your CheerSphere profile will go straight
+                to your link — no need to switch calendars!
+              </p>
             </div>
 
             <p className="text-[11px] text-slate-500">

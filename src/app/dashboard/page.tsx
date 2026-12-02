@@ -201,6 +201,7 @@ export default function CoachDashboardPage() {
   const [customGymError, setCustomGymError] = useState<string | null>(null);
   const [savingSchedule, setSavingSchedule] = useState(false);
   const [scheduleSavedMsg, setScheduleSavedMsg] = useState<string | null>(null);
+  const [scheduleErrorMsg, setScheduleErrorMsg] = useState<string | null>(null);
   const [editingRuleIdx, setEditingRuleIdx] = useState<number | null>(null);
   const [editRuleForm, setEditRuleForm] = useState<{
     dayOfWeek: number;
@@ -569,9 +570,44 @@ export default function CoachDashboardPage() {
     const startMin = timeStrToMinutes(newRuleStart);
     const endMin = timeStrToMinutes(newRuleEnd);
     if (endMin <= startMin) return;
-    setSavingSchedule(true);
+
     setScheduleSavedMsg(null);
+    setScheduleErrorMsg(null);
     setCustomGymError(null);
+
+    // Prevent duplicate or overlapping availability blocks on the same day
+    const overlappingRule = (activeCoach.schedule || []).find((existing) => {
+      if (existing.dayOfWeek !== newRuleDay) return false;
+      const exStart = timeStrToMinutes(
+        ruleToTime24(existing.startHour, existing.startTime)
+      );
+      const exEnd = timeStrToMinutes(
+        ruleToTime24(existing.endHour, existing.endTime)
+      );
+      return startMin < exEnd && endMin > exStart;
+    });
+    if (overlappingRule) {
+      setScheduleErrorMsg(
+        `You already have an availability block on ${DAY_NAMES[newRuleDay]} (${formatTime12h(
+          ruleToTime24(overlappingRule.startHour, overlappingRule.startTime)
+        )} – ${formatTime12h(
+          ruleToTime24(overlappingRule.endHour, overlappingRule.endTime)
+        )}). Click "Edit" on that block instead of adding a duplicate.`
+      );
+      return;
+    }
+
+    const validSkills = newRuleSkills.filter((sk) =>
+      coachPricedCategories.includes(sk)
+    );
+    if (coachPricedCategories.length === 0) {
+      setScheduleErrorMsg(
+        "Please add at least one lesson with a price in 'My Lessons & Pricing' before adding availability."
+      );
+      return;
+    }
+
+    setSavingSchedule(true);
 
     try {
       let resolvedLocationId = newRuleLocationId;
@@ -628,7 +664,7 @@ export default function CoachDashboardPage() {
           startTime: newRuleStart,
           endTime: newRuleEnd,
           locationId: resolvedLocationId,
-          skills: newRuleSkills.length > 0 ? newRuleSkills : undefined,
+          skills: validSkills.length > 0 ? validSkills : coachPricedCategories,
         },
       ];
       const nextLocationIds =
@@ -678,8 +714,39 @@ export default function CoachDashboardPage() {
     const endMin = timeStrToMinutes(editRuleForm.endTime);
     if (endMin <= startMin) return;
 
-    setSavingSchedule(true);
     setScheduleSavedMsg(null);
+    setScheduleErrorMsg(null);
+
+    // Prevent editing a block into a time window that overlaps another block on the same day
+    const overlappingRule = (activeCoach.schedule || []).find(
+      (existing, i) => {
+        if (i === idx || existing.dayOfWeek !== editRuleForm.dayOfWeek)
+          return false;
+        const exStart = timeStrToMinutes(
+          ruleToTime24(existing.startHour, existing.startTime)
+        );
+        const exEnd = timeStrToMinutes(
+          ruleToTime24(existing.endHour, existing.endTime)
+        );
+        return startMin < exEnd && endMin > exStart;
+      }
+    );
+    if (overlappingRule) {
+      setScheduleErrorMsg(
+        `That time overlaps another ${DAY_NAMES[editRuleForm.dayOfWeek]} block (${formatTime12h(
+          ruleToTime24(overlappingRule.startHour, overlappingRule.startTime)
+        )} – ${formatTime12h(
+          ruleToTime24(overlappingRule.endHour, overlappingRule.endTime)
+        )}). Remove the duplicate or adjust the times.`
+      );
+      return;
+    }
+
+    const validEditSkills = editRuleForm.skills.filter((sk) =>
+      coachPricedCategories.includes(sk)
+    );
+
+    setSavingSchedule(true);
     const nextSchedule = (activeCoach.schedule || []).map((rule, i) =>
       i === idx
         ? {
@@ -690,7 +757,9 @@ export default function CoachDashboardPage() {
             endTime: editRuleForm.endTime,
             locationId: editRuleForm.locationId,
             skills:
-              editRuleForm.skills.length > 0 ? editRuleForm.skills : undefined,
+              validEditSkills.length > 0
+                ? validEditSkills
+                : coachPricedCategories,
           }
         : rule
     );
@@ -863,6 +932,21 @@ export default function CoachDashboardPage() {
     }
     return getServicesByCoach(activeCoach.id);
   }, [activeCoach]);
+
+  // Only allow selecting skill categories the coach has actually set prices for!
+  const coachPricedCategories = useMemo<SkillCategory[]>(() => {
+    const priced = activeCoachServices
+      .filter((s) => s.options?.some((o) => o.priceCents > 0))
+      .map((s) => s.category);
+    return Array.from(new Set(priced));
+  }, [activeCoachServices]);
+
+  useEffect(() => {
+    setNewRuleSkills((prev) => {
+      const valid = prev.filter((sk) => coachPricedCategories.includes(sk));
+      return valid.length > 0 ? valid : coachPricedCategories;
+    });
+  }, [coachPricedCategories]);
 
   function startEditLessonOffering(svc: Service) {
     const opt1 = svc.options[0];
@@ -2773,25 +2857,24 @@ export default function CoachDashboardPage() {
 
                             <div>
                               <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Skills Offered
+                                Skills Offered (Only skills you&apos;ve priced)
                               </label>
                               <div className="flex flex-wrap gap-1.5">
-                                {SKILL_CATEGORIES.map((cat) => {
-                                  const active = editRuleForm.skills.includes(
-                                    cat.name
-                                  );
+                                {coachPricedCategories.map((catName) => {
+                                  const active =
+                                    editRuleForm.skills.includes(catName);
                                   return (
                                     <button
-                                      key={cat.name}
+                                      key={catName}
                                       type="button"
                                       onClick={() =>
                                         setEditRuleForm((f) => ({
                                           ...f,
                                           skills: active
                                             ? f.skills.filter(
-                                                (s) => s !== cat.name
+                                                (s) => s !== catName
                                               )
-                                            : [...f.skills, cat.name],
+                                            : [...f.skills, catName],
                                         }))
                                       }
                                       className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
@@ -2801,7 +2884,7 @@ export default function CoachDashboardPage() {
                                       }`}
                                     >
                                       {active ? "✓ " : "+ "}
-                                      {cat.name}
+                                      {catName}
                                     </button>
                                   );
                                 })}
@@ -2811,6 +2894,11 @@ export default function CoachDashboardPage() {
                             {editInvalid && (
                               <p className="text-[11px] font-semibold text-red-600">
                                 End time must be after start time.
+                              </p>
+                            )}
+                            {scheduleErrorMsg && (
+                              <p className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
+                                {scheduleErrorMsg}
                               </p>
                             )}
 
@@ -3099,38 +3187,71 @@ export default function CoachDashboardPage() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Skills Offered During This Block
                   </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SKILL_CATEGORIES.map((cat) => {
-                      const active = newRuleSkills.includes(cat.name);
-                      return (
+                  {coachPricedCategories.length === 0 ? (
+                    <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+                      Add at least one lesson &amp; price first so parents know
+                      what they can book.{" "}
+                      <button
+                        type="button"
+                        onClick={() => setCoachTab("lessons")}
+                        className="font-bold underline text-amber-950"
+                      >
+                        Go to My Lessons &amp; Pricing →
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap gap-1.5">
+                        {coachPricedCategories.map((catName) => {
+                          const active = newRuleSkills.includes(catName);
+                          return (
+                            <button
+                              key={catName}
+                              type="button"
+                              onClick={() =>
+                                setNewRuleSkills((prev) =>
+                                  active
+                                    ? prev.filter((s) => s !== catName)
+                                    : [...prev, catName]
+                                )
+                              }
+                              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                                active
+                                  ? "bg-brand-50 border-brand-500 text-brand-700"
+                                  : "bg-white border-slate-200 text-slate-600"
+                              }`}
+                            >
+                              {active ? "✓ " : "+ "}
+                              {catName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-1.5">
+                        Only showing skills you&apos;ve set prices for. Want to
+                        offer another skill?{" "}
                         <button
-                          key={cat.name}
                           type="button"
-                          onClick={() =>
-                            setNewRuleSkills((prev) =>
-                              active
-                                ? prev.filter((s) => s !== cat.name)
-                                : [...prev, cat.name]
-                            )
-                          }
-                          className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                            active
-                              ? "bg-brand-50 border-brand-500 text-brand-700"
-                              : "bg-white border-slate-200 text-slate-600"
-                          }`}
+                          onClick={() => setCoachTab("lessons")}
+                          className="font-semibold text-brand-600 hover:underline"
                         >
-                          {active ? "✓ " : "+ "}
-                          {cat.name}
+                          Add a lesson &amp; price →
                         </button>
-                      );
-                    })}
-                  </div>
+                      </p>
+                    </>
+                  )}
                 </div>
 
                 {timeStrToMinutes(newRuleEnd) <=
                   timeStrToMinutes(newRuleStart) && (
                   <p className="text-xs text-red-600 font-medium">
                     End time must be after start time.
+                  </p>
+                )}
+
+                {scheduleErrorMsg && editingRuleIdx === null && (
+                  <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+                    {scheduleErrorMsg}
                   </p>
                 )}
 

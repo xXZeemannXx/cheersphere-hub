@@ -37,9 +37,8 @@ export default async function HomePage() {
   const lessonsCount =
     liveServices.length +
     publishedExternal.filter((l) => l.offeringType === "Private Lesson").length;
-  const clinicsAndRentalsCount = publishedExternal.filter(
-    (l) =>
-      l.offeringType === "Clinic & Open Gym" || l.offeringType === "Gym Rental"
+  const clinicsCount = publishedExternal.filter(
+    (l) => l.offeringType === "Clinic & Open Gym"
   ).length;
   const coachesCount = liveCoaches.length;
 
@@ -47,9 +46,9 @@ export default async function HomePage() {
     { label: "Classes listed", count: classesCount, href: "/browse" },
     { label: "Lesson offerings", count: lessonsCount, href: "/browse" },
     {
-      label: "Clinics & rentals",
-      count: clinicsAndRentalsCount,
-      href: "/browse",
+      label: "Clinics & open gyms",
+      count: clinicsCount,
+      href: "/browse?type=Clinic%20%26%20Open%20Gym",
     },
     { label: "Coaches", count: coachesCount, href: "/coaches" },
   ];
@@ -95,7 +94,7 @@ export default async function HomePage() {
             </div>
 
             {/* Trust Pillars */}
-            <div className="mt-6 sm:mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-300">
+            <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-center text-xs sm:text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 Free to Book · Pay Coach Directly

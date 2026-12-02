@@ -116,7 +116,7 @@ export default function BookingConfirmationPage() {
   const isCancelled = booking.status === "cancelled";
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
+    <div className="max-w-3xl mx-auto px-6 sm:px-8 py-12">
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-elevated overflow-hidden">
         <div
           className={`px-6 sm:px-10 py-8 text-white ${

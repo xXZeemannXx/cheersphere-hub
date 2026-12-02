@@ -40,7 +40,7 @@ export default async function CoachProfilePage({
     .filter(Boolean);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-6xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       <Link
         href="/coaches"
         className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-brand-600 mb-6"

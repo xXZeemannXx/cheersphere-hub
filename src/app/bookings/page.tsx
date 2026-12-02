@@ -36,7 +36,7 @@ export default function ManageBookingsPage() {
   }
 
   return (
-    <div className="max-w-xl mx-auto px-4 sm:px-6 py-16">
+    <div className="max-w-xl mx-auto px-6 sm:px-8 py-16">
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10">
         <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
           Self-Service Lookup

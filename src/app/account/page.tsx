@@ -387,7 +387,7 @@ function AccountPortalInner() {
   // PASSWORD RECOVERY SCREEN (after clicking Supabase reset email link)
   if (isPasswordRecovery) {
     return (
-      <div className="max-w-md mx-auto px-4 sm:px-6 py-14">
+      <div className="max-w-md mx-auto px-6 sm:px-8 py-14">
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-5">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
@@ -435,7 +435,7 @@ function AccountPortalInner() {
     const linkedCoachId = getLinkedCoachIdForEmail(account.email);
 
     return (
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+      <div className="max-w-4xl mx-auto px-6 sm:px-8 py-10 space-y-6">
         <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -746,7 +746,7 @@ function AccountPortalInner() {
 
   // SIGN UP / LOG IN VIEW (3 ROLES: PARENT, COACH, GYM)
   return (
-    <div className="max-w-xl mx-auto px-4 sm:px-6 py-12">
+    <div className="max-w-xl mx-auto px-6 sm:px-8 py-12">
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10">
         <div className="flex items-center justify-between gap-2 mb-6">
           <div>

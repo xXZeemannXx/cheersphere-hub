@@ -9,7 +9,7 @@ export const metadata = {
 
 export default function BookPage() {
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       <div className="mb-8">
         <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
           Direct Coach Scheduling · $0 Due Online

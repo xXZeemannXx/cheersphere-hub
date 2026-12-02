@@ -69,7 +69,7 @@ export default async function HomePage() {
           }}
         />
 
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-20 lg:py-28">
+        <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-12 sm:py-20 lg:py-28">
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-500/20 border border-brand-400/30 text-brand-200 text-xs font-semibold mb-5 sm:mb-6">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -139,7 +139,7 @@ export default async function HomePage() {
       </section>
 
       {/* TRAIN BY SKILL — Compact 2x2 Grid on Mobile, 4-Col on Desktop */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
+      <section className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-16">
         <Reveal>
           <div className="flex items-end justify-between gap-4 mb-5 sm:mb-8">
             <div>
@@ -231,7 +231,7 @@ export default async function HomePage() {
 
       {/* HOW IT WORKS */}
       <section className="bg-brand-950 text-white py-10 sm:py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10">
           <Reveal>
             <div className="sm:text-center max-w-2xl sm:mx-auto mb-6 sm:mb-12">
               <p className="text-xs font-bold uppercase tracking-wider text-brand-400">
@@ -293,7 +293,7 @@ export default async function HomePage() {
       </section>
 
       {/* OPEN MARKETPLACE ACCOUNT CTA */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
+      <section className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-14">
         <Reveal>
           <div className="bg-gradient-to-br from-brand-50 to-white rounded-3xl border border-brand-200/80 p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="max-w-xl">

@@ -28,7 +28,7 @@ export default async function CoachesPage() {
   ]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-6 sm:py-10">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5 sm:mb-8">
         <div className="max-w-2xl">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">

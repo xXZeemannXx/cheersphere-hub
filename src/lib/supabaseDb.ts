@@ -324,7 +324,27 @@ export async function dbListGymSources(): Promise<GymSource[]> {
       return seed;
     }
 
-    return data.map((r) => r.data as GymSource);
+    const existing = data.map((r) => r.data as GymSource);
+    const seed = listLocalGymSources();
+    const missingCollegeSeeds = seed.filter(
+      (s) =>
+        s.platform === "linktree" && !existing.some((e) => e.id === s.id)
+    );
+    if (missingCollegeSeeds.length > 0) {
+      await admin.from("gym_sources").upsert(
+        missingCollegeSeeds.map((s) => ({ id: s.id, data: s })),
+        { onConflict: "id" }
+      );
+      const seedListings = listLocalImportedListings(false).filter((l) =>
+        missingCollegeSeeds.some((s) => s.id === l.sourceId)
+      );
+      if (seedListings.length > 0) {
+        await dbUpsertImportedListings(seedListings);
+      }
+      return [...existing, ...missingCollegeSeeds];
+    }
+
+    return existing;
   } catch (err) {
     console.error("Supabase dbListGymSources fallback:", err);
     return listLocalGymSources();
@@ -411,6 +431,22 @@ export async function dbUpsertImportedListings(
     );
   } catch (err) {
     console.error("Supabase dbUpsertImportedListings fallback:", err);
+  }
+}
+
+export async function dbReplaceListingsForSource(
+  sourceId: string,
+  listings: ImportedListing[]
+): Promise<void> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return;
+  try {
+    await admin.from("imported_listings").delete().eq("source_id", sourceId);
+    if (listings.length > 0) {
+      await dbUpsertImportedListings(listings);
+    }
+  } catch (err) {
+    console.error("Supabase dbReplaceListingsForSource fallback:", err);
   }
 }
 

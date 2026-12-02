@@ -18,6 +18,7 @@ export type ExternalPlatform =
   | "iclasspro"
   | "jackrabbit"
   | "gomotion"
+  | "linktree"
   | "custom";
 
 export type OfferingType =

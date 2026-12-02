@@ -61,6 +61,8 @@ function platformDisplayName(platform: ImportedListing["platform"]): string {
       return "Jackrabbit";
     case "gomotion":
       return "GoMotion";
+    case "linktree":
+      return "Linktree";
     default:
       return "Gym Site";
   }

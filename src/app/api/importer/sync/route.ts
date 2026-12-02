@@ -1,22 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import {
-  listGymSources,
-  listImportedListings,
-  syncGymSourceById,
-} from "@/lib/importer";
+  dbListGymSources,
+  dbListImportedListings,
+  dbReplaceListingsForSource,
+  dbUpsertGymSource,
+} from "@/lib/supabaseDb";
+import { syncExternalSourceLive } from "@/lib/importer";
 
-export async function GET() {
-  const sources = listGymSources();
-  const results = [];
-  for (const s of sources) {
-    results.push(await syncGymSourceById(s.id));
+async function runSync(sourceId?: string) {
+  const [allSources, allListings] = await Promise.all([
+    dbListGymSources(),
+    dbListImportedListings(false),
+  ]);
+  const targets = sourceId
+    ? allSources.filter((s) => s.id === sourceId)
+    : allSources;
+
+  const synced = [];
+  for (const src of targets) {
+    const existingForSource = allListings.filter((l) => l.sourceId === src.id);
+    const result = await syncExternalSourceLive(src, existingForSource);
+    await dbUpsertGymSource(result.source);
+    if (src.platform === "linktree") {
+      await dbReplaceListingsForSource(src.id, result.listings);
+    }
+    synced.push({
+      source: result.source,
+      syncedCount: result.syncedCount,
+      summary: result.summary,
+    });
   }
-  return NextResponse.json({
-    synced: results,
-    sources: listGymSources(),
-    listings: listImportedListings(false),
-  });
+
+  const [freshSources, freshListings] = await Promise.all([
+    dbListGymSources(),
+    dbListImportedListings(false),
+  ]);
+
+  return { synced, sources: freshSources, listings: freshListings };
+}
+
+/**
+ * Triggered automatically every night at 3:00 AM ET (8:00 AM UTC) via Vercel Cron (vercel.json)
+ * to catch newly posted college cheer clinics on Linktrees & keep gym portals fresh.
+ */
+export async function GET() {
+  try {
+    const data = await runSync();
+    return NextResponse.json(data);
+  } catch (err) {
+    console.error("Cron importer sync error:", err);
+    return NextResponse.json({ error: "Sync failed" }, { status: 500 });
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -36,27 +71,8 @@ export async function POST(request: NextRequest) {
       sourceId?: string;
     };
 
-    if (body.sourceId) {
-      const result = await syncGymSourceById(body.sourceId);
-      return NextResponse.json({
-        synced: [result],
-        sources: listGymSources(),
-        listings: listImportedListings(false),
-      });
-    }
-
-    // Sync all active sources (also works for nightly Vercel Cron)
-    const sources = listGymSources();
-    const results = [];
-    for (const s of sources) {
-      results.push(await syncGymSourceById(s.id));
-    }
-
-    return NextResponse.json({
-      synced: results,
-      sources: listGymSources(),
-      listings: listImportedListings(false),
-    });
+    const data = await runSync(body.sourceId);
+    return NextResponse.json(data);
   } catch (err) {
     console.error("Importer sync error:", err);
     return NextResponse.json({ error: "Sync failed" }, { status: 500 });

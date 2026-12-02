@@ -15,8 +15,8 @@ const DATA_DIR =
     ? path.join(os.tmpdir(), "cheersphere-hub-data")
     : path.join(process.cwd(), "data");
 
-const SOURCES_FILE = path.join(DATA_DIR, "sources_v2.json");
-const LISTINGS_FILE = path.join(DATA_DIR, "imported_listings_v2.json");
+const SOURCES_FILE = path.join(DATA_DIR, "sources_v3.json");
+const LISTINGS_FILE = path.join(DATA_DIR, "imported_listings_v3.json");
 const SUBMISSIONS_FILE = path.join(DATA_DIR, "submissions.json");
 
 const NOW_ISO = new Date().toISOString();
@@ -69,6 +69,38 @@ const SEED_SOURCES: GymSource[] = [
     lastSyncedAt: NOW_ISO,
     listingCount: 2,
     lastSyncSummary: "Connected Freehold Classes, Privates & Parent Portal",
+  },
+  {
+    id: "src_rutgers_linktree",
+    gymName: "Rutgers Cheerleading",
+    city: "Piscataway",
+    state: "NJ",
+    address: "83 Rockafeller Rd, Piscataway, NJ 08854",
+    lat: 40.5259,
+    lng: -74.4411,
+    platform: "linktree",
+    sourceUrl: "https://linktr.ee/rutgerscheerleading",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 1,
+    lastSyncSummary: "Auto-monitors Rutgers Cheerleading Linktree nightly for clinics & tryouts",
+  },
+  {
+    id: "src_psu_linktree",
+    gymName: "Penn State Cheerleading",
+    city: "University Park",
+    state: "PA",
+    address: "101 Bryce Jordan Center, University Park, PA 16802",
+    lat: 40.8089,
+    lng: -77.8561,
+    platform: "linktree",
+    sourceUrl: "https://linktr.ee/psucheerleading",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 1,
+    lastSyncSummary: "Auto-monitors Penn State Cheerleading Linktree nightly for clinics & tryouts",
   },
 ];
 
@@ -425,6 +457,46 @@ const SEED_LISTINGS: ImportedListing[] = [
     lastSyncedAt: NOW_ISO,
     status: "published",
   },
+
+  // ---- College Cheer Clinics (Auto-Monitored via Linktree) ----
+  {
+    id: "imp_rutgers_hub",
+    sourceId: "src_rutgers_linktree",
+    gymName: "Rutgers Cheerleading",
+    city: "Piscataway",
+    state: "NJ",
+    address: "83 Rockafeller Rd, Piscataway, NJ 08854",
+    platform: "linktree",
+    title: "Rutgers Cheerleading College Prep Clinics & Tryouts",
+    offeringType: "Clinic & Open Gym",
+    category: "Strength & College Prep",
+    durationLabel: "College Clinic",
+    priceLabel: "See Linktree",
+    scheduleNote: "Auto-synced nightly from Rutgers Cheerleading's official Linktree",
+    level: "Collegiate Prep",
+    externalUrl: "https://linktr.ee/rutgerscheerleading",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_psu_hub",
+    sourceId: "src_psu_linktree",
+    gymName: "Penn State Cheerleading",
+    city: "University Park",
+    state: "PA",
+    address: "101 Bryce Jordan Center, University Park, PA 16802",
+    platform: "linktree",
+    title: "Penn State Cheerleading College Prep Clinics & Tryouts",
+    offeringType: "Clinic & Open Gym",
+    category: "Strength & College Prep",
+    durationLabel: "College Clinic",
+    priceLabel: "See Linktree",
+    scheduleNote: "Auto-synced nightly from Penn State Cheerleading's official Linktree",
+    level: "Collegiate Prep",
+    externalUrl: "https://linktr.ee/psucheerleading",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
 ];
 
 let memSources: GymSource[] | null = null;
@@ -494,6 +566,9 @@ export function detectPlatformFromUrl(url: string): ExternalPlatform {
   if (lower.includes("gomotionapp") || lower.includes("teamunify")) {
     return "gomotion";
   }
+  if (lower.includes("linktr.ee") || lower.includes("linktree") || lower.includes("beacons.ai")) {
+    return "linktree";
+  }
   return "custom";
 }
 
@@ -507,6 +582,8 @@ export function platformLabel(platform: ExternalPlatform): string {
       return "Jackrabbit";
     case "gomotion":
       return "GoMotion";
+    case "linktree":
+      return "Linktree";
     default:
       return "Gym Site";
   }
@@ -580,11 +657,232 @@ function inferOfferingType(text: string): OfferingType {
   return "Private Lesson";
 }
 
+const CLINIC_KEYWORD_REGEX =
+  /\b(clinic|camp|tryout|try-out|recruit|prospect|prep|showcase|stunt|combine|open\s*gym|register|registration|sign[\s-]?up|id\s*day|visit|tumbling)\b/i;
+
+const NOISE_LINK_REGEX =
+  /\b(instagram|tiktok|twitter|facebook|youtube|spotify|shop|merch|store|donate|fundrais|roster|schedule|tickets|podcast)\b/i;
+
+function cleanSourceUrl(rawUrl: string): string {
+  try {
+    const u = new URL(rawUrl);
+    u.searchParams.delete("utm_source");
+    u.searchParams.delete("utm_medium");
+    u.searchParams.delete("utm_campaign");
+    u.searchParams.delete("ltsid");
+    return u.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
+ * Live Linktree & College Clinic Scraper.
+ * Reads Linktree's structured __NEXT_DATA__ JSON (and falls back to <a> tags)
+ * to extract college clinic, camp, tryout, and recruiting registration links.
+ */
+export async function scrapeLinktreeOrCollegeClinics(
+  source: GymSource
+): Promise<ImportedListing[]> {
+  const cleanUrl = cleanSourceUrl(source.sourceUrl);
+  const now = new Date().toISOString();
+  const status = source.autoPublish ? "published" : "pending_review";
+  const candidates: { title: string; url: string }[] = [];
+
+  try {
+    const res = await fetch(cleanUrl, {
+      signal: AbortSignal.timeout(5500),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (compatible; CheerSphereBot/1.0; +https://www.cheersphere.net)",
+        Accept: "text/html,application/xhtml+xml",
+      },
+    });
+
+    if (res.ok) {
+      const html = await res.text();
+
+      // 1. Try Linktree's structured __NEXT_DATA__ payload first
+      const nextDataMatch = html.match(
+        /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i
+      );
+      if (nextDataMatch?.[1]) {
+        try {
+          const parsed = JSON.parse(nextDataMatch[1]) as {
+            props?: {
+              pageProps?: {
+                links?: { title?: string; url?: string; type?: string }[];
+              };
+            };
+          };
+          const links = parsed?.props?.pageProps?.links || [];
+          for (const lnk of links) {
+            if (lnk.title && lnk.url && /^https?:\/\//i.test(lnk.url)) {
+              candidates.push({
+                title: lnk.title.trim(),
+                url: lnk.url.trim(),
+              });
+            }
+          }
+        } catch {
+          // Fall through to generic anchor scan
+        }
+      }
+
+      // 2. Fallback: generic anchor tag scan for non-Linktree college camp pages
+      if (candidates.length === 0) {
+        const anchorRegex =
+          /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
+        let match: RegExpExecArray | null;
+        while ((match = anchorRegex.exec(html)) !== null) {
+          const href = match[1].trim();
+          const text = match[2]
+            .replace(/<[^>]+>/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (text.length >= 4 && text.length <= 120) {
+            candidates.push({ title: text, url: href });
+          }
+        }
+      }
+    }
+  } catch {
+    // Network unreachable or timed out; fall through to hub link below
+  }
+
+  // Deduplicate & filter strictly to clinic / camp / tryout / recruiting links
+  const seen = new Set<string>();
+  const matched: ImportedListing[] = [];
+
+  for (const item of candidates) {
+    const key = `${item.title.toLowerCase()}|${item.url}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (NOISE_LINK_REGEX.test(item.title) || NOISE_LINK_REGEX.test(item.url)) {
+      continue;
+    }
+    if (!CLINIC_KEYWORD_REGEX.test(item.title) && !CLINIC_KEYWORD_REGEX.test(item.url)) {
+      continue;
+    }
+
+    const slugPart = item.title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "")
+      .slice(0, 28);
+
+    matched.push({
+      id: `imp_${source.id}_${slugPart}_${matched.length + 1}`,
+      sourceId: source.id,
+      gymName: source.gymName,
+      city: source.city,
+      state: source.state,
+      address: source.address,
+      platform: source.platform,
+      title: item.title,
+      offeringType: "Clinic & Open Gym",
+      category: inferCategory(item.title),
+      durationLabel: "College Clinic / Event",
+      priceLabel: "See Registration",
+      scheduleNote: `Auto-detected from ${source.gymName}'s official ${platformLabel(
+        source.platform
+      )}`,
+      level: "Collegiate Prep",
+      externalUrl: item.url,
+      lastSyncedAt: now,
+      status,
+    });
+
+    if (matched.length >= 10) break;
+  }
+
+  // If no seasonal clinic links are posted yet, keep a clean direct hub card
+  if (matched.length === 0) {
+    matched.push({
+      id: `imp_${source.id}_hub`,
+      sourceId: source.id,
+      gymName: source.gymName,
+      city: source.city,
+      state: source.state,
+      address: source.address,
+      platform: source.platform,
+      title: `${source.gymName} College Prep Clinics & Tryouts`,
+      offeringType: "Clinic & Open Gym",
+      category: "Strength & College Prep",
+      durationLabel: "College Clinic",
+      priceLabel: "See Linktree",
+      scheduleNote: `Auto-monitored nightly · check ${source.gymName}'s Linktree for newly posted clinics`,
+      level: "Collegiate Prep",
+      externalUrl: cleanUrl,
+      lastSyncedAt: now,
+      status,
+    });
+  }
+
+  return matched;
+}
+
+/**
+ * Syncs a single GymSource object directly (used by both local store and Supabase Postgres nightly cron).
+ */
+export async function syncExternalSourceLive(
+  source: GymSource,
+  existingListings: ImportedListing[]
+): Promise<{
+  source: GymSource;
+  listings: ImportedListing[];
+  syncedCount: number;
+  summary: string;
+}> {
+  const now = new Date().toISOString();
+
+  // Always live-rescrape Linktree sources so new college clinics are caught automatically!
+  if (source.platform === "linktree") {
+    const freshListings = await scrapeLinktreeOrCollegeClinics(source);
+    const updatedSource: GymSource = {
+      ...source,
+      sourceUrl: cleanSourceUrl(source.sourceUrl),
+      status: "active",
+      lastSyncedAt: now,
+      listingCount: freshListings.length,
+      lastSyncSummary: `Auto-scanned Linktree · ${freshListings.length} clinic/tryout link${
+        freshListings.length === 1 ? "" : "s"
+      } active`,
+    };
+    return {
+      source: updatedSource,
+      listings: freshListings,
+      syncedCount: freshListings.length,
+      summary: updatedSource.lastSyncSummary,
+    };
+  }
+
+  const refreshed = existingListings.map((l) => ({
+    ...l,
+    lastSyncedAt: now,
+  }));
+  const updatedSource: GymSource = {
+    ...source,
+    status: "active",
+    lastSyncedAt: now,
+    listingCount: refreshed.length,
+    lastSyncSummary: `Verified ${refreshed.length} live offerings on ${platformLabel(
+      source.platform
+    )}`,
+  };
+  return {
+    source: updatedSource,
+    listings: refreshed,
+    syncedCount: refreshed.length,
+    summary: updatedSource.lastSyncSummary,
+  };
+}
+
 /**
  * Modular platform sync runner.
  * For seeded NJ gyms, refreshes timestamps & confirms active catalog health.
- * For newly added URLs, fetches the public page HTML (5s timeout) and extracts
- * structured title/price/duration hints, falling back cleanly if the provider uses client-side JS.
+ * For Linktree college sources, re-scrapes live buttons on every sync.
  */
 export async function syncGymSourceById(sourceId: string): Promise<{
   source: GymSource;
@@ -598,6 +896,32 @@ export async function syncGymSourceById(sourceId: string): Promise<{
 
   const source = sources[idx];
   const now = new Date().toISOString();
+
+  // Linktree College Clinic live adapter (always re-scrapes for newly posted clinics)
+  if (source.platform === "linktree") {
+    const freshBatch = await scrapeLinktreeOrCollegeClinics(source);
+    const remaining = listings.filter((l) => l.sourceId !== source.id);
+    const mergedListings = [...freshBatch, ...remaining];
+    sources[idx] = {
+      ...source,
+      sourceUrl: cleanSourceUrl(source.sourceUrl),
+      status: "active",
+      lastSyncedAt: now,
+      listingCount: freshBatch.length,
+      lastSyncSummary: `Auto-scanned Linktree · ${freshBatch.length} clinic/tryout link${
+        freshBatch.length === 1 ? "" : "s"
+      } found`,
+    };
+    writeJson(SOURCES_FILE, sources);
+    writeJson(LISTINGS_FILE, mergedListings);
+    memSources = sources;
+    memListings = mergedListings;
+    return {
+      source: sources[idx],
+      syncedCount: freshBatch.length,
+      summary: sources[idx].lastSyncSummary,
+    };
+  }
 
   const existingForSource = listings.filter((l) => l.sourceId === source.id);
 

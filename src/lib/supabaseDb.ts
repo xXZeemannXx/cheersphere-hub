@@ -328,7 +328,8 @@ export async function dbListGymSources(): Promise<GymSource[]> {
     const seed = listLocalGymSources();
     const missingCollegeSeeds = seed.filter(
       (s) =>
-        s.platform === "linktree" && !existing.some((e) => e.id === s.id)
+        (s.platform === "linktree" || s.id.startsWith("src_college_")) &&
+        !existing.some((e) => e.id === s.id)
     );
     if (missingCollegeSeeds.length > 0) {
       await admin.from("gym_sources").upsert(

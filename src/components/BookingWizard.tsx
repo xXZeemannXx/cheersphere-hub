@@ -14,6 +14,7 @@ import {
   Clock,
   LocateFixed,
   MapPin,
+  Repeat,
   Search,
   ShieldCheck,
   User,
@@ -308,7 +309,21 @@ export function BookingWizard() {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
+  const [repeatWeeks, setRepeatWeeks] = useState<1 | 2 | 4 | 8>(1);
   const [loadingSlots, setLoadingSlots] = useState(false);
+
+  const recurringPreviewDates = useMemo(() => {
+    if (!selectedDate || repeatWeeks <= 1) return [];
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    return Array.from({ length: repeatWeeks }, (_, i) => {
+      const dt = new Date(y, m - 1, d + i * 7);
+      return dt.toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+      });
+    });
+  }, [selectedDate, repeatWeeks]);
 
   const [athleteName, setAthleteName] = useState("");
   const [athleteAge, setAthleteAge] = useState("14");
@@ -398,6 +413,7 @@ export function BookingWizard() {
           locationId,
           date: selectedDate,
           startTime: selectedSlot.startTime,
+          repeatWeeks,
           athleteName,
           athleteAge: Number(athleteAge) || 14,
           athleteLevel,
@@ -1174,6 +1190,69 @@ export function BookingWizard() {
               )}
             </div>
 
+            {/* Repeat Weekly Selector (1-Tap Recurring Lessons) */}
+            {selectedSlot && (
+              <div className="rounded-2xl border border-brand-200/90 bg-brand-50/40 p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <Repeat className="w-4 h-4 text-brand-600 shrink-0" />
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">
+                      Make this a Weekly Recurring Lesson? (Optional)
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Lock in the same day &amp; time every week in one tap. Any
+                      date the coach is unavailable is automatically skipped.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { weeks: 1 as const, label: "One-Time", sub: "Single lesson" },
+                    { weeks: 2 as const, label: "2 Weeks", sub: "Repeat weekly" },
+                    { weeks: 4 as const, label: "4 Weeks", sub: "1 month" },
+                    { weeks: 8 as const, label: "8 Weeks", sub: "2 months" },
+                  ].map((item) => {
+                    const active = repeatWeeks === item.weeks;
+                    return (
+                      <button
+                        key={item.weeks}
+                        type="button"
+                        onClick={() => setRepeatWeeks(item.weeks)}
+                        className={`p-2.5 rounded-xl border-2 text-left transition-all ${
+                          active
+                            ? "border-brand-600 bg-white shadow-xs"
+                            : "border-slate-200/90 bg-white/70 hover:border-brand-300"
+                        }`}
+                      >
+                        <span
+                          className={`block text-xs font-bold ${
+                            active ? "text-brand-700" : "text-slate-800"
+                          }`}
+                        >
+                          {item.label}
+                        </span>
+                        <span className="block text-[10px] text-slate-500">
+                          {item.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {repeatWeeks > 1 && recurringPreviewDates.length > 0 && (
+                  <div className="rounded-xl bg-white border border-brand-200/80 px-3 py-2 text-[11px] text-slate-700">
+                    <span className="font-bold text-brand-800">
+                      Weekly Dates ({selectedSlot.label} ET):{" "}
+                    </span>
+                    {recurringPreviewDates.join(" · ")}
+                    <span className="block text-[10px] text-slate-500 mt-0.5">
+                      Each week is booked individually so you or your coach can
+                      cancel or reschedule a single date anytime.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="pt-3 flex items-center justify-between">
               <button
                 type="button"
@@ -1466,7 +1545,9 @@ export function BookingWizard() {
               <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
               <span className="font-medium text-slate-800">
                 {selectedDate && selectedSlot
-                  ? `${selectedDate} at ${selectedSlot.label} ET`
+                  ? `${selectedDate} at ${selectedSlot.label} ET${
+                      repeatWeeks > 1 ? ` · Repeats weekly (${repeatWeeks} wks)` : ""
+                    }`
                   : "Pick your date & time in Step 2"}
               </span>
             </div>
@@ -1474,7 +1555,9 @@ export function BookingWizard() {
 
           <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
             <div>
-              <p className="text-xs text-slate-500">Coach Rate</p>
+              <p className="text-xs text-slate-500">
+                {repeatWeeks > 1 ? `Coach Rate (per lesson × ${repeatWeeks})` : "Coach Rate"}
+              </p>
               <p className="text-[11px] text-emerald-600 font-semibold">
                 Pay coach directly · $0 due online
               </p>

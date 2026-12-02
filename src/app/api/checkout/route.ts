@@ -17,6 +17,7 @@ interface ReservationPayload {
   locationId: string;
   date: string;
   startTime: string;
+  repeatWeeks?: number;
   athleteName: string;
   athleteAge: number;
   athleteLevel: string;
@@ -26,6 +27,15 @@ interface ReservationPayload {
   notes?: string;
   guardianAttested: boolean;
   waiverAcknowledged: boolean;
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + days);
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -84,35 +94,52 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const requestedWeeks = Math.min(
+      8,
+      Math.max(1, Math.round(Number(body.repeatWeeks) || 1))
+    );
+
     const [existingBookings, externalBusyBlocks] = await Promise.all([
       dbListBookings(),
       fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
     ]);
-    const slots = getAvailableSlots({
-      coach,
-      locationId: location.id,
-      date: body.date,
-      durationMinutes: option.durationMinutes,
-      existingBookings,
-      externalBusyBlocks,
-    });
-    const matchedSlot = slots.find(
-      (s) => s.startTime === body.startTime && s.available
+
+    const candidateDates = Array.from({ length: requestedWeeks }, (_, i) =>
+      addDaysIso(body.date, i * 7)
     );
-    if (!matchedSlot) {
-      return NextResponse.json(
-        {
-          error:
-            "That time slot was just taken or is no longer available. Please pick another time.",
-        },
-        { status: 409 }
+
+    const openDates: string[] = [];
+    const skippedDates: string[] = [];
+
+    for (let i = 0; i < candidateDates.length; i++) {
+      const targetDate = candidateDates[i];
+      const slots = getAvailableSlots({
+        coach,
+        locationId: location.id,
+        date: targetDate,
+        durationMinutes: option.durationMinutes,
+        existingBookings,
+        externalBusyBlocks,
+      });
+      const matchedSlot = slots.find(
+        (s) => s.startTime === body.startTime && s.available
       );
+      if (matchedSlot) {
+        openDates.push(targetDate);
+      } else if (i === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "That time slot was just taken or is no longer available. Please pick another time.",
+          },
+          { status: 409 }
+        );
+      } else {
+        skippedDates.push(targetDate);
+      }
     }
 
-    const bookingId = `bk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    const confirmationCode = `CS-${Math.floor(1000 + Math.random() * 9000)}`;
     const endTime = addMinutes(body.startTime, option.durationMinutes);
-
     const normalizedEmail = body.contactEmail.trim().toLowerCase();
     const priorUnpaidFlags = existingBookings.filter(
       (b) =>
@@ -121,50 +148,89 @@ export async function POST(request: NextRequest) {
         Boolean(b.nonPaymentFlagged)
     ).length;
 
-    const confirmedBooking: Booking = {
-      id: bookingId,
-      confirmationCode,
-      serviceId: service.id,
-      serviceTitle: service.title,
-      optionId: option.id,
-      durationMinutes: option.durationMinutes,
-      priceCents: option.priceCents,
-      coachId: coach.id,
-      coachName: coach.name,
-      coachPaymentMethods: coach.paymentMethods,
-      coachPaymentInstructions: coach.paymentInstructions,
-      locationId: location.id,
-      locationName: location.name,
-      locationAddress: location.address,
-      date: body.date,
-      startTime: body.startTime,
-      endTime,
-      athleteName: body.athleteName.trim(),
-      athleteAge: Number(body.athleteAge),
-      athleteLevel: body.athleteLevel || "All Levels",
-      parentName: body.parentName?.trim() || undefined,
-      contactEmail: body.contactEmail.trim(),
-      contactPhone: body.contactPhone.trim(),
-      notes: body.notes?.trim() || undefined,
-      guardianAttested: Boolean(body.guardianAttested),
-      waiverAcknowledged: Boolean(body.waiverAcknowledged),
-      status: "confirmed",
-      paymentStatus: "pay_at_lesson",
-      priorUnpaidFlags,
-      createdAt: new Date().toISOString(),
-    };
+    const isSeries = openDates.length > 1;
+    const seriesSummaryNote = isSeries
+      ? `Weekly Series (${openDates.length} sessions: ${openDates.join(", ")})${
+          skippedDates.length > 0
+            ? ` · Skipped unavailable: ${skippedDates.join(", ")}`
+            : ""
+        }`
+      : "";
 
-    confirmedBooking.emailNotificationPreview = await sendBookingEmails(
-      confirmedBooking,
-      coach
-    );
+    const createdBookings: Booking[] = [];
+    const nowTs = Date.now();
 
-    await dbCreateBooking(confirmedBooking);
+    for (let i = 0; i < openDates.length; i++) {
+      const targetDate = openDates[i];
+      const bookingId = `bk_${nowTs}_${i}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+      const confirmationCode = `CS-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      const combinedNotes = [
+        body.notes?.trim() || "",
+        isSeries
+          ? i === 0
+            ? seriesSummaryNote
+            : `Weekly Series (${i + 1} of ${openDates.length})`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      const confirmedBooking: Booking = {
+        id: bookingId,
+        confirmationCode,
+        serviceId: service.id,
+        serviceTitle: service.title,
+        optionId: option.id,
+        durationMinutes: option.durationMinutes,
+        priceCents: option.priceCents,
+        coachId: coach.id,
+        coachName: coach.name,
+        coachPaymentMethods: coach.paymentMethods,
+        coachPaymentInstructions: coach.paymentInstructions,
+        locationId: location.id,
+        locationName: location.name,
+        locationAddress: location.address,
+        date: targetDate,
+        startTime: body.startTime,
+        endTime,
+        athleteName: body.athleteName.trim(),
+        athleteAge: Number(body.athleteAge),
+        athleteLevel: body.athleteLevel || "All Levels",
+        parentName: body.parentName?.trim() || undefined,
+        contactEmail: body.contactEmail.trim(),
+        contactPhone: body.contactPhone.trim(),
+        notes: combinedNotes || undefined,
+        guardianAttested: Boolean(body.guardianAttested),
+        waiverAcknowledged: Boolean(body.waiverAcknowledged),
+        status: "confirmed",
+        paymentStatus: "pay_at_lesson",
+        priorUnpaidFlags,
+        createdAt: new Date().toISOString(),
+      };
+
+      // Send one clear confirmation email (with full weekly series dates listed) for the primary booking
+      if (i === 0) {
+        confirmedBooking.emailNotificationPreview = await sendBookingEmails(
+          confirmedBooking,
+          coach
+        );
+      }
+
+      await dbCreateBooking(confirmedBooking);
+      createdBookings.push(confirmedBooking);
+    }
+
+    const primaryBooking = createdBookings[0];
 
     return NextResponse.json({
-      bookingId: confirmedBooking.id,
-      booking: confirmedBooking,
-      redirectUrl: `/booking/${confirmedBooking.id}`,
+      bookingId: primaryBooking.id,
+      booking: primaryBooking,
+      bookings: createdBookings,
+      skippedDates,
+      redirectUrl: `/booking/${primaryBooking.id}`,
     });
   } catch (err) {
     console.error("Reservation error:", err);

@@ -262,6 +262,39 @@ const SEED_SOURCES: GymSource[] = [
     listingCount: 1,
     lastSyncSummary: "Auto-monitors Texas Tech Spirit Squads nightly for college prep clinics",
   },
+  // ---- Traveling Cheer Clinic Companies (Auto-Scanned Nightly) ----
+  {
+    id: "src_tour_stunt_industries",
+    gymName: "The Stunt Industries (Traveling Clinics)",
+    city: "Traveling Tour",
+    state: "US",
+    address: "Multiple Host Gyms Nationwide",
+    lat: 40.7128,
+    lng: -74.006,
+    platform: "custom",
+    sourceUrl: "https://www.thestuntindustries.com/",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 4,
+    lastSyncSummary: "Auto-scans The Stunt Industries nightly for traveling stunt & tumble clinics",
+  },
+  {
+    id: "src_tour_cheerforward",
+    gymName: "CheerForward Athletics (Traveling Clinics & Combines)",
+    city: "Tampa",
+    state: "FL",
+    address: "Tampa, FL · Texas · New York (Traveling Clinics)",
+    lat: 27.9506,
+    lng: -82.4572,
+    platform: "custom",
+    sourceUrl: "https://cheerforward.com/",
+    autoPublish: true,
+    status: "active",
+    lastSyncedAt: NOW_ISO,
+    listingCount: 2,
+    lastSyncSummary: "Auto-scans CheerForward Athletics nightly for combines, camps & traveling clinics",
+  },
 ];
 
 const SEED_LISTINGS: ImportedListing[] = [
@@ -847,6 +880,123 @@ const SEED_LISTINGS: ImportedListing[] = [
     lastSyncedAt: NOW_ISO,
     status: "published",
   },
+  // ---- Traveling Clinic Companies (The Stunt Industries & CheerForward) ----
+  {
+    id: "imp_tsi_island_xtreme_stunt",
+    sourceId: "src_tour_stunt_industries",
+    gymName: "The Stunt Industries (Traveling Clinics)",
+    city: "Traveling Tour",
+    state: "US",
+    address: "Island Xtreme · Traveling Clinic Stop",
+    platform: "custom",
+    title: "Group/Coed Stunt Clinic @Island Xtreme Dec 6th @1-3",
+    offeringType: "Clinic & Open Gym",
+    category: "Coed Stunting",
+    durationLabel: "2 hr Clinic",
+    priceCents: 18900,
+    priceLabel: "$189",
+    scheduleNote: "Dec 6 · 1:00–3:00 PM · Auto-synced from thestuntindustries.com",
+    level: "All Levels",
+    externalUrl: "https://www.thestuntindustries.com/service-page/group-coed-stunt-clinic-island-xtreme-dec-6th-1-3",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_tsi_island_xtreme_tumble",
+    sourceId: "src_tour_stunt_industries",
+    gymName: "The Stunt Industries (Traveling Clinics)",
+    city: "Traveling Tour",
+    state: "US",
+    address: "Island Xtreme · Traveling Clinic Stop",
+    platform: "custom",
+    title: "Tumble Clinic @Island Xtreme Dec 6th @3-4",
+    offeringType: "Clinic & Open Gym",
+    category: "Tumbling",
+    durationLabel: "60 min Clinic",
+    priceCents: 10500,
+    priceLabel: "$105",
+    scheduleNote: "Dec 6 · 3:00–4:00 PM · Auto-synced from thestuntindustries.com",
+    level: "All Levels",
+    externalUrl: "https://www.thestuntindustries.com/service-page/tumble-clinic-island-xtreme-dec-6th-3-4",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_tsi_stingrays_group",
+    sourceId: "src_tour_stunt_industries",
+    gymName: "The Stunt Industries (Traveling Clinics)",
+    city: "Traveling Tour",
+    state: "US",
+    address: "Stingrays · Traveling Clinic Stop",
+    platform: "custom",
+    title: "Group Stunt Class @Stingrays Dec 12th @12-1",
+    offeringType: "Clinic & Open Gym",
+    category: "All-Girl & Group Stunting",
+    durationLabel: "60 min Clinic",
+    priceLabel: "See Registration",
+    scheduleNote: "Dec 12 · 12:00–1:00 PM · Auto-synced from thestuntindustries.com",
+    level: "All Levels",
+    externalUrl: "https://www.thestuntindustries.com/service-page/group-stunt-class-stingrays-dec-12th-12-1",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_tsi_stingrays_coed",
+    sourceId: "src_tour_stunt_industries",
+    gymName: "The Stunt Industries (Traveling Clinics)",
+    city: "Traveling Tour",
+    state: "US",
+    address: "Stingrays · Traveling Clinic Stop",
+    platform: "custom",
+    title: "Coed Stunt Class @Stingrays Dec 12th @12-1",
+    offeringType: "Clinic & Open Gym",
+    category: "Coed Stunting",
+    durationLabel: "60 min Clinic",
+    priceLabel: "See Registration",
+    scheduleNote: "Dec 12 · 12:00–1:00 PM · Auto-synced from thestuntindustries.com",
+    level: "All Levels",
+    externalUrl: "https://www.thestuntindustries.com/service-page/coed-stunt-class-stingrays-dec-12th-12-1",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_cf_combine",
+    sourceId: "src_tour_cheerforward",
+    gymName: "CheerForward Athletics (Traveling Clinics & Combines)",
+    city: "Orlando",
+    state: "FL",
+    address: "Top Gun Orlando · Traveling Combine",
+    platform: "custom",
+    title: "College Recruitment Combine (20+ College Coaches)",
+    offeringType: "Clinic & Open Gym",
+    category: "Strength & College Prep",
+    durationLabel: "Combine Event",
+    priceLabel: "See Registration",
+    scheduleNote: "Feb 8 · Top Gun Orlando · Auto-synced from cheerforward.com",
+    level: "Collegiate Prep",
+    externalUrl: "https://www.tickettailor.com/events/cheerforward/2536408",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
+  {
+    id: "imp_cf_camps_portal",
+    sourceId: "src_tour_cheerforward",
+    gymName: "CheerForward Athletics (Traveling Clinics & Combines)",
+    city: "Tampa",
+    state: "FL",
+    address: "Tampa, FL · Texas · New York",
+    platform: "custom",
+    title: "CheerForward Traveling Clinics, Skills Camps & Intensives",
+    offeringType: "Clinic & Open Gym",
+    category: "Coed Stunting",
+    durationLabel: "Clinic / Camp",
+    priceLabel: "See iClassPro",
+    scheduleNote: "Upcoming traveling clinics & camps · Auto-synced from cheerforward.com",
+    level: "All Levels",
+    externalUrl: "https://portal.iclasspro.com/cheerforwardathletics/camps/3",
+    lastSyncedAt: NOW_ISO,
+    status: "published",
+  },
 ];
 
 let memSources: GymSource[] | null = null;
@@ -1120,18 +1270,76 @@ export async function scrapePlainTextGymWebsite(
       const portalAnchorRegex =
         /<a[^>]+href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
       let aMatch: RegExpExecArray | null;
+      const seenEventUrls = new Set<string>();
       while ((aMatch = portalAnchorRegex.exec(html)) !== null) {
         const href = aMatch[1].trim();
         const label = decodeHtmlEntities(aMatch[2].replace(/<[^>]+>/g, " "));
         if (
-          /iclasspro|jackrabbit|acuity|gomotion|app\.iclasspro|portal\./i.test(
+          !meta.portalUrl &&
+          (/iclasspro|jackrabbit|acuity|gomotion|app\.iclasspro|portal\./i.test(
             href
           ) ||
-          /\b(parent portal|register now|sign up|book now)\b/i.test(label)
+            /\b(parent portal|register now|sign up)\b/i.test(label))
         ) {
           if (!/facebook|instagram|tiktok|twitter|youtube/i.test(href)) {
             meta.portalUrl = href;
-            break;
+          }
+        }
+
+        // Pattern C: Traveling Clinic / Wix Bookings / Ticket Tailor / Eventbrite cards
+        const isBookingServiceLink =
+          /\/service-page\/|\/event-details\/|tickettailor\.com\/events\/|eventbrite\.com\/e\/|\/camps\/\d+/i.test(
+            href
+          );
+        const isGenericCta =
+          /^(book now|register|register now|learn more|view|sign up|get started|view upcoming events|view all upcoming events)$/i.test(
+            label
+          );
+
+        if (isBookingServiceLink && !seenEventUrls.has(href)) {
+          // Look ahead in the surrounding HTML snippet for nearby price / date / location
+          const around = decodeHtmlEntities(
+            html
+              .slice(
+                Math.max(0, aMatch.index - 220),
+                Math.min(html.length, aMatch.index + aMatch[0].length + 280)
+              )
+              .replace(/<[^>]+>/g, " ")
+          );
+          const priceM = around.match(/\$(\d{2,4})(?:\.\d{2})?/);
+          const dateM = around.match(
+            new RegExp(
+              `(${MONTH_PATTERN}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*@\\s*\\d{1,2}(?::\\d{2})?\\s*[-–]\\s*\\d{1,2}(?::\\d{2})?)?)`,
+              "i"
+            )
+          );
+
+          // For generic CTA buttons pointing to Ticket Tailor / iClassPro Camps, pull heading from surrounding text
+          let resolvedTitle = label;
+          if (isGenericCta || label.length < 5) {
+            const headingMatch = around.match(
+              /(College\s+Recruitment\s+Combine|[\w\s/&'-]{6,60}(?:Clinic|Combine|Camp|Intensive|Class|Open\s*Gym))/i
+            );
+            if (headingMatch?.[1]) {
+              resolvedTitle = headingMatch[1].trim();
+            } else {
+              continue;
+            }
+          }
+
+          if (
+            resolvedTitle.length >= 6 &&
+            resolvedTitle.length <= 130 &&
+            !CLOSURE_NOISE_REGEX.test(resolvedTitle)
+          ) {
+            seenEventUrls.add(href);
+            extracted.push({
+              title: resolvedTitle,
+              dateLabel: dateM?.[1] || "Upcoming Tour Stop",
+              priceLabel: priceM?.[1] ? `$${priceM[1]}` : "See Registration",
+              priceCents: priceM?.[1] ? Number(priceM[1]) * 100 : undefined,
+              url: href,
+            });
           }
         }
       }

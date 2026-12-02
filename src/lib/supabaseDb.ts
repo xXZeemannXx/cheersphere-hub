@@ -328,7 +328,9 @@ export async function dbListGymSources(): Promise<GymSource[]> {
     const seed = listLocalGymSources();
     const missingCollegeSeeds = seed.filter(
       (s) =>
-        (s.platform === "linktree" || s.id.startsWith("src_college_")) &&
+        (s.platform === "linktree" ||
+          s.id.startsWith("src_college_") ||
+          s.id.startsWith("src_tour_")) &&
         !existing.some((e) => e.id === s.id)
     );
     if (missingCollegeSeeds.length > 0) {

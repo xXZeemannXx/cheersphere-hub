@@ -2409,17 +2409,30 @@ export default function CoachDashboardPage() {
                   </p>
 
                   {showCalGuide && (
-                    <ol className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1 list-decimal list-inside">
+                    <ol className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 text-[11px] text-indigo-950 space-y-1.5 list-decimal list-inside">
                       <li>
-                        Open <strong>Google Calendar</strong> in a web browser (
-                        <code>calendar.google.com</code> — not the mobile app).
+                        Open{" "}
+                        <a
+                          href="https://calendar.google.com/calendar/u/0/r/settings"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-bold underline text-indigo-700"
+                        >
+                          Google Calendar Settings
+                        </a>{" "}
+                        on a <strong>computer</strong> (on iPhone Safari, tap
+                        the address bar icon →{" "}
+                        <strong>Request Desktop Website</strong> — the mobile
+                        app hides this menu).
                       </li>
                       <li>
-                        Hover over your calendar on the left → click{" "}
-                        <strong>⋮ → Settings and sharing</strong>.
+                        On the left sidebar under{" "}
+                        <strong>Settings for my calendars</strong>, click your
+                        name / main calendar.
                       </li>
                       <li>
-                        Scroll to <strong>Integrate calendar</strong> → copy{" "}
+                        Scroll down to <strong>Integrate calendar</strong> →
+                        copy{" "}
                         <strong>Secret address in iCal format</strong> (ends in{" "}
                         <code>.ics</code>) and paste it below!
                       </li>

@@ -66,38 +66,38 @@ export default function HomePage() {
           }}
         />
 
-        <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-16 lg:py-24">
+        <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-5 sm:py-16 lg:py-24">
           <div className="max-w-3xl">
-            <h1 className="font-display font-extrabold text-3xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.08]">
-              Find cheer lessons, classes, and clinics —{" "}
+            <h1 className="font-display font-extrabold text-[26px] sm:text-5xl lg:text-6xl tracking-tight leading-[1.08]">
+              Find cheer lessons, classes &amp; clinics{" "}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 to-brand-400">
                 near you.
               </span>
             </h1>
 
-            <p className="mt-3 sm:mt-4 text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+            <p className="mt-2 sm:mt-4 text-xs sm:text-lg text-slate-300 leading-snug sm:leading-relaxed max-w-2xl">
               Search local coaches, gyms, and clinics in one place — with no
               booking fees.
             </p>
 
             {/* 4 Clean Action Buttons (Replaced listing counts!) */}
-            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+            <div className="mt-3.5 sm:mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
               {quickActions.map((action) => {
                 const Icon = action.icon;
                 return (
                   <Link
                     key={action.label}
                     href={action.href}
-                    className="group rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-sky-300/60 px-3.5 py-3 sm:py-3.5 transition-all flex flex-col items-start gap-1 shadow-sm"
+                    className="group rounded-xl sm:rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-sky-300/60 px-3 py-2 sm:px-3.5 sm:py-3.5 transition-all flex flex-col items-start gap-0.5 sm:gap-1 shadow-sm"
                   >
                     <div className="flex items-center justify-between w-full">
-                      <Icon className="w-4 h-4 text-sky-300" />
-                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                      <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300" />
+                      <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-300 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
                     </div>
                     <span className="font-display font-bold text-sm sm:text-base text-white leading-tight mt-0.5">
                       {action.label}
                     </span>
-                    <span className="text-[11px] text-slate-300 leading-tight">
+                    <span className="text-[10px] sm:text-[11px] text-slate-300 leading-tight">
                       {action.sub}
                     </span>
                   </Link>
@@ -105,12 +105,12 @@ export default function HomePage() {
               })}
             </div>
 
-            <div className="mt-5 sm:mt-6">
+            <div className="mt-3.5 sm:mt-6">
               <HeroSearch />
             </div>
 
             {/* Trust Pillars (Centered & Clear Wording) */}
-            <div className="mt-5 flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-center text-xs sm:text-sm text-slate-300">
+            <div className="mt-3.5 sm:mt-5 flex flex-wrap items-center justify-center sm:justify-start gap-x-4 sm:gap-x-5 gap-y-1.5 text-center text-[11px] sm:text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 No Booking Fees · Pay Your Coach Directly

@@ -306,7 +306,9 @@ export function BookingWizard() {
   const selectedLocation = liveLocations.find((l) => l.id === locationId);
 
   const [upcomingDates, setUpcomingDates] = useState<UpcomingDate[]>([]);
-  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [selectedDate, setSelectedDate] = useState<string>(
+    searchParams.get("date") || ""
+  );
   const [slots, setSlots] = useState<AvailableSlot[]>([]);
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const [repeatWeeks, setRepeatWeeks] = useState<1 | 2 | 4 | 8>(1);
@@ -811,7 +813,7 @@ export function BookingWizard() {
                     Choose your coach &amp; lesson
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    Free to reserve — pay your coach directly at the lesson.
+                    No booking fees — pay your coach directly at the lesson.
                   </p>
                 </div>
                 {coachFilterId ? (
@@ -1297,7 +1299,7 @@ export function BookingWizard() {
                 </h2>
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Free to reserve
+                  No booking fees
                 </span>
               </div>
               <p className="text-sm text-slate-500 mt-1">

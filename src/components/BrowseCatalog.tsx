@@ -27,11 +27,15 @@ import {
   getLowestPriceCents,
 } from "@/lib/data";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
+import { getAvailableSlots } from "@/lib/availability";
 import {
+  Booking,
+  Coach,
   GymLocation,
   GymSource,
   ImportedListing,
   OfferingType,
+  Service,
 } from "@/lib/types";
 import { ServiceCard } from "./ServiceCard";
 
@@ -87,6 +91,7 @@ export function BrowseCatalog() {
   const [locationId, setLocationId] = useState(
     searchParams.get("location") || ""
   );
+  const [dateFilter, setDateFilter] = useState(searchParams.get("date") || "");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [expandedGyms, setExpandedGyms] = useState<Record<string, boolean>>({});
 
@@ -95,6 +100,9 @@ export function BrowseCatalog() {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
+  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
+  const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
+  const [liveBookings, setLiveBookings] = useState<Booking[]>([]);
   const [importedSources, setImportedSources] = useState<GymSource[]>([]);
   const [importedListings, setImportedListings] = useState<ImportedListing[]>(
     []
@@ -102,11 +110,26 @@ export function BrowseCatalog() {
   const [loadingImported, setLoadingImported] = useState(true);
 
   useEffect(() => {
-    fetch("/api/importer?published=1")
-      .then((r) => r.json())
-      .then((data) => {
-        setImportedSources(data.sources || []);
-        setImportedListings(data.listings || []);
+    Promise.all([
+      fetch("/api/importer?published=1").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/services").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/bookings").then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([impData, cData, sData, bData]) => {
+        if (impData) {
+          setImportedSources(impData.sources || []);
+          setImportedListings(impData.listings || []);
+        }
+        if (Array.isArray(cData?.coaches) && cData.coaches.length > 0) {
+          setLiveCoaches(cData.coaches);
+        }
+        if (Array.isArray(sData?.services) && sData.services.length > 0) {
+          setLiveServices(sData.services);
+        }
+        if (Array.isArray(bData?.bookings)) {
+          setLiveBookings(bData.bookings);
+        }
         setLoadingImported(false);
       })
       .catch(() => setLoadingImported(false));
@@ -204,12 +227,39 @@ export function BrowseCatalog() {
     if (offeringType && offeringType !== "Private Lesson") return [];
     const q = query.trim().toLowerCase();
 
-    const list = SERVICES.filter((service) => {
+    const list = liveServices.filter((service) => {
       if (category && service.category !== category) return false;
       if (coachId && service.coachId !== coachId) return false;
       if (locationId && !service.locationIds.includes(locationId)) return false;
+
+      // Filter by exact date availability (for traveling athletes & tight deadlines!)
+      if (dateFilter) {
+        const coach =
+          liveCoaches.find((c) => c.id === service.coachId) ||
+          getCoachById(service.coachId);
+        if (!coach) return false;
+        const locsToCheck = locationId
+          ? [locationId]
+          : Array.from(
+              new Set([...(service.locationIds || []), ...(coach.locationIds || [])])
+            );
+        const minDuration = service.options?.[0]?.durationMinutes || 60;
+        const hasOpenSlotOnDate = locsToCheck.some((locId) =>
+          getAvailableSlots({
+            coach,
+            locationId: locId,
+            date: dateFilter,
+            durationMinutes: minDuration,
+            existingBookings: liveBookings,
+          }).some((slot) => slot.available)
+        );
+        if (!hasOpenSlotOnDate) return false;
+      }
+
       if (q) {
-        const coach = getCoachById(service.coachId);
+        const coach =
+          liveCoaches.find((c) => c.id === service.coachId) ||
+          getCoachById(service.coachId);
         const haystack = [
           service.title,
           service.category,
@@ -241,7 +291,11 @@ export function BrowseCatalog() {
     category,
     coachId,
     locationId,
+    dateFilter,
     userCoords,
+    liveServices,
+    liveCoaches,
+    liveBookings,
   ]);
 
   const filteredExternal = useMemo(() => {
@@ -324,7 +378,7 @@ export function BrowseCatalog() {
   }, [allLocations, importedListings, category]);
 
   const totalCount = filteredNative.length + filteredExternal.length;
-  const activeDropdownCount = [offeringType, coachId, locationId].filter(
+  const activeDropdownCount = [offeringType, coachId, locationId, dateFilter].filter(
     Boolean
   ).length;
   const hasFilters = Boolean(
@@ -333,6 +387,7 @@ export function BrowseCatalog() {
       offeringType ||
       coachId ||
       locationId ||
+      dateFilter ||
       bookingMode !== "all"
   );
 
@@ -343,6 +398,7 @@ export function BrowseCatalog() {
     setOfferingType("");
     setCoachId("");
     setLocationId("");
+    setDateFilter("");
   }
 
   return (
@@ -527,7 +583,7 @@ export function BrowseCatalog() {
             mobileFiltersOpen
               ? "grid mt-3 pt-3 border-t border-slate-100"
               : "hidden"
-          } sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center`}
+          } sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center`}
         >
           <div className="relative hidden sm:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -537,6 +593,17 @@ export function BrowseCatalog() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search skill, gym, or coach..."
               className="w-full h-11 pl-10 pr-4 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            />
+          </div>
+
+          <div className="relative">
+            <input
+              type="date"
+              aria-label="Filter by available date"
+              value={dateFilter}
+              onChange={(e) => setDateFilter(e.target.value)}
+              title="Filter coaches with open slots on this date"
+              className="w-full h-11 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
             />
           </div>
 

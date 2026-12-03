@@ -19,6 +19,7 @@ import {
   getServicesForCoach,
 } from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
+import { CoachAvailabilityPreview } from "@/components/CoachAvailabilityPreview";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,17 @@ export default async function CoachProfilePage({
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Bookable Lessons */}
         <div className="lg:col-span-2 space-y-5">
+          {!coach.externalBookingUrl &&
+            (locations[0]?.id || coach.homeGymId) && (
+              <CoachAvailabilityPreview
+                coachId={coach.id}
+                coachFirstName={coach.name.split(" ")[0]}
+                locationId={locations[0]?.id || coach.homeGymId}
+                locationName={locations[0]?.name}
+                defaultOpen
+              />
+            )}
+
           <h2 className="font-display font-extrabold text-2xl text-slate-900">
             Book a Private Lesson with {coach.name.split(" ")[0]}
           </h2>

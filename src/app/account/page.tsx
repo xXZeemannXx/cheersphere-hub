@@ -523,8 +523,8 @@ function AccountPortalInner() {
                 Find Nearby Coaches &amp; Classes
               </h2>
               <p className="text-sm text-slate-600">
-                Browse independent coaches (free to reserve, pay coach directly)
-                and auto-synced gym portals on List or Map view.
+                Browse private coaches (no booking fees — pay your coach
+                directly) and local gym classes on List or Map view.
               </p>
               <Link
                 href="/browse?view=map"

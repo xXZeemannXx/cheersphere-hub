@@ -11,6 +11,7 @@ import {
   getServicesForCoach,
 } from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
+import { CoachAvailabilityPreview } from "@/components/CoachAvailabilityPreview";
 import { Reveal } from "@/components/Reveal";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export default async function CoachesPage() {
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             Private coaches for coed stunting, tumbling, flyer training, and
-            college prep. Reserve free and pay your coach directly.
+            college prep. No booking fees — pay your coach directly.
           </p>
         </div>
         <Link
@@ -136,6 +137,17 @@ export default async function CoachesPage() {
                       )}
                     </div>
                   </div>
+                  {!hasExternalLink && (gyms[0]?.id || coach.homeGymId) && (
+                    <div className="pt-1">
+                      <CoachAvailabilityPreview
+                        coachId={coach.id}
+                        coachFirstName={firstName}
+                        locationId={gyms[0]?.id || coach.homeGymId}
+                        locationName={gyms[0]?.shortName || gyms[0]?.name}
+                        compact
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* DESKTOP / TABLET CARD */}
@@ -185,6 +197,18 @@ export default async function CoachesPage() {
                             : `${coach.city}, ${coach.state}`}
                         </span>
                       </div>
+
+                      {!hasExternalLink && (gyms[0]?.id || coach.homeGymId) && (
+                        <div className="mt-3">
+                          <CoachAvailabilityPreview
+                            coachId={coach.id}
+                            coachFirstName={firstName}
+                            locationId={gyms[0]?.id || coach.homeGymId}
+                            locationName={gyms[0]?.shortName || gyms[0]?.name}
+                            compact
+                          />
+                        </div>
+                      )}
                     </div>
                   </div>
 

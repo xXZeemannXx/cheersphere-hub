@@ -4,9 +4,12 @@ import {
   Building2,
   CalendarCheck,
   CheckCircle2,
+  Compass,
   CreditCard,
   ShieldCheck,
+  Sparkles,
   UserPlus,
+  Users,
 } from "lucide-react";
 import {
   SERVICES,
@@ -14,48 +17,42 @@ import {
   formatPrice,
   getLowestPriceCents,
 } from "@/lib/data";
-import {
-  dbListAllServices,
-  dbListCoaches,
-  dbListImportedListings,
-} from "@/lib/supabaseDb";
 import { HeroSearch } from "@/components/HeroSearch";
 import { Reveal } from "@/components/Reveal";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const [publishedExternal, liveCoaches, liveServices] = await Promise.all([
-    dbListImportedListings(true),
-    dbListCoaches(),
-    dbListAllServices(),
-  ]);
-
-  const classesCount = publishedExternal.filter(
-    (l) => l.offeringType === "Class & Team"
-  ).length;
-  const lessonsCount =
-    liveServices.length +
-    publishedExternal.filter((l) => l.offeringType === "Private Lesson").length;
-  const clinicsCount = publishedExternal.filter(
-    (l) => l.offeringType === "Clinic & Open Gym"
-  ).length;
-  const coachesCount = liveCoaches.length;
-
-  const liveTallies = [
-    { label: "Classes listed", count: classesCount, href: "/browse" },
-    { label: "Lesson offerings", count: lessonsCount, href: "/browse" },
+export default function HomePage() {
+  const quickActions = [
     {
-      label: "Clinics & open gyms",
-      count: clinicsCount,
-      href: "/browse?type=Clinic%20%26%20Open%20Gym",
+      label: "Find Classes",
+      sub: "Local gym classes",
+      href: "/browse?type=Class%20%26%20Team",
+      icon: Compass,
     },
-    { label: "Coaches", count: coachesCount, href: "/coaches" },
+    {
+      label: "Find Lessons",
+      sub: "1-on-1 privates",
+      href: "/book",
+      icon: CalendarCheck,
+    },
+    {
+      label: "Find Clinics",
+      sub: "Camps & open gyms",
+      href: "/browse?type=Clinic%20%26%20Open%20Gym",
+      icon: Sparkles,
+    },
+    {
+      label: "Find Coaches",
+      sub: "Browse & check times",
+      href: "/coaches",
+      icon: Users,
+    },
   ];
 
   return (
     <div>
-      {/* HERO SECTION */}
+      {/* HERO SECTION — Clean, Uncluttered, Parent-Friendly */}
       <section className="relative overflow-hidden bg-brand-950 text-white">
         <div
           className="absolute inset-0 bg-cover bg-right opacity-100 brightness-110 contrast-[1.04]"
@@ -69,71 +66,64 @@ export default async function HomePage() {
           }}
         />
 
-        <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-12 sm:py-20 lg:py-28">
+        <div className="relative max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-16 lg:py-24">
           <div className="max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-500/20 border border-brand-400/30 text-brand-200 text-xs font-semibold mb-5 sm:mb-6">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              All Cheer in One Place · Coaches, Gyms &amp; Floor Rentals
-            </div>
-
-            <h1 className="font-display font-extrabold text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.08]">
-              Find your cheer coach, class, or gym —{" "}
+            <h1 className="font-display font-extrabold text-3xl sm:text-5xl lg:text-6xl tracking-tight leading-[1.08]">
+              Find cheer lessons, classes, and clinics —{" "}
               <span className="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 to-brand-400">
-                anywhere.
+                near you.
               </span>
             </h1>
 
-            <p className="mt-4 sm:mt-5 text-base sm:text-xl text-slate-300 leading-relaxed max-w-2xl">
-              Discover private coaches, classes, clinics, and rent gym floor
-              space in one open marketplace built for athletes, parents,
-              coaches, and gyms.
+            <p className="mt-3 sm:mt-4 text-sm sm:text-lg text-slate-300 leading-relaxed max-w-2xl">
+              Search local coaches, gyms, and clinics in one place — with no
+              booking fees.
             </p>
 
-            <div className="mt-6 sm:mt-8">
+            {/* 4 Clean Action Buttons (Replaced listing counts!) */}
+            <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+              {quickActions.map((action) => {
+                const Icon = action.icon;
+                return (
+                  <Link
+                    key={action.label}
+                    href={action.href}
+                    className="group rounded-2xl bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/15 hover:border-sky-300/60 px-3.5 py-3 sm:py-3.5 transition-all flex flex-col items-start gap-1 shadow-sm"
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <Icon className="w-4 h-4 text-sky-300" />
+                      <ArrowRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-white group-hover:translate-x-0.5 transition-all" />
+                    </div>
+                    <span className="font-display font-bold text-sm sm:text-base text-white leading-tight mt-0.5">
+                      {action.label}
+                    </span>
+                    <span className="text-[11px] text-slate-300 leading-tight">
+                      {action.sub}
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 sm:mt-6">
               <HeroSearch />
             </div>
 
-            {/* Trust Pillars */}
-            <div className="mt-6 sm:mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-center text-xs sm:text-sm text-slate-300">
+            {/* Trust Pillars (Centered & Clear Wording) */}
+            <div className="mt-5 flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-center text-xs sm:text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                Free to Book · Pay Coach Directly
+                No Booking Fees · Pay Your Coach Directly
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                Auto-Synced Gym Portals
+                Local Gyms &amp; College Clinics
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                Spring Floor &amp; Gym Rentals
+                Gym Floor Space Rentals
               </span>
             </div>
-          </div>
-
-          {/* Live Marketplace Offerings Tally Bar */}
-          <div className="mt-5 sm:mt-6 max-w-3xl rounded-xl bg-slate-950/75 backdrop-blur-md border border-white/10 px-4 py-3 sm:px-5 sm:py-3.5 shadow-elevated">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 text-center">
-              {liveTallies.map((item) => (
-                <div key={item.label} className="flex flex-col items-center">
-                  <span className="font-display font-extrabold text-xl sm:text-2xl text-white tracking-tight leading-none">
-                    {item.count}
-                  </span>
-                  <span className="text-[11px] sm:text-xs text-slate-300 mt-1 leading-tight">
-                    {item.label}
-                  </span>
-                  <Link
-                    href={item.href}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-sky-400 hover:text-sky-300 mt-0.5 transition-colors"
-                  >
-                    View <span aria-hidden="true">→</span>
-                  </Link>
-                </div>
-              ))}
-            </div>
-            <p className="text-center text-[10px] sm:text-[11px] text-slate-400 mt-2.5 pt-2 border-t border-white/10">
-              Listed offerings and coaches. Check listings for availability and
-              provider registration.
-            </p>
           </div>
         </div>
       </section>
@@ -264,11 +254,11 @@ export default async function HomePage() {
                 </div>
                 <div>
                   <h3 className="font-display font-bold text-base md:text-lg">
-                    2. Reserve free or click to gym
+                    2. Book with no booking fees
                   </h3>
                   <p className="mt-1 md:mt-2 text-xs md:text-sm text-slate-300 leading-relaxed">
-                    Book participating coaches with $0 online fees (pay coach
-                    directly), or register on the gym&apos;s portal.
+                    Reserve your time slot with zero extra fees and pay your
+                    coach directly — or sign up on the gym&apos;s website.
                   </p>
                 </div>
               </div>

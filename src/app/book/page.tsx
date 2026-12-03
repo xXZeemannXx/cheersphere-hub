@@ -4,7 +4,7 @@ import { BookingWizard } from "@/components/BookingWizard";
 export const metadata = {
   title: "Reserve a Private Cheer Lesson | CheerSphere",
   description:
-    "Select your lesson, NJ gym location, and open time slot — free to reserve, pay your coach directly.",
+    "Select your lesson, gym location, and open time slot — no booking fees, pay your coach directly.",
 };
 
 export default function BookPage() {

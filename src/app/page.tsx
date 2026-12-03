@@ -1,13 +1,22 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  Building2,
   CalendarCheck,
   CheckCircle2,
   Compass,
+  CreditCard,
+  ShieldCheck,
   Sparkles,
   UserPlus,
   Users,
 } from "lucide-react";
+import {
+  SERVICES,
+  SKILL_CATEGORIES,
+  formatPrice,
+  getLowestPriceCents,
+} from "@/lib/data";
 import { HeroSearch } from "@/components/HeroSearch";
 import { Reveal } from "@/components/Reveal";
 
@@ -119,7 +128,161 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* CREATE ACCOUNT CTA */}
+      {/* TRAIN BY SKILL — Compact 2x2 Grid on Mobile, 4-Col on Desktop */}
+      <section className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-16">
+        <Reveal>
+          <div className="flex items-end justify-between gap-4 mb-5 sm:mb-8">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+                Browse by Skill
+              </p>
+              <h2 className="font-display font-extrabold text-xl sm:text-3xl text-slate-900 mt-0.5 sm:mt-1">
+                What are you training for?
+              </h2>
+            </div>
+            <Link
+              href="/browse"
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-brand-600 hover:text-brand-700 shrink-0"
+            >
+              Explore all
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+            {SKILL_CATEGORIES.map((cat, idx) => {
+              const matching = SERVICES.filter((s) => s.category === cat.name);
+              const minPrice =
+                matching.length > 0
+                  ? Math.min(...matching.map((s) => getLowestPriceCents(s)))
+                  : null;
+              return (
+                <Reveal key={cat.name} delayMs={idx * 50}>
+                  <Link
+                    href={`/browse?category=${encodeURIComponent(cat.name)}`}
+                    className="group h-full bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-card hover:shadow-elevated hover:-translate-y-0.5 hover:border-brand-300 transition-all flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
+                        <span className="text-[11px] sm:text-xs font-semibold text-brand-700 bg-brand-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full">
+                          {minPrice ? `From ${formatPrice(minPrice)}` : "Browse category"}
+                        </span>
+                      </div>
+                      <h3 className="font-display font-bold text-sm sm:text-lg text-slate-900 group-hover:text-brand-700 transition-colors leading-snug">
+                        {cat.name}
+                      </h3>
+                      <p className="hidden sm:block mt-2 text-sm text-slate-600 leading-relaxed">
+                        {cat.tagline}
+                      </p>
+                    </div>
+                    <div className="mt-3 sm:mt-5 inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-brand-600 group-hover:translate-x-0.5 transition-transform">
+                      Explore
+                      <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </div>
+                  </Link>
+                </Reveal>
+              );
+            })}
+          </div>
+
+          {/* Gym Space Rental Banner */}
+          <div className="mt-5 sm:mt-8 bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5">
+              <div className="w-11 h-11 rounded-xl bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                <Building2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-display font-bold text-base sm:text-lg text-slate-900">
+                  Need a spring floor? Rent gym space.
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Browse open cheer floor rentals for teams, clinics, and
+                  private coaching — or list your gym&apos;s available space.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <Link
+                href="/browse?type=Gym%20Rental"
+                className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shadow-sm"
+              >
+                Browse Rentals
+              </Link>
+              <Link
+                href="/account?role=gym"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold"
+              >
+                List Space
+              </Link>
+            </div>
+          </div>
+        </Reveal>
+      </section>
+
+      {/* HOW IT WORKS */}
+      <section className="bg-brand-950 text-white py-10 sm:py-16">
+        <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10">
+          <Reveal>
+            <div className="sm:text-center max-w-2xl sm:mx-auto mb-6 sm:mb-12">
+              <p className="text-xs font-bold uppercase tracking-wider text-brand-400">
+                How CheerSphere Works
+              </p>
+              <h2 className="font-display font-extrabold text-xl sm:text-3xl mt-1">
+                From search to spring floor in 3 steps
+              </h2>
+            </div>
+
+            <div className="space-y-3 md:space-y-0 md:grid md:grid-cols-3 md:gap-6">
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 md:p-6 flex md:block items-start gap-3.5">
+                <div className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-brand-600/30 border border-brand-400/30 text-brand-300 flex items-center justify-center shrink-0 md:mb-4">
+                  <CalendarCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-bold text-base md:text-lg">
+                    1. Search nearby coaches &amp; gyms
+                  </h3>
+                  <p className="mt-1 md:mt-2 text-xs md:text-sm text-slate-300 leading-relaxed">
+                    Filter by skill, map location, private lessons, classes, or
+                    gym floor rentals.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 md:p-6 flex md:block items-start gap-3.5">
+                <div className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-brand-600/30 border border-brand-400/30 text-brand-300 flex items-center justify-center shrink-0 md:mb-4">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-bold text-base md:text-lg">
+                    2. Book with no booking fees
+                  </h3>
+                  <p className="mt-1 md:mt-2 text-xs md:text-sm text-slate-300 leading-relaxed">
+                    Reserve your time slot with zero extra fees and pay your
+                    coach directly — or sign up on the gym&apos;s website.
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 md:p-6 flex md:block items-start gap-3.5">
+                <div className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-brand-600/30 border border-brand-400/30 text-brand-300 flex items-center justify-center shrink-0 md:mb-4">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-display font-bold text-base md:text-lg">
+                    3. Show up &amp; train
+                  </h3>
+                  <p className="mt-1 md:mt-2 text-xs md:text-sm text-slate-300 leading-relaxed">
+                    Save to your calendar and manage reservations from your free
+                    CheerSphere account.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* OPEN MARKETPLACE ACCOUNT CTA */}
       <section className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10 sm:py-14">
         <Reveal>
           <div className="bg-gradient-to-br from-brand-50 to-white rounded-3xl border border-brand-200/80 p-6 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">

@@ -46,6 +46,7 @@ import {
   GymLocation,
   GymSource,
   ImportedListing,
+  PopUpEvent,
   Service,
   SkillCategory,
 } from "@/lib/types";
@@ -154,6 +155,7 @@ export default function CoachDashboardPage() {
   const [sources, setSources] = useState<GymSource[]>([]);
   const [listings, setListings] = useState<ImportedListing[]>([]);
   const [submissions, setSubmissions] = useState<CoachSubmission[]>([]);
+  const [popupEvents, setPopupEvents] = useState<PopUpEvent[]>([]);
   const [outboundClicks30d, setOutboundClicks30d] = useState<number>(0);
   const [unmetSearches, setUnmetSearches] = useState<
     { query: string; searches: number; lastSearchedAt: string }[]
@@ -250,26 +252,29 @@ export default function CoachDashboardPage() {
   async function loadAll() {
     setLoading(true);
     try {
-      const [bRes, iRes, jRes, cRes, lRes, aRes] = await Promise.all([
+      const [bRes, iRes, jRes, cRes, lRes, aRes, eRes] = await Promise.all([
         fetch("/api/bookings"),
         fetch("/api/importer"),
         fetch("/api/join"),
         fetch("/api/coaches"),
         fetch("/api/locations"),
         fetch("/api/analytics"),
+        fetch("/api/events"),
       ]);
-      const [bData, iData, jData, cData, lData, aData] = await Promise.all([
+      const [bData, iData, jData, cData, lData, aData, eData] = await Promise.all([
         bRes.json(),
         iRes.json(),
         jRes.json(),
         cRes.json(),
         lRes.json(),
         aRes.json(),
+        eRes.ok ? eRes.json() : { events: [] },
       ]);
       setBookings(bData.bookings || []);
       setSources(iData.sources || []);
       setListings(iData.listings || []);
       setSubmissions(jData.submissions || []);
+      setPopupEvents(Array.isArray(eData?.events) ? eData.events : []);
       setOutboundClicks30d(Number(aData?.outboundClicks30d) || 0);
       setUnmetSearches(
         Array.isArray(aData?.unmetSearches) ? aData.unmetSearches : []
@@ -1128,12 +1133,7 @@ export default function CoachDashboardPage() {
   }
 
   const isAdmin = authRole === "admin";
-  const canSeeCoachView = Boolean(linkedCoachId) || authRole === "coach";
-  const effectiveViewMode = isAdmin
-    ? canSeeCoachView
-      ? viewMode
-      : "admin"
-    : "coach";
+  const effectiveViewMode = isAdmin ? viewMode : "coach";
 
   if (!authChecked) {
     return (
@@ -1201,8 +1201,8 @@ export default function CoachDashboardPage() {
           </p>
         </div>
 
-        {/* Role View Switcher — Visible only to Admins who are also Coaches (e.g., Zach) */}
-        {isAdmin && canSeeCoachView && (
+        {/* Role View Switcher — Visible to all Owner / Admins (Stephen & Zach) */}
+        {isAdmin && (
           <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
             <button
               type="button"
@@ -1444,6 +1444,72 @@ export default function CoachDashboardPage() {
             )}
           </div>
 
+          {/* Platform-Wide Multi-Coach Pop-Up Clinics & Events */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-brand-600" />
+                  Pop-Up Clinics &amp; Multi-Coach Events ({popupEvents.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  All one-off multi-coach clinics created across CheerSphere.
+                  Switch to Coach View → Pop-Up Events to create or edit clinics.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode("coach");
+                  setCoachTab("events");
+                }}
+                className="text-xs font-semibold text-brand-600 hover:underline shrink-0 self-start sm:self-auto"
+              >
+                Open Pop-Up Events Manager →
+              </button>
+            </div>
+            {popupEvents.length === 0 ? (
+              <div className="p-6 text-sm text-slate-500">
+                No pop-up clinics created yet. Click{" "}
+                <strong>Open Pop-Up Events Manager →</strong> above to host a
+                multi-coach clinic.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {popupEvents.map((evt) => (
+                  <div
+                    key={evt.id}
+                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 text-brand-700">
+                          {evt.date}
+                        </span>
+                        <span className="font-bold text-sm text-slate-900">
+                          {evt.title}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {evt.locationName} ({evt.city}, {evt.state}) ·{" "}
+                        {evt.coaches.length} coach
+                        {evt.coaches.length === 1 ? "" : "es"}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/events/${evt.slug}`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-brand-700 hover:bg-brand-50 self-start sm:self-auto"
+                    >
+                      Open Event Page
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* All Platform Native Bookings */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1520,13 +1586,33 @@ export default function CoachDashboardPage() {
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
       {effectiveViewMode === "coach" && (
         <div className="space-y-6 animate-page-flow">
-          {/* Coach Identity Bar + Shareable Bio Link (Private to Signed-In Coach) */}
+          {/* Coach Identity Bar + Admin Coach Selector + Shareable Bio Link */}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="text-xs font-semibold text-slate-600">
-              Signed in as{" "}
-              <span className="font-bold text-slate-900">
-                {activeCoach.name}
-              </span>
+            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-600">
+              {isAdmin ? (
+                <>
+                  <span>Viewing Coach Hub as:</span>
+                  <select
+                    aria-label="Select coach to view"
+                    value={selectedCoachId}
+                    onChange={(e) => setSelectedCoachId(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    {coaches.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.city}, {c.state})
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <>
+                  Signed in as{" "}
+                  <span className="font-bold text-slate-900">
+                    {activeCoach.name}
+                  </span>
+                </>
+              )}
             </div>
 
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">

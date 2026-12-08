@@ -502,15 +502,20 @@ function AccountPortalInner() {
                 Open Admin Hub
                 <ArrowRight className="w-4 h-4" />
               </Link>
-              {linkedCoachId && (
-                <Link
-                  href="/dashboard?view=coach"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold border border-brand-400/40"
-                >
-                  <UserCheck className="w-4 h-4" />
-                  My Coach View
-                </Link>
-              )}
+              <Link
+                href="/dashboard?view=coach"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold border border-brand-400/40"
+              >
+                <UserCheck className="w-4 h-4" />
+                {linkedCoachId ? "My Coach View" : "Coach Hub & Events"}
+              </Link>
+              <Link
+                href="/importer"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-semibold border border-white/20"
+              >
+                <Globe className="w-4 h-4" />
+                Auto-Importer
+              </Link>
             </div>
           </div>
         )}

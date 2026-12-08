@@ -1,4 +1,4 @@
-import { Booking, Coach } from "./types";
+import { Booking, Coach, CoachScheduleRule } from "./types";
 import { ExternalBusyBlock } from "./icsBusy";
 
 export const EITHER_GYM_LOCATION_ID = "__any__";
@@ -54,6 +54,7 @@ export function getAvailableSlots(params: {
   durationMinutes: number;
   existingBookings: Booking[];
   externalBusyBlocks?: ExternalBusyBlock[];
+  overrideWindow?: { startTime: string; endTime: string };
 }): AvailableSlot[] {
   const {
     coach,
@@ -62,10 +63,11 @@ export function getAvailableSlots(params: {
     durationMinutes,
     existingBookings,
     externalBusyBlocks = [],
+    overrideWindow,
   } = params;
 
-  // Respect coach Time Off / Blocked Dates (competitions, travel, vacation)
-  if (coach.blockedDates?.some((b) => b.date === date)) {
+  // Respect coach Time Off / Blocked Dates (unless explicitly scheduled for a Pop-Up Event on this date)
+  if (!overrideWindow && coach.blockedDates?.some((b) => b.date === date)) {
     return [];
   }
 
@@ -80,27 +82,42 @@ export function getAvailableSlots(params: {
       b.status !== "cancelled"
   );
 
-  // Check for "Either Gym Until Booked" day-lock rules:
-  // If a booking already exists on this date at a DIFFERENT gym, lock the day to that booked gym!
-  const lockedLocationId = activeBookings[0]?.locationId || null;
+  let rules: CoachScheduleRule[] = overrideWindow
+    ? [
+        {
+          dayOfWeek,
+          startHour: 0,
+          endHour: 0,
+          startTime: overrideWindow.startTime,
+          endTime: overrideWindow.endTime,
+          locationId,
+        },
+      ]
+    : [];
 
-  // Find schedule rules for this coach on this day at this location (or "__any__" if coach works at this gym)
-  const coachTeachesHere =
-    coach.locationIds.includes(locationId) ||
-    coach.schedule.some((r) => r.locationId === locationId);
+  if (!overrideWindow) {
+    // Check for "Either Gym Until Booked" day-lock rules:
+    // If a booking already exists on this date at a DIFFERENT gym, lock the day to that booked gym!
+    const lockedLocationId = activeBookings[0]?.locationId || null;
 
-  const rules = coach.schedule.filter((r) => {
-    if (r.dayOfWeek !== dayOfWeek) return false;
-    if (r.locationId === locationId) return true;
-    if (r.locationId === EITHER_GYM_LOCATION_ID && coachTeachesHere) {
-      // If another gym already locked this date via first booking, block other gyms
-      if (lockedLocationId && lockedLocationId !== locationId) {
-        return false;
+    // Find schedule rules for this coach on this day at this location (or "__any__" if coach works at this gym)
+    const coachTeachesHere =
+      coach.locationIds.includes(locationId) ||
+      coach.schedule.some((r) => r.locationId === locationId);
+
+    rules = coach.schedule.filter((r) => {
+      if (r.dayOfWeek !== dayOfWeek) return false;
+      if (r.locationId === locationId) return true;
+      if (r.locationId === EITHER_GYM_LOCATION_ID && coachTeachesHere) {
+        // If another gym already locked this date via first booking, block other gyms
+        if (lockedLocationId && lockedLocationId !== locationId) {
+          return false;
+        }
+        return true;
       }
-      return true;
-    }
-    return false;
-  });
+      return false;
+    });
+  }
 
   if (rules.length === 0) {
     return [];

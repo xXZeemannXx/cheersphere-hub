@@ -1,0 +1,370 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyRequestUser } from "@/lib/serverAuth";
+import {
+  dbAddLocation,
+  dbDeletePopUpEvent,
+  dbGetCoachById,
+  dbGetLocationById,
+  dbGetPopUpEvent,
+  dbListCoaches,
+  dbListPopUpEvents,
+  dbUpsertPopUpEvent,
+} from "@/lib/supabaseDb";
+import { geocodeLocation } from "@/lib/importer";
+import { GymLocation, PopUpCoachSlot, PopUpEvent } from "@/lib/types";
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 42);
+}
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const slug = searchParams.get("slug") || searchParams.get("id");
+  const coachId = searchParams.get("coachId");
+
+  if (slug) {
+    const event = await dbGetPopUpEvent(slug);
+    if (!event) {
+      return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    }
+    return NextResponse.json({ event });
+  }
+
+  let events = await dbListPopUpEvents();
+  if (coachId) {
+    events = events.filter(
+      (e) =>
+        e.hostCoachId === coachId ||
+        e.coaches.some((c) => c.coachId === coachId)
+    );
+  }
+  return NextResponse.json({ events });
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    if (!auth.isAdmin && auth.role !== "coach") {
+      return NextResponse.json(
+        { error: "Only Coaches or Admins can host Pop-Up Clinics." },
+        { status: 403 }
+      );
+    }
+
+    const body = (await request.json()) as {
+      title?: string;
+      date?: string; // YYYY-MM-DD
+      locationId?: string;
+      customGymName?: string;
+      customStreetAddress?: string;
+      customCity?: string;
+      customState?: string;
+      customZip?: string;
+      description?: string;
+      hostCoachId?: string;
+      coachIds?: string[];
+      defaultStartTime?: string;
+      defaultEndTime?: string;
+    };
+
+    if (!body.title?.trim() || !body.date?.trim()) {
+      return NextResponse.json(
+        { error: "Event title and date are required." },
+        { status: 400 }
+      );
+    }
+
+    // Resolve host coach ID
+    const allCoaches = await dbListCoaches();
+    let hostCoachId = body.hostCoachId || "";
+    if (!auth.isAdmin) {
+      const matched = allCoaches.find(
+        (c) => c.email.trim().toLowerCase() === auth.email.toLowerCase()
+      );
+      hostCoachId = matched?.id || auth.linkedCoachId || "";
+    } else if (!hostCoachId) {
+      hostCoachId = auth.linkedCoachId || allCoaches[0]?.id || "";
+    }
+    if (!hostCoachId) {
+      return NextResponse.json(
+        { error: "Please complete your Coach profile before hosting a clinic." },
+        { status: 400 }
+      );
+    }
+
+    // Resolve or create gym location
+    let resolvedLoc: GymLocation | undefined;
+    if (body.locationId && body.locationId !== "__custom__") {
+      resolvedLoc = await dbGetLocationById(body.locationId);
+    }
+    if (!resolvedLoc) {
+      if (!body.customGymName?.trim() || !body.customCity?.trim()) {
+        return NextResponse.json(
+          { error: "Please select a gym or enter the clinic gym name & city." },
+          { status: 400 }
+        );
+      }
+      const st = (body.customState?.trim() || "US").toUpperCase();
+      const city = body.customCity.trim();
+      const street = body.customStreetAddress?.trim() || `${city}, ${st}`;
+      const zip = body.customZip?.trim() || "";
+      const fullAddress = street.includes(city)
+        ? street
+        : `${street}, ${city}, ${st}${zip ? ` ${zip}` : ""}`;
+      const coords = await geocodeLocation(city, st);
+      const locSlug = `custom-${slugify(body.customGymName)}-${Date.now()
+        .toString(36)
+        .slice(-4)}`;
+      resolvedLoc = await dbAddLocation({
+        id: locSlug,
+        slug: locSlug,
+        name: body.customGymName.trim(),
+        shortName: `${body.customGymName.trim()} (${city})`,
+        address: fullAddress,
+        city,
+        state: st,
+        zip,
+        county: `${city}, ${st}`,
+        lat: coords.lat,
+        lng: coords.lng,
+        description: `Pop-up clinic host facility in ${city}, ${st}.`,
+        amenities: ["Pop-Up Clinic Facility"],
+        waiverNote: "Arrive 10 minutes early for clinic check-in.",
+        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          fullAddress
+        )}`,
+        coachIds: [hostCoachId],
+      });
+    }
+
+    const startTime = body.defaultStartTime || "10:00";
+    const endTime = body.defaultEndTime || "16:00";
+
+    const uniqueCoachIds = Array.from(
+      new Set([hostCoachId, ...(body.coachIds || [])])
+    ).filter((id) => allCoaches.some((c) => c.id === id));
+
+    const coachSlots: PopUpCoachSlot[] = uniqueCoachIds.map((cid) => ({
+      coachId: cid,
+      startTime,
+      endTime,
+      active: true,
+    }));
+
+    const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const slug = `${slugify(body.title)}-${body.date.slice(5)}-${Math.random()
+      .toString(36)
+      .slice(2, 5)}`;
+    const inviteCode = Math.random().toString(36).slice(2, 10);
+
+    const newEvent: PopUpEvent = {
+      id,
+      slug,
+      title: body.title.trim(),
+      date: body.date.trim(),
+      locationId: resolvedLoc.id,
+      locationName: resolvedLoc.name,
+      locationAddress: resolvedLoc.address,
+      city: resolvedLoc.city,
+      state: resolvedLoc.state,
+      description: body.description?.trim() || undefined,
+      hostCoachId,
+      inviteCode,
+      coaches: coachSlots,
+      createdAt: new Date().toISOString(),
+    };
+
+    await dbUpsertPopUpEvent(newEvent);
+    return NextResponse.json({ event: newEvent }, { status: 201 });
+  } catch (err) {
+    console.error("Create PopUpEvent error:", err);
+    return NextResponse.json(
+      { error: "Unable to create pop-up clinic." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const auth = await verifyRequestUser(request);
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+
+    const body = (await request.json()) as {
+      id?: string;
+      action?: "update_my_slot" | "update_event" | "join_invite" | "add_coach" | "remove_coach";
+      inviteCode?: string;
+      coachId?: string;
+      startTime?: string;
+      endTime?: string;
+      active?: boolean;
+      serviceIds?: string[];
+      title?: string;
+      date?: string;
+      description?: string;
+    };
+
+    if (!body.id) {
+      return NextResponse.json(
+        { error: "Event id is required." },
+        { status: 400 }
+      );
+    }
+
+    const existing = await dbGetPopUpEvent(body.id);
+    if (!existing) {
+      return NextResponse.json({ error: "Event not found." }, { status: 404 });
+    }
+
+    const allCoaches = await dbListCoaches();
+    const myCoach = allCoaches.find(
+      (c) =>
+        c.email.trim().toLowerCase() === auth.email.toLowerCase() ||
+        c.id === auth.linkedCoachId
+    );
+    const isHostOrAdmin =
+      auth.isAdmin || (myCoach && existing.hostCoachId === myCoach.id);
+
+    // 1. Join via Co-Coach Invite Link (any signed-in coach with valid inviteCode)
+    if (body.action === "join_invite") {
+      if (!myCoach) {
+        return NextResponse.json(
+          { error: "Please complete your Coach profile first to join this clinic." },
+          { status: 400 }
+        );
+      }
+      if (!body.inviteCode || body.inviteCode !== existing.inviteCode) {
+        return NextResponse.json(
+          { error: "Invalid clinic invite link." },
+          { status: 403 }
+        );
+      }
+      if (!existing.coaches.some((c) => c.coachId === myCoach.id)) {
+        const refSlot = existing.coaches[0];
+        existing.coaches.push({
+          coachId: myCoach.id,
+          startTime: body.startTime || refSlot?.startTime || "10:00",
+          endTime: body.endTime || refSlot?.endTime || "16:00",
+          active: true,
+        });
+        await dbUpsertPopUpEvent(existing);
+      }
+      return NextResponse.json({ event: existing });
+    }
+
+    // 2. Co-Coach updating ONLY their own hours / active status / offered lessons
+    if (body.action === "update_my_slot") {
+      const targetCoachId =
+        auth.isAdmin && body.coachId ? body.coachId : myCoach?.id;
+      if (!targetCoachId) {
+        return NextResponse.json(
+          { error: "No linked coach profile found." },
+          { status: 403 }
+        );
+      }
+      const slotIdx = existing.coaches.findIndex(
+        (c) => c.coachId === targetCoachId
+      );
+      if (slotIdx === -1) {
+        return NextResponse.json(
+          { error: "You are not listed on this pop-up clinic." },
+          { status: 403 }
+        );
+      }
+      const prev = existing.coaches[slotIdx];
+      existing.coaches[slotIdx] = {
+        ...prev,
+        startTime: body.startTime || prev.startTime,
+        endTime: body.endTime || prev.endTime,
+        active: typeof body.active === "boolean" ? body.active : prev.active,
+        serviceIds: Array.isArray(body.serviceIds)
+          ? body.serviceIds
+          : prev.serviceIds,
+      };
+      await dbUpsertPopUpEvent(existing);
+      return NextResponse.json({ event: existing });
+    }
+
+    // 3. Host or Admin actions: add/remove coach or update event details
+    if (!isHostOrAdmin) {
+      return NextResponse.json(
+        { error: "Only the Event Host or Admin can edit event details." },
+        { status: 403 }
+      );
+    }
+
+    if (body.action === "add_coach" && body.coachId) {
+      const target = await dbGetCoachById(body.coachId);
+      if (!target) {
+        return NextResponse.json({ error: "Coach not found" }, { status: 404 });
+      }
+      if (!existing.coaches.some((c) => c.coachId === target.id)) {
+        const refSlot = existing.coaches[0];
+        existing.coaches.push({
+          coachId: target.id,
+          startTime: body.startTime || refSlot?.startTime || "10:00",
+          endTime: body.endTime || refSlot?.endTime || "16:00",
+          active: true,
+        });
+      }
+    } else if (body.action === "remove_coach" && body.coachId) {
+      existing.coaches = existing.coaches.filter(
+        (c) => c.coachId !== body.coachId
+      );
+    } else {
+      if (body.title?.trim()) existing.title = body.title.trim();
+      if (body.date?.trim()) existing.date = body.date.trim();
+      if (typeof body.description === "string") {
+        existing.description = body.description.trim() || undefined;
+      }
+    }
+
+    await dbUpsertPopUpEvent(existing);
+    return NextResponse.json({ event: existing });
+  } catch (err) {
+    console.error("Update PopUpEvent error:", err);
+    return NextResponse.json(
+      { error: "Unable to update pop-up clinic." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: NextRequest) {
+  const auth = await verifyRequestUser(request);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  const { searchParams } = new URL(request.url);
+  const id = searchParams.get("id");
+  if (!id) {
+    return NextResponse.json({ error: "id is required" }, { status: 400 });
+  }
+  const existing = await dbGetPopUpEvent(id);
+  if (!existing) {
+    return NextResponse.json({ error: "Event not found" }, { status: 404 });
+  }
+  const allCoaches = await dbListCoaches();
+  const myCoach = allCoaches.find(
+    (c) =>
+      c.email.trim().toLowerCase() === auth.email.toLowerCase() ||
+      c.id === auth.linkedCoachId
+  );
+  if (!auth.isAdmin && existing.hostCoachId !== myCoach?.id) {
+    return NextResponse.json(
+      { error: "Only the Event Host or Admin can delete this clinic." },
+      { status: 403 }
+    );
+  }
+  await dbDeletePopUpEvent(id);
+  return NextResponse.json({ deleted: true });
+}

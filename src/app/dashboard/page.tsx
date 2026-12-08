@@ -29,6 +29,7 @@ import {
   Save,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Tag,
   Trash2,
   TrendingUp,
@@ -59,6 +60,7 @@ import {
 } from "@/lib/data";
 import { formatTime12h, ruleToTime24 } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
+import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
@@ -141,7 +143,7 @@ export default function CoachDashboardPage() {
 
   const [viewMode, setViewMode] = useState<"admin" | "coach">("admin");
   const [coachTab, setCoachTab] = useState<
-    "bookings" | "lessons" | "profile" | "availability"
+    "bookings" | "lessons" | "profile" | "availability" | "events"
   >("bookings");
   const [coaches, setCoaches] = useState<Coach[]>(COACHES);
   const [locations, setLocations] = useState<GymLocation[]>(LOCATIONS);
@@ -1600,6 +1602,18 @@ export default function CoachDashboardPage() {
             >
               <CalendarClock className="w-4 h-4" />
               Weekly Availability ({activeCoach.schedule?.length || 0})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCoachTab("events")}
+              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "events"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              Pop-Up Events
             </button>
           </div>
 
@@ -3368,6 +3382,16 @@ export default function CoachDashboardPage() {
               )}
             </div>
             </div>
+          )}
+
+          {/* ---- TAB 4: MULTI-COACH POP-UP CLINICS & EVENTS ---- */}
+          {coachTab === "events" && (
+            <CoachPopUpEventsTab
+              activeCoach={activeCoach}
+              allCoaches={coaches}
+              allLocations={locations}
+              isAdmin={isAdmin}
+            />
           )}
         </div>
       )}

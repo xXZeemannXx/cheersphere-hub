@@ -66,6 +66,7 @@ export function BookingWizard() {
     return SERVICES[0].id;
   }, [searchParams]);
 
+  const eventIdParam = searchParams.get("event") || "";
   const [step, setStep] = useState<1 | 2 | 3>(
     searchParams.get("service") ? 2 : 1
   );
@@ -273,8 +274,10 @@ export function BookingWizard() {
     const ids = new Set<string>(service.locationIds);
     for (const id of coach.locationIds || []) ids.add(id);
     for (const rule of coach.schedule || []) ids.add(rule.locationId);
+    const locParam = searchParams.get("location");
+    if (eventIdParam && locParam) ids.add(locParam);
     return Array.from(ids);
-  }, [service, coach]);
+  }, [service, coach, eventIdParam, searchParams]);
 
   const [optionId, setOptionId] = useState(() => {
     const optParam = searchParams.get("option");
@@ -286,7 +289,7 @@ export function BookingWizard() {
 
   const [locationId, setLocationId] = useState(() => {
     const locParam = searchParams.get("location");
-    if (locParam && service.locationIds.includes(locParam)) {
+    if (locParam && (eventIdParam || service.locationIds.includes(locParam))) {
       return locParam;
     }
     return service.locationIds[0];
@@ -351,6 +354,7 @@ export function BookingWizard() {
           duration: String(selectedOption.durationMinutes),
         });
         if (selectedDate) params.set("date", selectedDate);
+        if (eventIdParam) params.set("eventId", eventIdParam);
         const res = await fetch(`/api/availability?${params.toString()}`);
         const data = await res.json();
         if (cancelled) return;
@@ -415,7 +419,8 @@ export function BookingWizard() {
           locationId,
           date: selectedDate,
           startTime: selectedSlot.startTime,
-          repeatWeeks,
+          repeatWeeks: eventIdParam ? 1 : repeatWeeks,
+          eventId: eventIdParam || undefined,
           athleteName,
           athleteAge: Number(athleteAge) || 14,
           athleteLevel,

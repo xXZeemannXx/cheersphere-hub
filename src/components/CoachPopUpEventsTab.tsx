@@ -1,0 +1,738 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  ExternalLink,
+  HelpCircle,
+  MapPin,
+  Pencil,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
+import { Coach, GymLocation, PopUpEvent } from "@/lib/types";
+import { formatTime12h } from "@/lib/availability";
+import { authFetch } from "@/lib/authFetch";
+
+interface CoachPopUpEventsTabProps {
+  activeCoach: Coach;
+  allCoaches: Coach[];
+  allLocations: GymLocation[];
+  isAdmin: boolean;
+}
+
+export function CoachPopUpEventsTab({
+  activeCoach,
+  allCoaches,
+  allLocations,
+  isAdmin,
+}: CoachPopUpEventsTabProps) {
+  const [events, setEvents] = useState<PopUpEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showGuide, setShowGuide] = useState(false);
+
+  // Create Pop-Up Clinic Form State
+  const [title, setTitle] = useState("");
+  const [date, setDate] = useState("");
+  const [locationId, setLocationId] = useState<string>("__custom__");
+  const [customGymName, setCustomGymName] = useState("");
+  const [customStreet, setCustomStreet] = useState("");
+  const [customCity, setCustomCity] = useState("");
+  const [customState, setCustomState] = useState("");
+  const [customZip, setCustomZip] = useState("");
+  const [defaultStartTime, setDefaultStartTime] = useState("10:00");
+  const [defaultEndTime, setDefaultEndTime] = useState("16:00");
+  const [selectedCoCoachIds, setSelectedCoCoachIds] = useState<string[]>([]);
+  const [description, setDescription] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [formMsg, setFormMsg] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+
+  // Inline Edit My Hours State
+  const [editingEventId, setEditingEventId] = useState<string | null>(null);
+  const [myStart, setMyStart] = useState("10:00");
+  const [myEnd, setMyEnd] = useState("16:00");
+  const [savingSlot, setSavingSlot] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  async function loadEvents() {
+    setLoading(true);
+    try {
+      const res = await fetch(
+        `/api/events?coachId=${encodeURIComponent(activeCoach.id)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setEvents(data.events || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadEvents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeCoach.id]);
+
+  async function handleCreateEvent(e: React.FormEvent) {
+    e.preventDefault();
+    setFormMsg(null);
+    setFormError(null);
+    if (!title.trim() || !date) {
+      setFormError("Please enter a clinic name and date.");
+      return;
+    }
+    if (
+      locationId === "__custom__" &&
+      (!customGymName.trim() || !customCity.trim())
+    ) {
+      setFormError(
+        "Please enter the host gym name and city (or pick an existing gym)."
+      );
+      return;
+    }
+    setCreating(true);
+    try {
+      const res = await authFetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          date,
+          locationId,
+          customGymName: customGymName.trim(),
+          customStreetAddress: customStreet.trim(),
+          customCity: customCity.trim(),
+          customState: customState.trim(),
+          customZip: customZip.trim(),
+          description: description.trim(),
+          hostCoachId: activeCoach.id,
+          coachIds: selectedCoCoachIds,
+          defaultStartTime,
+          defaultEndTime,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setFormError(data.error || "Could not create pop-up clinic.");
+        return;
+      }
+      setFormMsg(
+        `Created "${data.event.title}"! Copy the shareable link below for Instagram/flyers, and co-coaches can now edit their own hours in their Coach Hub.`
+      );
+      setTitle("");
+      setDate("");
+      setCustomGymName("");
+      setCustomStreet("");
+      setCustomCity("");
+      setCustomState("");
+      setCustomZip("");
+      setDescription("");
+      setSelectedCoCoachIds([]);
+      await loadEvents();
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleSaveMyHours(eventId: string) {
+    setSavingSlot(true);
+    try {
+      const res = await authFetch("/api/events", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: eventId,
+          action: "update_my_slot",
+          coachId: activeCoach.id,
+          startTime: myStart,
+          endTime: myEnd,
+        }),
+      });
+      if (res.ok) {
+        setEditingEventId(null);
+        await loadEvents();
+      }
+    } finally {
+      setSavingSlot(false);
+    }
+  }
+
+  async function handleAddCoachToEvent(eventId: string, coachIdToAdd: string) {
+    if (!coachIdToAdd) return;
+    await authFetch("/api/events", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: eventId,
+        action: "add_coach",
+        coachId: coachIdToAdd,
+      }),
+    });
+    await loadEvents();
+  }
+
+  async function handleDeleteEvent(eventId: string) {
+    await authFetch(`/api/events?id=${encodeURIComponent(eventId)}`, {
+      method: "DELETE",
+    });
+    await loadEvents();
+  }
+
+  function copyLink(key: string, url: string) {
+    navigator.clipboard?.writeText(url).catch(() => {});
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2200);
+  }
+
+  const otherCoaches = allCoaches.filter((c) => c.id !== activeCoach.id);
+
+  return (
+    <div className="space-y-6">
+      {/* Clickable Embedded Step-by-Step Instructions */}
+      <div className="rounded-2xl border border-brand-200/80 bg-brand-50/50 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-brand-50 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-brand-900">
+            <HelpCircle className="w-4 h-4 text-brand-600 shrink-0" />
+            How to Host &amp; Manage a Multi-Coach Pop-Up Clinic (Step-by-Step)
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 shrink-0">
+            {showGuide ? "Hide directions" : "Show directions"}
+            {showGuide ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </span>
+        </button>
+
+        {showGuide && (
+          <div className="px-4 pb-4 pt-2 border-t border-brand-200/60 space-y-3 text-xs text-slate-700 leading-relaxed">
+            <div>
+              <p className="font-bold text-slate-900 mb-1">
+                For the Event Host (Creating a Clinic):
+              </p>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>
+                  Fill out <strong>Host a Pop-Up Clinic</strong> on the right
+                  with the clinic title, exact date (e.g., Dec 19), and gym
+                  address — this <strong>never</strong> affects your normal
+                  weekly gym schedule.
+                </li>
+                <li>
+                  Check off any existing CheerSphere coaches joining you (e.g.,
+                  Antonella &amp; Teddy) and set default clinic start/end times.
+                </li>
+                <li>
+                  Tap <strong>Create Pop-Up Clinic</strong>. Your clinic
+                  immediately gets <strong>one shareable public link</strong>{" "}
+                  for Instagram bios, stories, and flyers.
+                </li>
+                <li>
+                  Inviting a coach who isn&apos;t on CheerSphere yet? Tap{" "}
+                  <strong>Copy Co-Coach Invite Link</strong> and text it to
+                  them — once they create their free Coach account and tap Join,
+                  they&apos;re automatically added to the event!
+                </li>
+              </ol>
+            </div>
+            <div>
+              <p className="font-bold text-slate-900 mb-1">
+                For Co-Coaches (Managing Your Own Times &amp; Bookings):
+              </p>
+              <ol className="list-decimal list-inside space-y-1">
+                <li>
+                  Open your <strong>Coach Hub → Pop-Up Events</strong> tab —
+                  any clinic you&apos;re part of appears automatically.
+                </li>
+                <li>
+                  Tap <strong>Edit My Hours</strong> on the clinic to customize
+                  your own start/end time using the alarm-clock picker (you can
+                  only edit your own hours, never another coach&apos;s).
+                </li>
+                <li>
+                  Make sure your lessons &amp; prices are set in{" "}
+                  <strong>My Lessons &amp; Pricing</strong> — athletes who book
+                  you on the clinic page route straight into your{" "}
+                  <strong>Schedule &amp; Bookings</strong>, confirmation emails,
+                  and synced phone calendar!
+                </li>
+              </ol>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        {/* LEFT: ACTIVE POP-UP CLINICS LIST */}
+        <div className="lg:col-span-3 space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100">
+              <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-brand-600" />
+                My Pop-Up Clinics &amp; Events ({events.length})
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                One-off clinic dates &amp; traveling pop-ups. Your regular
+                weekly schedule stays completely untouched.
+              </p>
+            </div>
+
+            {loading ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                Loading your pop-up clinics...
+              </div>
+            ) : events.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                No pop-up clinics scheduled yet. Create one on the right — or
+                ask a host coach to add you!
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {events.map((evt) => {
+                  const isHost =
+                    isAdmin || evt.hostCoachId === activeCoach.id;
+                  const mySlot = evt.coaches.find(
+                    (c) => c.coachId === activeCoach.id
+                  );
+                  const isEditingMe = editingEventId === evt.id;
+                  const origin =
+                    typeof window !== "undefined"
+                      ? window.location.origin
+                      : "https://www.cheersphere.net";
+                  const publicUrl = `${origin}/events/${evt.slug}`;
+                  const inviteUrl = `${origin}/events/${evt.slug}?invite=${evt.inviteCode}`;
+                  const unaddedCoaches = allCoaches.filter(
+                    (c) => !evt.coaches.some((s) => s.coachId === c.id)
+                  );
+
+                  return (
+                    <div key={evt.id} className="p-5 sm:p-6 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">
+                              <Calendar className="w-3 h-3" />
+                              {evt.date}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
+                              {isHost ? "Event Host" : "Co-Coach"}
+                            </span>
+                          </div>
+                          <h3 className="font-display font-bold text-lg text-slate-900 mt-1.5">
+                            {evt.title}
+                          </h3>
+                          <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1">
+                            <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                            {evt.locationName} · {evt.locationAddress}
+                          </p>
+                        </div>
+
+                        {isHost && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEvent(evt.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 self-start"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Participating Coaches & Hours */}
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Coaches &amp; Clinic Hours ({evt.coaches.length})
+                        </p>
+                        <div className="space-y-1.5">
+                          {evt.coaches.map((slot) => {
+                            const cObj = allCoaches.find(
+                              (c) => c.id === slot.coachId
+                            );
+                            const isMe = slot.coachId === activeCoach.id;
+                            return (
+                              <div
+                                key={slot.coachId}
+                                className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200/70"
+                              >
+                                <span className="font-bold text-slate-900">
+                                  {cObj?.name || slot.coachId}
+                                  {isMe && (
+                                    <span className="ml-1.5 text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
+                                      You
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                                  <Clock className="w-3.5 h-3.5 text-brand-500" />
+                                  {formatTime12h(slot.startTime)} –{" "}
+                                  {formatTime12h(slot.endTime)}
+                                </span>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Inline Edit My Hours */}
+                        {mySlot && !isEditingMe && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingEventId(evt.id);
+                              setMyStart(mySlot.startTime);
+                              setMyEnd(mySlot.endTime);
+                            }}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline pt-1"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit My Hours for This Clinic
+                          </button>
+                        )}
+
+                        {isEditingMe && (
+                          <div className="mt-2 pt-2 border-t border-slate-200 space-y-2.5">
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  My Start Time
+                                </label>
+                                <input
+                                  type="time"
+                                  step={60}
+                                  value={myStart}
+                                  onChange={(e) => setMyStart(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  My End Time
+                                </label>
+                                <input
+                                  type="time"
+                                  step={60}
+                                  value={myEnd}
+                                  onChange={(e) => setMyEnd(e.target.value)}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={savingSlot}
+                                onClick={() => handleSaveMyHours(evt.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                {savingSlot ? "Saving..." : "Save My Hours"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditingEventId(null)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Host: Add another existing CheerSphere coach */}
+                        {isHost && unaddedCoaches.length > 0 && (
+                          <div className="pt-2 flex items-center gap-2">
+                            <select
+                              defaultValue=""
+                              onChange={(e) => {
+                                if (e.target.value) {
+                                  handleAddCoachToEvent(evt.id, e.target.value);
+                                  e.target.value = "";
+                                }
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
+                            >
+                              <option value="">
+                                + Add another CheerSphere coach...
+                              </option>
+                              {unaddedCoaches.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Shareable Links Row */}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => copyLink(`pub_${evt.id}`, publicUrl)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm"
+                        >
+                          {copiedKey === `pub_${evt.id}` ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              Copied Event Link!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Copy Parent Booking Link
+                            </>
+                          )}
+                        </button>
+
+                        {isHost && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              copyLink(`inv_${evt.id}`, inviteUrl)
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold"
+                          >
+                            {copiedKey === `inv_${evt.id}` ? (
+                              <>
+                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                Copied Co-Coach Invite!
+                              </>
+                            ) : (
+                              <>
+                                <UserPlus className="w-3.5 h-3.5" />
+                                Copy Co-Coach Invite Link
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        <Link
+                          href={`/events/${evt.slug}`}
+                          target="_blank"
+                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                        >
+                          Preview Page
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: CREATE NEW POP-UP CLINIC FORM */}
+        <form
+          onSubmit={handleCreateEvent}
+          className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
+        >
+          <h3 className="font-display font-bold text-base text-slate-900">
+            Host a Pop-Up Clinic
+          </h3>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Clinic / Event Name *
+            </label>
+            <input
+              type="text"
+              required
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g., Frederick, MD Holiday Clinic"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Clinic Date *
+            </label>
+            <input
+              type="date"
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Default Start Time
+              </label>
+              <input
+                type="time"
+                step={60}
+                value={defaultStartTime}
+                onChange={(e) => setDefaultStartTime(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Default End Time
+              </label>
+              <input
+                type="time"
+                step={60}
+                value={defaultEndTime}
+                onChange={(e) => setDefaultEndTime(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Host Gym Location *
+            </label>
+            <select
+              value={locationId}
+              onChange={(e) => setLocationId(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+            >
+              <option value="__custom__">+ Enter clinic gym &amp; address...</option>
+              {allLocations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.name} ({loc.city}, {loc.state})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {locationId === "__custom__" && (
+            <div className="rounded-xl bg-brand-50/60 border border-brand-200 p-3.5 space-y-2.5">
+              <input
+                type="text"
+                placeholder="Gym Name (e.g., Fantasy Elite Athletics)"
+                value={customGymName}
+                onChange={(e) => setCustomGymName(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Street Address (e.g., 299 Bucheimer Rd)"
+                value={customStreet}
+                onChange={(e) => setCustomStreet(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <div className="grid grid-cols-5 gap-2">
+                <input
+                  type="text"
+                  placeholder="City"
+                  value={customCity}
+                  onChange={(e) => setCustomCity(e.target.value)}
+                  className="col-span-2 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="ST"
+                  maxLength={2}
+                  value={customState}
+                  onChange={(e) =>
+                    setCustomState(e.target.value.toUpperCase())
+                  }
+                  className="col-span-1 px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs uppercase"
+                />
+                <input
+                  type="text"
+                  placeholder="ZIP"
+                  value={customZip}
+                  onChange={(e) => setCustomZip(e.target.value)}
+                  className="col-span-2 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {otherCoaches.length > 0 && (
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Add Co-Coaches (Optional — can also invite via link later)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {otherCoaches.map((c) => {
+                  const active = selectedCoCoachIds.includes(c.id);
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setSelectedCoCoachIds((prev) =>
+                          active
+                            ? prev.filter((id) => id !== c.id)
+                            : [...prev, c.id]
+                        )
+                      }
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                        active
+                          ? "bg-brand-50 border-brand-500 text-brand-700"
+                          : "bg-white border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {c.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Details / Notes for Parents (Optional)
+            </label>
+            <textarea
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="e.g., 1-on-1 tumbling, coed & all-girl stunt privates with Zach, Antonella, and Teddy!"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+            />
+          </div>
+
+          {formError && (
+            <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+              {formError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={creating}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+          >
+            <Plus className="w-4 h-4" />
+            {creating ? "Creating Clinic..." : "Create Pop-Up Clinic"}
+          </button>
+
+          {formMsg && (
+            <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+              {formMsg}
+            </p>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}

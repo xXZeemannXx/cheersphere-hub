@@ -177,6 +177,31 @@ export interface CoachSubmission {
   createdAt: string;
 }
 
+export interface PopUpCoachSlot {
+  coachId: string;
+  startTime: string; // "HH:mm" e.g. "10:00"
+  endTime: string; // "HH:mm" e.g. "16:00"
+  serviceIds?: string[]; // optional subset of coach's services
+  active: boolean;
+}
+
+export interface PopUpEvent {
+  id: string;
+  slug: string;
+  title: string;
+  date: string; // "YYYY-MM-DD"
+  locationId: string;
+  locationName: string;
+  locationAddress: string;
+  city: string;
+  state: string;
+  description?: string;
+  hostCoachId: string;
+  inviteCode: string;
+  coaches: PopUpCoachSlot[];
+  createdAt: string;
+}
+
 export type BookingStatus = "confirmed" | "cancelled";
 
 export interface Booking {

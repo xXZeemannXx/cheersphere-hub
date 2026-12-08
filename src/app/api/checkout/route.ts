@@ -3,6 +3,7 @@ import {
   dbCreateBooking,
   dbGetCoachById,
   dbGetLocationById,
+  dbGetPopUpEvent,
   dbGetServiceById,
   dbListBookings,
 } from "@/lib/supabaseDb";
@@ -18,6 +19,7 @@ interface ReservationPayload {
   date: string;
   startTime: string;
   repeatWeeks?: number;
+  eventId?: string;
   athleteName: string;
   athleteAge: number;
   athleteLevel: string;
@@ -99,13 +101,20 @@ export async function POST(request: NextRequest) {
       Math.max(1, Math.round(Number(body.repeatWeeks) || 1))
     );
 
-    const [existingBookings, externalBusyBlocks] = await Promise.all([
-      dbListBookings(),
-      fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
-    ]);
+    const [existingBookings, externalBusyBlocks, popupEvent] =
+      await Promise.all([
+        dbListBookings(),
+        fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
+        body.eventId ? dbGetPopUpEvent(body.eventId) : Promise.resolve(undefined),
+      ]);
 
-    const candidateDates = Array.from({ length: requestedWeeks }, (_, i) =>
-      addDaysIso(body.date, i * 7)
+    const popupCoachSlot = popupEvent?.coaches.find(
+      (c) => c.coachId === coach.id && c.active
+    );
+    const effectiveWeeks = popupEvent ? 1 : requestedWeeks;
+
+    const candidateDates = Array.from({ length: effectiveWeeks }, (_, i) =>
+      addDaysIso(popupEvent ? popupEvent.date : body.date, i * 7)
     );
 
     const openDates: string[] = [];
@@ -120,6 +129,12 @@ export async function POST(request: NextRequest) {
         durationMinutes: option.durationMinutes,
         existingBookings,
         externalBusyBlocks,
+        overrideWindow: popupCoachSlot
+          ? {
+              startTime: popupCoachSlot.startTime,
+              endTime: popupCoachSlot.endTime,
+            }
+          : undefined,
       });
       const matchedSlot = slots.find(
         (s) => s.startTime === body.startTime && s.available

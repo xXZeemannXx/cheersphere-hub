@@ -13,6 +13,12 @@ import {
   listLiveLocations,
 } from "./locationStore";
 import {
+  deleteLocalPopUpEvent,
+  getLocalPopUpEvent,
+  listLocalPopUpEvents,
+  upsertLocalPopUpEvent,
+} from "./eventStore";
+import {
   createBooking as createLocalBooking,
   getBookingById as getLocalBookingById,
   listBookings as listLocalBookings,
@@ -31,6 +37,7 @@ import {
   GymLocation,
   GymSource,
   ImportedListing,
+  PopUpEvent,
   Service,
 } from "./types";
 
@@ -536,5 +543,74 @@ export async function dbSaveAnalytics(
     );
   } catch (err) {
     console.error("Supabase dbSaveAnalytics fallback:", err);
+  }
+}
+
+/**
+ * Multi-Coach Pop-Up Events — stored in Supabase Postgres (app_analytics JSONB namespace
+ * so zero manual SQL migration is needed) with seamless local fallback.
+ */
+const POPUP_EVENT_KEY_PREFIX = "popup_event_";
+
+export async function dbListPopUpEvents(): Promise<PopUpEvent[]> {
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return listLocalPopUpEvents();
+  try {
+    const { data, error } = await admin
+      .from("app_analytics")
+      .select("id, data")
+      .like("id", `${POPUP_EVENT_KEY_PREFIX}%`);
+    if (error) throw error;
+    const events = (data || [])
+      .map((row) => row.data as PopUpEvent)
+      .filter((e) => Boolean(e?.id && e?.slug))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return events;
+  } catch (err) {
+    console.error("Supabase dbListPopUpEvents fallback:", err);
+    return listLocalPopUpEvents();
+  }
+}
+
+export async function dbGetPopUpEvent(
+  idOrSlug: string
+): Promise<PopUpEvent | undefined> {
+  const all = await dbListPopUpEvents();
+  const found = all.find((e) => e.id === idOrSlug || e.slug === idOrSlug);
+  return found || getLocalPopUpEvent(idOrSlug);
+}
+
+export async function dbUpsertPopUpEvent(
+  event: PopUpEvent
+): Promise<PopUpEvent> {
+  upsertLocalPopUpEvent(event);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return event;
+  try {
+    await admin.from("app_analytics").upsert(
+      {
+        id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
+        data: event,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
+  } catch (err) {
+    console.error("Supabase dbUpsertPopUpEvent fallback:", err);
+  }
+  return event;
+}
+
+export async function dbDeletePopUpEvent(id: string): Promise<void> {
+  deleteLocalPopUpEvent(id);
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return;
+  try {
+    await admin
+      .from("app_analytics")
+      .delete()
+      .eq("id", `${POPUP_EVENT_KEY_PREFIX}${id}`);
+  } catch (err) {
+    console.error("Supabase dbDeletePopUpEvent fallback:", err);
   }
 }

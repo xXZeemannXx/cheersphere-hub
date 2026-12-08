@@ -3,9 +3,13 @@ import {
   dbGetCoachById,
   dbGetPopUpEvent,
   dbListBookings,
+  dbListPopUpEvents,
 } from "@/lib/supabaseDb";
 import {
   getAvailableSlots,
+  getCoachPopUpOverrideDates,
+  getPopUpCoachWindowForDate,
+  getPopUpEventDates,
   getUpcomingDatesWithAvailability,
 } from "@/lib/availability";
 import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
@@ -30,66 +34,90 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Coach not found" }, { status: 404 });
   }
 
-  const [existingBookings, externalBusyBlocks, popupEvent] = await Promise.all([
-    dbListBookings(),
-    fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
-    eventId ? dbGetPopUpEvent(eventId) : Promise.resolve(undefined),
-  ]);
+  const [existingBookings, externalBusyBlocks, popupEvent, allPopUpEvents] =
+    await Promise.all([
+      dbListBookings(),
+      fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
+      eventId ? dbGetPopUpEvent(eventId) : Promise.resolve(undefined),
+      eventId ? Promise.resolve([]) : dbListPopUpEvents(),
+    ]);
 
-  // If querying slots for a Pop-Up Clinic Event, use that coach's event hours on that exact date!
+  // If querying slots for a Pop-Up Clinic / Travel Event, use that coach's event hours on its date(s)!
   if (popupEvent) {
     const coachSlot = popupEvent.coaches.find(
       (c) => c.coachId === coach.id && c.active
     );
-    if (!coachSlot) {
+    const eventDates = getPopUpEventDates(popupEvent);
+    const targetDate =
+      date && eventDates.includes(date) ? date : eventDates[0] || popupEvent.date;
+
+    if (!coachSlot || eventDates.length === 0) {
       return NextResponse.json({
         coachId: coach.id,
         locationId: popupEvent.locationId,
         durationMinutes: duration,
         leadTimeHours: coach.leadTimeHours,
         upcomingDates: [],
-        selectedDate: popupEvent.date,
+        selectedDate: targetDate,
         slots: [],
       });
     }
+
+    const upcomingDates = eventDates
+      .map((dStr) => {
+        const win = getPopUpCoachWindowForDate(coachSlot, dStr);
+        const daySlots = getAvailableSlots({
+          coach,
+          locationId: popupEvent.locationId,
+          date: dStr,
+          durationMinutes: duration,
+          existingBookings,
+          externalBusyBlocks,
+          overrideWindow: win,
+        });
+        const openCount = daySlots.filter((s) => s.available).length;
+        const [y, m, d] = dStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        return {
+          date: dStr,
+          dayLabel: dt.toLocaleDateString("en-US", { weekday: "short" }),
+          monthDay: dt.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          }),
+          openCount,
+        };
+      })
+      .filter((d) => d.openCount > 0);
+
+    const activeDate =
+      date && eventDates.includes(date)
+        ? date
+        : upcomingDates[0]?.date || targetDate;
+
     const slots = getAvailableSlots({
       coach,
       locationId: popupEvent.locationId,
-      date: popupEvent.date,
+      date: activeDate,
       durationMinutes: duration,
       existingBookings,
       externalBusyBlocks,
-      overrideWindow: {
-        startTime: coachSlot.startTime,
-        endTime: coachSlot.endTime,
-      },
+      overrideWindow: getPopUpCoachWindowForDate(coachSlot, activeDate),
     });
-    const openCount = slots.filter((s) => s.available).length;
-    const [y, m, d] = popupEvent.date.split("-").map(Number);
-    const dt = new Date(y, m - 1, d);
+
     return NextResponse.json({
       coachId: coach.id,
       locationId: popupEvent.locationId,
       durationMinutes: duration,
       leadTimeHours: coach.leadTimeHours,
-      upcomingDates:
-        openCount > 0
-          ? [
-              {
-                date: popupEvent.date,
-                dayLabel: dt.toLocaleDateString("en-US", { weekday: "short" }),
-                monthDay: dt.toLocaleDateString("en-US", {
-                  month: "short",
-                  day: "numeric",
-                }),
-                openCount,
-              },
-            ]
-          : [],
-      selectedDate: popupEvent.date,
+      upcomingDates,
+      selectedDate: activeDate,
       slots,
     });
   }
+
+  // Regular weekly availability: automatically block dates where this coach has a Travel/Pop-Up override
+  const popUpBlockedDates = getCoachPopUpOverrideDates(coach.id, allPopUpEvents);
 
   const upcomingDates = getUpcomingDatesWithAvailability({
     coach,
@@ -97,6 +125,7 @@ export async function GET(request: NextRequest) {
     durationMinutes: duration,
     existingBookings,
     externalBusyBlocks,
+    popUpBlockedDates,
     daysToScan: 21,
   });
 
@@ -109,6 +138,7 @@ export async function GET(request: NextRequest) {
         durationMinutes: duration,
         existingBookings,
         externalBusyBlocks,
+        popUpBlockedDates,
       })
     : [];
 

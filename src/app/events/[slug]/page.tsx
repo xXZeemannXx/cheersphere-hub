@@ -36,6 +36,7 @@ export default async function PopUpEventPage({
         coach,
         startTime: slot.startTime,
         endTime: slot.endTime,
+        dayWindows: slot.dayWindows,
         services: services.length > 0 ? services : allSvcs,
       };
     })

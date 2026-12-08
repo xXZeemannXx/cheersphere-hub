@@ -179,8 +179,10 @@ export interface CoachSubmission {
 
 export interface PopUpCoachSlot {
   coachId: string;
-  startTime: string; // "HH:mm" e.g. "10:00"
-  endTime: string; // "HH:mm" e.g. "16:00"
+  startTime: string; // default "HH:mm" e.g. "10:00"
+  endTime: string; // default "HH:mm" e.g. "16:00"
+  /** Optional per-date custom hours for multi-day travel/clinic events */
+  dayWindows?: Record<string, { startTime: string; endTime: string }>;
   serviceIds?: string[]; // optional subset of coach's services
   active: boolean;
 }
@@ -189,7 +191,11 @@ export interface PopUpEvent {
   id: string;
   slug: string;
   title: string;
-  date: string; // "YYYY-MM-DD"
+  date: string; // Primary / first date "YYYY-MM-DD"
+  /** Full list of dates ("YYYY-MM-DD") for single or multi-day travel/pop-up events */
+  dates?: string[];
+  /** When true (default), automatically blocks coaches' regular weekly hours on these dates */
+  overrideWeeklyAvailability?: boolean;
   locationId: string;
   locationName: string;
   locationAddress: string;

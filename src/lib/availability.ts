@@ -1,5 +1,50 @@
-import { Booking, Coach, CoachScheduleRule } from "./types";
+import {
+  Booking,
+  Coach,
+  CoachScheduleRule,
+  PopUpCoachSlot,
+  PopUpEvent,
+} from "./types";
 import { ExternalBusyBlock } from "./icsBusy";
+
+export function getPopUpEventDates(event: Pick<PopUpEvent, "date" | "dates">): string[] {
+  const list =
+    Array.isArray(event.dates) && event.dates.length > 0
+      ? event.dates
+      : event.date
+      ? [event.date]
+      : [];
+  return Array.from(new Set(list.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))).sort();
+}
+
+export function getPopUpCoachWindowForDate(
+  slot: Pick<PopUpCoachSlot, "startTime" | "endTime" | "dayWindows">,
+  date: string
+): { startTime: string; endTime: string } {
+  const custom = slot.dayWindows?.[date];
+  if (custom?.startTime && custom?.endTime) {
+    return { startTime: custom.startTime, endTime: custom.endTime };
+  }
+  return { startTime: slot.startTime, endTime: slot.endTime };
+}
+
+export function getCoachPopUpOverrideDates(
+  coachId: string,
+  events: PopUpEvent[]
+): string[] {
+  const blocked = new Set<string>();
+  for (const evt of events) {
+    if (evt.overrideWeeklyAvailability === false) continue;
+    const isCoachActive = evt.coaches.some(
+      (c) => c.coachId === coachId && c.active
+    );
+    if (!isCoachActive) continue;
+    for (const d of getPopUpEventDates(evt)) {
+      blocked.add(d);
+    }
+  }
+  return Array.from(blocked);
+}
 
 export const EITHER_GYM_LOCATION_ID = "__any__";
 
@@ -55,6 +100,7 @@ export function getAvailableSlots(params: {
   existingBookings: Booking[];
   externalBusyBlocks?: ExternalBusyBlock[];
   overrideWindow?: { startTime: string; endTime: string };
+  popUpBlockedDates?: string[];
 }): AvailableSlot[] {
   const {
     coach,
@@ -64,10 +110,16 @@ export function getAvailableSlots(params: {
     existingBookings,
     externalBusyBlocks = [],
     overrideWindow,
+    popUpBlockedDates = [],
   } = params;
 
-  // Respect coach Time Off / Blocked Dates (unless explicitly scheduled for a Pop-Up Event on this date)
-  if (!overrideWindow && coach.blockedDates?.some((b) => b.date === date)) {
+  // Respect coach Time Off / Blocked Dates AND Travel / Pop-Up Event date overrides
+  // (unless explicitly querying slots for a Pop-Up Event via overrideWindow)
+  if (
+    !overrideWindow &&
+    (coach.blockedDates?.some((b) => b.date === date) ||
+      popUpBlockedDates.includes(date))
+  ) {
     return [];
   }
 
@@ -187,6 +239,7 @@ export function getUpcomingDatesWithAvailability(params: {
   durationMinutes: number;
   existingBookings: Booking[];
   externalBusyBlocks?: ExternalBusyBlock[];
+  popUpBlockedDates?: string[];
   daysToScan?: number;
 }): { date: string; dayLabel: string; monthDay: string; openCount: number }[] {
   const {
@@ -195,6 +248,7 @@ export function getUpcomingDatesWithAvailability(params: {
     durationMinutes,
     existingBookings,
     externalBusyBlocks = [],
+    popUpBlockedDates = [],
     daysToScan = 21,
   } = params;
 
@@ -220,6 +274,7 @@ export function getUpcomingDatesWithAvailability(params: {
       durationMinutes,
       existingBookings,
       externalBusyBlocks,
+      popUpBlockedDates,
     });
     const openCount = slots.filter((s) => s.available).length;
     if (openCount > 0) {

@@ -61,6 +61,8 @@ export async function POST(request: NextRequest) {
     const body = (await request.json()) as {
       title?: string;
       date?: string; // YYYY-MM-DD
+      dates?: string[]; // Optional multi-day YYYY-MM-DD list
+      overrideWeeklyAvailability?: boolean;
       locationId?: string;
       customGymName?: string;
       customStreetAddress?: string;
@@ -74,12 +76,22 @@ export async function POST(request: NextRequest) {
       defaultEndTime?: string;
     };
 
-    if (!body.title?.trim() || !body.date?.trim()) {
+    const rawDates = Array.isArray(body.dates) && body.dates.length > 0
+      ? body.dates
+      : body.date
+      ? [body.date]
+      : [];
+    const normalizedDates = Array.from(
+      new Set(rawDates.map((d) => d.trim()).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))
+    ).sort();
+
+    if (!body.title?.trim() || normalizedDates.length === 0) {
       return NextResponse.json(
-        { error: "Event title and date are required." },
+        { error: "Event title and at least one valid date are required." },
         { status: 400 }
       );
     }
+    const primaryDate = normalizedDates[0];
 
     // Resolve host coach ID
     const allCoaches = await dbListCoaches();
@@ -159,7 +171,7 @@ export async function POST(request: NextRequest) {
     }));
 
     const id = `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const slug = `${slugify(body.title)}-${body.date.slice(5)}-${Math.random()
+    const slug = `${slugify(body.title)}-${primaryDate.slice(5)}-${Math.random()
       .toString(36)
       .slice(2, 5)}`;
     const inviteCode = Math.random().toString(36).slice(2, 10);
@@ -168,7 +180,9 @@ export async function POST(request: NextRequest) {
       id,
       slug,
       title: body.title.trim(),
-      date: body.date.trim(),
+      date: primaryDate,
+      dates: normalizedDates,
+      overrideWeeklyAvailability: body.overrideWeeklyAvailability !== false,
       locationId: resolvedLoc.id,
       locationName: resolvedLoc.name,
       locationAddress: resolvedLoc.address,
@@ -206,10 +220,13 @@ export async function PATCH(request: NextRequest) {
       coachId?: string;
       startTime?: string;
       endTime?: string;
+      dayWindows?: Record<string, { startTime: string; endTime: string }>;
       active?: boolean;
       serviceIds?: string[];
       title?: string;
       date?: string;
+      dates?: string[];
+      overrideWeeklyAvailability?: boolean;
       description?: string;
     };
 
@@ -285,6 +302,10 @@ export async function PATCH(request: NextRequest) {
         ...prev,
         startTime: body.startTime || prev.startTime,
         endTime: body.endTime || prev.endTime,
+        dayWindows:
+          body.dayWindows && typeof body.dayWindows === "object"
+            ? body.dayWindows
+            : prev.dayWindows,
         active: typeof body.active === "boolean" ? body.active : prev.active,
         serviceIds: Array.isArray(body.serviceIds)
           ? body.serviceIds

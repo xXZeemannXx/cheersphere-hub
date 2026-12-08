@@ -8,11 +8,13 @@ import {
   ChevronRight,
   Compass,
   Home,
+  LayoutDashboard,
   MapPin,
   UserPlus,
   Users,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 const NAV_LINKS = [
   { href: "/browse", label: "Explore", icon: Compass },
@@ -32,30 +34,37 @@ export function Navbar() {
   const [signedInFirstName, setSignedInFirstName] = useState<string | null>(
     null
   );
+  const [isCoachOrAdmin, setIsCoachOrAdmin] = useState(false);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
 
-    function updateName(user: {
+    function updateUser(user: {
       email?: string;
       user_metadata?: Record<string, string>;
     } | null) {
       if (!user) {
         setSignedInFirstName(null);
+        setIsCoachOrAdmin(false);
         return;
       }
       const rawName =
         user.user_metadata?.full_name || user.email?.split("@")[0] || "Account";
       setSignedInFirstName(rawName.split(" ")[0]);
+      setIsCoachOrAdmin(
+        user.user_metadata?.role === "coach" ||
+          isOwnerAdminEmail(user.email) ||
+          Boolean(getLinkedCoachIdForEmail(user.email))
+      );
     }
 
     supabase.auth.getSession().then(({ data }) => {
-      updateName(data.session?.user ?? null);
+      updateUser(data.session?.user ?? null);
     });
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      updateName(session?.user ?? null);
+      updateUser(session?.user ?? null);
     });
 
     return () => {
@@ -119,7 +128,20 @@ export function Navbar() {
             </nav>
 
             {/* Desktop CTA */}
-            <div className="hidden md:flex items-center gap-3">
+            <div className="hidden md:flex items-center gap-2.5">
+              {isCoachOrAdmin && (
+                <Link
+                  href="/dashboard"
+                  className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold border transition-all ${
+                    pathname.startsWith("/dashboard")
+                      ? "bg-brand-950 text-white border-brand-950 shadow-sm"
+                      : "bg-brand-50 hover:bg-brand-100 text-brand-800 border-brand-200"
+                  }`}
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  Coach Hub
+                </Link>
+              )}
               <Link
                 href="/book"
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm transition-all hover:shadow"
@@ -192,6 +214,28 @@ export function Navbar() {
             : "opacity-0 scale-[0.88] -translate-y-4 translate-x-2 pointer-events-none"
         }`}
       >
+        {isCoachOrAdmin && (
+          <Link
+            href="/dashboard"
+            tabIndex={mobileOpen ? 0 : -1}
+            onClick={() => setMobileOpen(false)}
+            className="flex items-center justify-between px-3.5 py-3 rounded-2xl bg-brand-950 text-white text-base font-semibold shadow-sm mb-1 active:scale-[0.98] transition-transform"
+          >
+            <span className="flex items-center gap-3">
+              <span className="w-8 h-8 rounded-xl bg-brand-600 text-white flex items-center justify-center">
+                <LayoutDashboard className="w-4 h-4" />
+              </span>
+              <span className="flex flex-col leading-tight">
+                <span>Coach Hub</span>
+                <span className="text-[11px] font-normal text-sky-200">
+                  Lessons, travel dates &amp; clinics
+                </span>
+              </span>
+            </span>
+            <ChevronRight className="w-4 h-4 text-sky-300" />
+          </Link>
+        )}
+
         {MOBILE_NAV_LINKS.map((link, idx) => {
           const Icon = link.icon;
           const active =

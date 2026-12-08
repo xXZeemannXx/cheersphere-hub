@@ -20,8 +20,43 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Coach, GymLocation, PopUpEvent } from "@/lib/types";
-import { formatTime12h } from "@/lib/availability";
+import {
+  formatTime12h,
+  getPopUpCoachWindowForDate,
+  getPopUpEventDates,
+} from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
+
+function expandDateRange(startIso: string, endIso: string): string[] {
+  if (!startIso) return [];
+  if (!endIso || endIso <= startIso) return [startIso];
+  const [sy, sm, sd] = startIso.split("-").map(Number);
+  const [ey, em, ed] = endIso.split("-").map(Number);
+  const start = new Date(sy, sm - 1, sd);
+  const end = new Date(ey, em - 1, ed);
+  const out: string[] = [];
+  const cur = new Date(start);
+  let guard = 0;
+  while (cur <= end && guard < 14) {
+    const yyyy = cur.getFullYear();
+    const mm = String(cur.getMonth() + 1).padStart(2, "0");
+    const dd = String(cur.getDate()).padStart(2, "0");
+    out.push(`${yyyy}-${mm}-${dd}`);
+    cur.setDate(cur.getDate() + 1);
+    guard += 1;
+  }
+  return out;
+}
+
+function formatShortDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 interface CoachPopUpEventsTabProps {
   activeCoach: Coach;
@@ -40,9 +75,14 @@ export function CoachPopUpEventsTab({
   const [loading, setLoading] = useState(true);
   const [showGuide, setShowGuide] = useState(false);
 
-  // Create Pop-Up Clinic Form State
+  // Create Pop-Up Clinic / Travel Trip Form State
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [extraDates, setExtraDates] = useState<string[]>([]);
+  const [extraDateInput, setExtraDateInput] = useState("");
+  const [overrideWeeklyAvailability, setOverrideWeeklyAvailability] =
+    useState(true);
   const [locationId, setLocationId] = useState<string>("__custom__");
   const [customGymName, setCustomGymName] = useState("");
   const [customStreet, setCustomStreet] = useState("");
@@ -57,12 +97,19 @@ export function CoachPopUpEventsTab({
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Inline Edit My Hours State
+  // Inline Edit My Hours State (supports single-day & per-day multi-day windows)
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [myStart, setMyStart] = useState("10:00");
   const [myEnd, setMyEnd] = useState("16:00");
+  const [myDayWindows, setMyDayWindows] = useState<
+    Record<string, { startTime: string; endTime: string }>
+  >({});
   const [savingSlot, setSavingSlot] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const computedSelectedDates = Array.from(
+    new Set([...expandDateRange(date, endDate), ...extraDates])
+  ).sort();
 
   async function loadEvents() {
     setLoading(true);
@@ -88,8 +135,8 @@ export function CoachPopUpEventsTab({
     e.preventDefault();
     setFormMsg(null);
     setFormError(null);
-    if (!title.trim() || !date) {
-      setFormError("Please enter a clinic name and date.");
+    if (!title.trim() || computedSelectedDates.length === 0) {
+      setFormError("Please enter an event name and at least one date.");
       return;
     }
     if (
@@ -108,7 +155,9 @@ export function CoachPopUpEventsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
-          date,
+          date: computedSelectedDates[0],
+          dates: computedSelectedDates,
+          overrideWeeklyAvailability,
           locationId,
           customGymName: customGymName.trim(),
           customStreetAddress: customStreet.trim(),
@@ -124,14 +173,21 @@ export function CoachPopUpEventsTab({
       });
       const data = await res.json();
       if (!res.ok) {
-        setFormError(data.error || "Could not create pop-up clinic.");
+        setFormError(data.error || "Could not create pop-up event.");
         return;
       }
       setFormMsg(
-        `Created "${data.event.title}"! Copy the shareable link below for Instagram/flyers, and co-coaches can now edit their own hours in their Coach Hub.`
+        `Created "${data.event.title}"! Copy the shareable booking link below for Instagram/flyers.${
+          overrideWeeklyAvailability
+            ? " Your regular home-gym hours are automatically blocked on these date(s)."
+            : ""
+        }`
       );
       setTitle("");
       setDate("");
+      setEndDate("");
+      setExtraDates([]);
+      setExtraDateInput("");
       setCustomGymName("");
       setCustomStreet("");
       setCustomCity("");
@@ -145,18 +201,20 @@ export function CoachPopUpEventsTab({
     }
   }
 
-  async function handleSaveMyHours(eventId: string) {
+  async function handleSaveMyHours(evt: PopUpEvent) {
     setSavingSlot(true);
     try {
+      const evtDates = getPopUpEventDates(evt);
       const res = await authFetch("/api/events", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          id: eventId,
+          id: evt.id,
           action: "update_my_slot",
           coachId: activeCoach.id,
           startTime: myStart,
           endTime: myEnd,
+          dayWindows: evtDates.length > 1 ? myDayWindows : undefined,
         }),
       });
       if (res.ok) {
@@ -309,6 +367,9 @@ export function CoachPopUpEventsTab({
                     (c) => !evt.coaches.some((s) => s.coachId === c.id)
                   );
 
+                  const evtDates = getPopUpEventDates(evt);
+                  const blocksHomeHours = evt.overrideWeeklyAvailability !== false;
+
                   return (
                     <div key={evt.id} className="p-5 sm:p-6 space-y-4">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -316,11 +377,20 @@ export function CoachPopUpEventsTab({
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">
                               <Calendar className="w-3 h-3" />
-                              {evt.date}
+                              {evtDates.length > 1
+                                ? `${formatShortDate(evtDates[0])} – ${formatShortDate(
+                                    evtDates[evtDates.length - 1]
+                                  )} (${evtDates.length} days)`
+                                : formatShortDate(evt.date)}
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
                               {isHost ? "Event Host" : "Co-Coach"}
                             </span>
+                            {blocksHomeHours && (
+                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                Auto-Blocks Weekly Hours
+                              </span>
+                            )}
                           </div>
                           <h3 className="font-display font-bold text-lg text-slate-900 mt-1.5">
                             {evt.title}
@@ -385,47 +455,109 @@ export function CoachPopUpEventsTab({
                               setEditingEventId(evt.id);
                               setMyStart(mySlot.startTime);
                               setMyEnd(mySlot.endTime);
+                              const initWindows: Record<
+                                string,
+                                { startTime: string; endTime: string }
+                              > = {};
+                              for (const d of evtDates) {
+                                initWindows[d] = getPopUpCoachWindowForDate(
+                                  mySlot,
+                                  d
+                                );
+                              }
+                              setMyDayWindows(initWindows);
                             }}
                             className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline pt-1"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            Edit My Hours for This Clinic
+                            Edit My Hours{evtDates.length > 1 ? " (Per Day)" : " for This Event"}
                           </button>
                         )}
 
                         {isEditingMe && (
                           <div className="mt-2 pt-2 border-t border-slate-200 space-y-2.5">
-                            <div className="grid grid-cols-2 gap-2.5">
-                              <div>
-                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                  My Start Time
-                                </label>
-                                <input
-                                  type="time"
-                                  step={60}
-                                  value={myStart}
-                                  onChange={(e) => setMyStart(e.target.value)}
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                />
+                            {evtDates.length <= 1 ? (
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    My Start Time
+                                  </label>
+                                  <input
+                                    type="time"
+                                    step={60}
+                                    value={myStart}
+                                    onChange={(e) => setMyStart(e.target.value)}
+                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    My End Time
+                                  </label>
+                                  <input
+                                    type="time"
+                                    step={60}
+                                    value={myEnd}
+                                    onChange={(e) => setMyEnd(e.target.value)}
+                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                  />
+                                </div>
                               </div>
-                              <div>
-                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                  My End Time
-                                </label>
-                                <input
-                                  type="time"
-                                  step={60}
-                                  value={myEnd}
-                                  onChange={(e) => setMyEnd(e.target.value)}
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                />
+                            ) : (
+                              <div className="space-y-2">
+                                {evtDates.map((d) => {
+                                  const w = myDayWindows[d] || {
+                                    startTime: myStart,
+                                    endTime: myEnd,
+                                  };
+                                  return (
+                                    <div
+                                      key={d}
+                                      className="grid grid-cols-3 gap-2 items-center bg-white rounded-lg p-2 border border-slate-200/80"
+                                    >
+                                      <span className="text-[11px] font-bold text-slate-700">
+                                        {formatShortDate(d)}
+                                      </span>
+                                      <input
+                                        type="time"
+                                        step={60}
+                                        value={w.startTime}
+                                        onChange={(e) =>
+                                          setMyDayWindows((prev) => ({
+                                            ...prev,
+                                            [d]: {
+                                              ...w,
+                                              startTime: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                        className="px-2 py-1 rounded-md border border-slate-200 text-xs"
+                                      />
+                                      <input
+                                        type="time"
+                                        step={60}
+                                        value={w.endTime}
+                                        onChange={(e) =>
+                                          setMyDayWindows((prev) => ({
+                                            ...prev,
+                                            [d]: {
+                                              ...w,
+                                              endTime: e.target.value,
+                                            },
+                                          }))
+                                        }
+                                        className="px-2 py-1 rounded-md border border-slate-200 text-xs"
+                                      />
+                                    </div>
+                                  );
+                                })}
                               </div>
-                            </div>
+                            )}
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
                                 disabled={savingSlot}
-                                onClick={() => handleSaveMyHours(evt.id)}
+                                onClick={() => handleSaveMyHours(evt)}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
                               >
                                 <Save className="w-3.5 h-3.5" />
@@ -533,35 +665,110 @@ export function CoachPopUpEventsTab({
           className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
         >
           <h3 className="font-display font-bold text-base text-slate-900">
-            Host a Pop-Up Clinic
+            Host a Travel Trip or Pop-Up Clinic
           </h3>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Clinic / Event Name *
+              Event / Travel Trip Name *
             </label>
             <input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Frederick, MD Holiday Clinic"
+              placeholder="e.g., Frederick, MD Travel Lessons"
               className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm"
             />
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Clinic Date *
-            </label>
-            <input
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-            />
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Date (or Start Date) *
+              </label>
+              <input
+                type="date"
+                required
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                End Date (Optional)
+              </label>
+              <input
+                type="date"
+                min={date || undefined}
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+              />
+            </div>
           </div>
+
+          {/* Optional extra non-consecutive dates */}
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={extraDateInput}
+                onChange={(e) => setExtraDateInput(e.target.value)}
+                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (extraDateInput && !extraDates.includes(extraDateInput)) {
+                    setExtraDates((prev) => [...prev, extraDateInput].sort());
+                    setExtraDateInput("");
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
+              >
+                + Add Day
+              </button>
+            </div>
+            {computedSelectedDates.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {computedSelectedDates.map((d) => (
+                  <span
+                    key={d}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-semibold"
+                  >
+                    {formatShortDate(d)}
+                    {extraDates.includes(d) && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExtraDates((prev) => prev.filter((x) => x !== d))
+                        }
+                        className="text-brand-500 hover:text-brand-900 ml-0.5"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <label className="flex items-start gap-2.5 rounded-xl bg-amber-50/70 border border-amber-200/80 p-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={overrideWeeklyAvailability}
+              onChange={(e) => setOverrideWeeklyAvailability(e.target.checked)}
+              className="mt-0.5 rounded border-amber-400 text-brand-600 focus:ring-brand-500"
+            />
+            <span className="text-xs text-amber-950 leading-snug">
+              <strong>Replace normal weekly availability on these dates</strong>{" "}
+              — automatically blocks your regular home-gym hours so you can&apos;t
+              be double-booked while traveling.
+            </span>
+          </label>
 
           <div className="grid grid-cols-2 gap-3">
             <div>

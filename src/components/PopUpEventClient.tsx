@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Coach, PopUpEvent, Service } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
-import { formatTime12h } from "@/lib/availability";
+import { formatTime12h, getPopUpCoachWindowForDate, getPopUpEventDates } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 import { CoachAvatar } from "./CoachAvatar";
 
@@ -30,6 +30,7 @@ interface EventCoachEntry {
   coach: Coach;
   startTime: string;
   endTime: string;
+  dayWindows?: Record<string, { startTime: string; endTime: string }>;
   services: Service[];
 }
 
@@ -41,6 +42,16 @@ function formatLongDate(isoDate: string): string {
     month: "long",
     day: "numeric",
     year: "numeric",
+  });
+}
+
+function formatShortTabDate(isoDate: string): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
   });
 }
 
@@ -58,6 +69,11 @@ export function PopUpEventClient({
   const [joining, setJoining] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
+
+  const eventDates = getPopUpEventDates(event);
+  const [selectedDate, setSelectedDate] = useState<string>(
+    eventDates[0] || event.date
+  );
 
   const [slotsByCoach, setSlotsByCoach] = useState<Record<string, SlotItem[]>>(
     {}
@@ -86,7 +102,7 @@ export function PopUpEventClient({
         )}&locationId=${encodeURIComponent(
           event.locationId
         )}&duration=${duration}&date=${encodeURIComponent(
-          event.date
+          selectedDate
         )}&eventId=${encodeURIComponent(event.id)}`
       )
         .then((r) => (r.ok ? r.json() : null))
@@ -100,7 +116,7 @@ export function PopUpEventClient({
         })
         .catch(() => {});
     });
-  }, [entries, event.id, event.locationId, event.date, selectedServiceByCoach]);
+  }, [entries, event.id, event.locationId, selectedDate, selectedServiceByCoach]);
 
   async function handleJoinAsCoCoach() {
     setJoining(true);
@@ -200,7 +216,9 @@ export function PopUpEventClient({
       <div className="bg-brand-950 text-white rounded-3xl p-6 sm:p-9 shadow-elevated space-y-4">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-500/20 border border-brand-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider">
           <Sparkles className="w-3.5 h-3.5" />
-          Multi-Coach Pop-Up Clinic · No Booking Fees
+          {entries.length > 1
+            ? "Multi-Coach Pop-Up Clinic · No Booking Fees"
+            : "Pop-Up / Travel Lessons · No Booking Fees"}
         </span>
         <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight">
           {event.title}
@@ -208,7 +226,11 @@ export function PopUpEventClient({
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-200">
           <span className="inline-flex items-center gap-1.5 font-semibold text-white">
             <Calendar className="w-4 h-4 text-sky-300" />
-            {formatLongDate(event.date)}
+            {eventDates.length > 1
+              ? `${formatShortTabDate(eventDates[0])} – ${formatShortTabDate(
+                  eventDates[eventDates.length - 1]
+                )} (${eventDates.length} days)`
+              : formatLongDate(event.date)}
           </span>
           <a
             href={mapsUrl}
@@ -229,6 +251,34 @@ export function PopUpEventClient({
           </p>
         )}
       </div>
+
+      {/* Multi-Day Date Selector Tabs */}
+      {eventDates.length > 1 && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2">
+            Select a Date
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {eventDates.map((dStr) => {
+              const active = dStr === selectedDate;
+              return (
+                <button
+                  key={dStr}
+                  type="button"
+                  onClick={() => setSelectedDate(dStr)}
+                  className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-all ${
+                    active
+                      ? "bg-brand-600 border-brand-600 text-white shadow-sm"
+                      : "bg-slate-50 border-slate-200 text-slate-700 hover:border-brand-300"
+                  }`}
+                >
+                  {formatShortTabDate(dStr)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Participating Coaches & Live Open Time Slots */}
       <div className="space-y-4">
@@ -272,8 +322,15 @@ export function PopUpEventClient({
                       </p>
                       <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 text-slate-400" />
-                        Clinic Hours: {formatTime12h(entry.startTime)} –{" "}
-                        {formatTime12h(entry.endTime)} ET
+                        {(() => {
+                          const win = getPopUpCoachWindowForDate(
+                            entry,
+                            selectedDate
+                          );
+                          return `Hours: ${formatTime12h(
+                            win.startTime
+                          )} – ${formatTime12h(win.endTime)} ET`;
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -315,13 +372,13 @@ export function PopUpEventClient({
                   {/* Open Time Pills */}
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                      Open Times on {event.date}
+                      Open Times on {formatShortTabDate(selectedDate)}
                     </p>
                     {openSlots.length === 0 ? (
                       <p className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/80">
                         {slots.length === 0
                           ? "Loading open slots..."
-                          : "All clinic slots are booked for this coach."}
+                          : "All clinic slots are booked for this coach on this day."}
                       </p>
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
@@ -335,7 +392,7 @@ export function PopUpEventClient({
                             )}&location=${encodeURIComponent(
                               event.locationId
                             )}&date=${encodeURIComponent(
-                              event.date
+                              selectedDate
                             )}&event=${encodeURIComponent(event.id)}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-semibold transition-colors"
                           >
@@ -356,7 +413,7 @@ export function PopUpEventClient({
                     )}&location=${encodeURIComponent(
                       event.locationId
                     )}&date=${encodeURIComponent(
-                      event.date
+                      selectedDate
                     )}&event=${encodeURIComponent(event.id)}`}
                     className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
                   >

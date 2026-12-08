@@ -6,8 +6,15 @@ import {
   dbGetPopUpEvent,
   dbGetServiceById,
   dbListBookings,
+  dbListPopUpEvents,
 } from "@/lib/supabaseDb";
-import { addMinutes, getAvailableSlots } from "@/lib/availability";
+import {
+  addMinutes,
+  getAvailableSlots,
+  getCoachPopUpOverrideDates,
+  getPopUpCoachWindowForDate,
+  getPopUpEventDates,
+} from "@/lib/availability";
 import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
 import { sendBookingEmails } from "@/lib/email";
 import { Booking } from "@/lib/types";
@@ -101,20 +108,31 @@ export async function POST(request: NextRequest) {
       Math.max(1, Math.round(Number(body.repeatWeeks) || 1))
     );
 
-    const [existingBookings, externalBusyBlocks, popupEvent] =
+    const [existingBookings, externalBusyBlocks, popupEvent, allPopUpEvents] =
       await Promise.all([
         dbListBookings(),
         fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
         body.eventId ? dbGetPopUpEvent(body.eventId) : Promise.resolve(undefined),
+        body.eventId ? Promise.resolve([]) : dbListPopUpEvents(),
       ]);
 
     const popupCoachSlot = popupEvent?.coaches.find(
       (c) => c.coachId === coach.id && c.active
     );
+    const popupDates = popupEvent ? getPopUpEventDates(popupEvent) : [];
+    const popupBookingDate =
+      popupEvent && popupDates.includes(body.date)
+        ? body.date
+        : popupEvent
+        ? popupDates[0] || popupEvent.date
+        : body.date;
     const effectiveWeeks = popupEvent ? 1 : requestedWeeks;
+    const popUpBlockedDates = popupEvent
+      ? []
+      : getCoachPopUpOverrideDates(coach.id, allPopUpEvents);
 
     const candidateDates = Array.from({ length: effectiveWeeks }, (_, i) =>
-      addDaysIso(popupEvent ? popupEvent.date : body.date, i * 7)
+      addDaysIso(popupBookingDate, i * 7)
     );
 
     const openDates: string[] = [];
@@ -129,11 +147,9 @@ export async function POST(request: NextRequest) {
         durationMinutes: option.durationMinutes,
         existingBookings,
         externalBusyBlocks,
+        popUpBlockedDates,
         overrideWindow: popupCoachSlot
-          ? {
-              startTime: popupCoachSlot.startTime,
-              endTime: popupCoachSlot.endTime,
-            }
+          ? getPopUpCoachWindowForDate(popupCoachSlot, targetDate)
           : undefined,
       });
       const matchedSlot = slots.find(

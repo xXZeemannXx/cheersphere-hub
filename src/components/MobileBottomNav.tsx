@@ -2,29 +2,68 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   Building2,
   CalendarCheck,
   Compass,
   Home,
+  LayoutDashboard,
   User,
 } from "lucide-react";
-
-const TABS = [
-  { href: "/", label: "Home", icon: Home },
-  { href: "/browse", label: "Explore", icon: Compass },
-  { href: "/book", label: "Book", icon: CalendarCheck, primary: true },
-  { href: "/gyms", label: "Gyms", icon: Building2 },
-  { href: "/account", label: "Account", icon: User },
-];
+import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const [isCoachOrAdmin, setIsCoachOrAdmin] = useState(false);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    function checkUser(user: {
+      email?: string;
+      user_metadata?: Record<string, string>;
+    } | null) {
+      if (!user) {
+        setIsCoachOrAdmin(false);
+        return;
+      }
+      setIsCoachOrAdmin(
+        user.user_metadata?.role === "coach" ||
+          isOwnerAdminEmail(user.email) ||
+          Boolean(getLinkedCoachIdForEmail(user.email))
+      );
+    }
+
+    supabase.auth.getSession().then(({ data }) => {
+      checkUser(data.session?.user ?? null);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      checkUser(session?.user ?? null);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
 
   // Hide bottom tab bar on /book so the sticky booking action bar owns the thumb zone
   if (pathname.startsWith("/book") && !pathname.startsWith("/bookings")) {
     return null;
   }
+
+  const tabs = [
+    { href: "/", label: "Home", icon: Home },
+    { href: "/browse", label: "Explore", icon: Compass },
+    { href: "/book", label: "Book", icon: CalendarCheck, primary: true },
+    { href: "/gyms", label: "Gyms", icon: Building2 },
+    isCoachOrAdmin
+      ? { href: "/dashboard", label: "Coach Hub", icon: LayoutDashboard }
+      : { href: "/account", label: "Account", icon: User },
+  ];
 
   return (
     <nav
@@ -32,7 +71,7 @@ export function MobileBottomNav() {
       className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(15,23,42,0.05)] pb-[env(safe-area-inset-bottom)]"
     >
       <div className="grid grid-cols-5 h-12 px-1">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const active =
             tab.href === "/"

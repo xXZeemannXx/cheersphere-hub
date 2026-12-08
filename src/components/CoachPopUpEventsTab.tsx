@@ -221,55 +221,44 @@ export function CoachPopUpEventsTab({
         </button>
 
         {showGuide && (
-          <div className="px-4 pb-4 pt-2 border-t border-brand-200/60 space-y-3 text-xs text-slate-700 leading-relaxed">
+          <div className="px-4 pb-4 pt-2.5 border-t border-brand-200/60 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
             <div>
               <p className="font-bold text-slate-900 mb-1">
-                For the Event Host (Creating a Clinic):
+                Host a Clinic (3 Steps)
               </p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>
-                  Fill out <strong>Host a Pop-Up Clinic</strong> on the right
-                  with the clinic title, exact date (e.g., Dec 19), and gym
-                  address — this <strong>never</strong> affects your normal
-                  weekly gym schedule.
+                  Enter the <strong>clinic name, date, and gym address</strong>{" "}
+                  on the right (never changes your normal weekly schedule).
                 </li>
                 <li>
-                  Check off any existing CheerSphere coaches joining you (e.g.,
-                  Antonella &amp; Teddy) and set default clinic start/end times.
+                  Check off co-coaches already on CheerSphere — or tap{" "}
+                  <strong>Copy Co-Coach Invite Link</strong> later to invite new
+                  coaches.
                 </li>
                 <li>
-                  Tap <strong>Create Pop-Up Clinic</strong>. Your clinic
-                  immediately gets <strong>one shareable public link</strong>{" "}
-                  for Instagram bios, stories, and flyers.
-                </li>
-                <li>
-                  Inviting a coach who isn&apos;t on CheerSphere yet? Tap{" "}
-                  <strong>Copy Co-Coach Invite Link</strong> and text it to
-                  them — once they create their free Coach account and tap Join,
-                  they&apos;re automatically added to the event!
+                  Tap <strong>Create Pop-Up Clinic</strong>, then tap{" "}
+                  <strong>Copy Parent Booking Link</strong> for IG &amp; flyers.
                 </li>
               </ol>
             </div>
             <div>
               <p className="font-bold text-slate-900 mb-1">
-                For Co-Coaches (Managing Your Own Times &amp; Bookings):
+                Co-Coaches (Edit Your Own Times)
               </p>
               <ol className="list-decimal list-inside space-y-1">
                 <li>
-                  Open your <strong>Coach Hub → Pop-Up Events</strong> tab —
-                  any clinic you&apos;re part of appears automatically.
+                  Open <strong>Coach Hub → Pop-Up Events</strong> — your invited
+                  clinics appear automatically.
                 </li>
                 <li>
-                  Tap <strong>Edit My Hours</strong> on the clinic to customize
-                  your own start/end time using the alarm-clock picker (you can
-                  only edit your own hours, never another coach&apos;s).
+                  Tap <strong>Edit My Hours</strong> to adjust your own start
+                  &amp; end times (only changes your slots).
                 </li>
                 <li>
-                  Make sure your lessons &amp; prices are set in{" "}
-                  <strong>My Lessons &amp; Pricing</strong> — athletes who book
-                  you on the clinic page route straight into your{" "}
+                  Athlete bookings route straight to your{" "}
                   <strong>Schedule &amp; Bookings</strong>, confirmation emails,
-                  and synced phone calendar!
+                  and synced phone calendar.
                 </li>
               </ol>
             </div>

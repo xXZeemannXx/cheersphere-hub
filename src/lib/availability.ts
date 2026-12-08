@@ -53,6 +53,8 @@ export interface AvailableSlot {
   endTime: string; // HH:mm
   label: string; // e.g. "4:00 PM"
   available: boolean;
+  spotsTotal?: number;
+  spotsRemaining?: number;
 }
 
 export function formatTime12h(time24: string): string {
@@ -101,6 +103,7 @@ export function getAvailableSlots(params: {
   externalBusyBlocks?: ExternalBusyBlock[];
   overrideWindow?: { startTime: string; endTime: string };
   popUpBlockedDates?: string[];
+  slotCapacity?: number;
 }): AvailableSlot[] {
   const {
     coach,
@@ -111,6 +114,7 @@ export function getAvailableSlots(params: {
     externalBusyBlocks = [],
     overrideWindow,
     popUpBlockedDates = [],
+    slotCapacity = 1,
   } = params;
 
   // Respect coach Time Off / Blocked Dates AND Travel / Pop-Up Event date overrides
@@ -208,11 +212,14 @@ export function getAvailableSlots(params: {
       const slotStartDate = new Date(year, month - 1, day, h, m);
       const meetsLeadTime = slotStartDate >= leadTimeCutoff;
 
-      const overlapsBooking = activeBookings.some((b) => {
+      const overlappingCount = activeBookings.filter((b) => {
         const bStart = toMinutes(b.startTime);
         const bEnd = toMinutes(b.endTime);
         return cursor < bEnd && cursor + durationMinutes > bStart;
-      });
+      }).length;
+
+      const spotsTotal = Math.max(1, slotCapacity);
+      const spotsRemaining = Math.max(0, spotsTotal - overlappingCount);
 
       const overlapsExternal = externalBusyToday.some(
         (b) => cursor < b.endMin && cursor + durationMinutes > b.startMin
@@ -222,7 +229,9 @@ export function getAvailableSlots(params: {
         startTime,
         endTime,
         label: formatTime12h(startTime),
-        available: meetsLeadTime && !overlapsBooking && !overlapsExternal,
+        available: meetsLeadTime && spotsRemaining > 0 && !overlapsExternal,
+        spotsTotal,
+        spotsRemaining,
       });
     }
   }

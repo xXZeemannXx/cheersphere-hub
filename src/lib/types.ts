@@ -187,10 +187,23 @@ export interface PopUpCoachSlot {
   active: boolean;
 }
 
+export type PopUpEventFormat =
+  | "private_slots"
+  | "small_group_slots"
+  | "general_admission";
+
 export interface PopUpEvent {
   id: string;
   slug: string;
   title: string;
+  /** Format: 1-on-1 slots (default), small-group class slots (3-4/hr), or general admission clinic */
+  format?: PopUpEventFormat;
+  /** Max athletes per time slot (small_group_slots) or total clinic capacity (general_admission) */
+  maxAthletesPerSlot?: number;
+  /** Slot duration in minutes for small_group_slots (e.g., 60) */
+  slotDurationMinutes?: number;
+  /** Price per athlete in cents for small_group_slots or general_admission */
+  priceCents?: number;
   date: string; // Primary / first date "YYYY-MM-DD"
   /** Full list of dates ("YYYY-MM-DD") for single or multi-day travel/pop-up events */
   dates?: string[];

@@ -19,7 +19,8 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { Coach, GymLocation, PopUpEvent } from "@/lib/types";
+import { Coach, GymLocation, PopUpEvent, PopUpEventFormat } from "@/lib/types";
+import { formatPrice } from "@/lib/data";
 import {
   formatTime12h,
   getPopUpCoachWindowForDate,
@@ -77,6 +78,11 @@ export function CoachPopUpEventsTab({
 
   // Create Pop-Up Clinic / Travel Trip Form State
   const [title, setTitle] = useState("");
+  const [eventFormat, setEventFormat] =
+    useState<PopUpEventFormat>("private_slots");
+  const [maxAthletesPerSlot, setMaxAthletesPerSlot] = useState<string>("4");
+  const [slotDurationMinutes, setSlotDurationMinutes] = useState<string>("60");
+  const [priceDollars, setPriceDollars] = useState<string>("45");
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [extraDates, setExtraDates] = useState<string[]>([]);
@@ -150,11 +156,30 @@ export function CoachPopUpEventsTab({
     }
     setCreating(true);
     try {
+      const parsedPriceCents =
+        eventFormat !== "private_slots"
+          ? Math.round((parseFloat(priceDollars) || 0) * 100)
+          : undefined;
+      if (eventFormat !== "private_slots" && (!parsedPriceCents || parsedPriceCents < 100)) {
+        setFormError("Please enter a valid price per athlete (e.g., 45 or 75).");
+        return;
+      }
+
       const res = await authFetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: title.trim(),
+          format: eventFormat,
+          maxAthletesPerSlot:
+            eventFormat === "private_slots"
+              ? 1
+              : Math.max(1, parseInt(maxAthletesPerSlot, 10) || (eventFormat === "general_admission" ? 30 : 4)),
+          slotDurationMinutes:
+            eventFormat === "small_group_slots"
+              ? parseInt(slotDurationMinutes, 10) || 60
+              : undefined,
+          priceCents: parsedPriceCents,
           date: computedSelectedDates[0],
           dates: computedSelectedDates,
           overrideWeeklyAvailability,
@@ -279,46 +304,77 @@ export function CoachPopUpEventsTab({
         </button>
 
         {showGuide && (
-          <div className="px-4 pb-4 pt-2.5 border-t border-brand-200/60 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
-            <div>
-              <p className="font-bold text-slate-900 mb-1">
-                Host a Clinic (3 Steps)
-              </p>
-              <ol className="list-decimal list-inside space-y-1">
-                <li>
-                  Enter the <strong>clinic name, date, and gym address</strong>{" "}
-                  on the right (never changes your normal weekly schedule).
-                </li>
-                <li>
-                  Check off co-coaches already on CheerSphere — or tap{" "}
-                  <strong>Copy Co-Coach Invite Link</strong> later to invite new
-                  coaches.
-                </li>
-                <li>
-                  Tap <strong>Create Pop-Up Clinic</strong>, then tap{" "}
-                  <strong>Copy Parent Booking Link</strong> for IG &amp; flyers.
-                </li>
-              </ol>
+          <div className="px-4 pb-4 pt-2.5 border-t border-brand-200/60 space-y-3 text-xs text-slate-700 leading-relaxed">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
+                <p className="font-bold text-brand-900">1-on-1 Lesson Slots</p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Single athlete per time slot using each coach&apos;s own
+                  lessons &amp; rates (great for travel trips &amp; multi-coach
+                  privates).
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
+                <p className="font-bold text-brand-900">
+                  Small-Group Class Slots
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  3–4 athletes per hour slot. Shows live{" "}
+                  <strong>spots left</strong> per time slot at your set price.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
+                <p className="font-bold text-brand-900">
+                  General Admission Clinic
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  One shared 2–3 hr clinic block with flat price &amp; total
+                  spot cap — all co-coaches listed as clinic staff.
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="font-bold text-slate-900 mb-1">
-                Co-Coaches (Edit Your Own Times)
-              </p>
-              <ol className="list-decimal list-inside space-y-1">
-                <li>
-                  Open <strong>Coach Hub → Pop-Up Events</strong> — your invited
-                  clinics appear automatically.
-                </li>
-                <li>
-                  Tap <strong>Edit My Hours</strong> to adjust your own start
-                  &amp; end times (only changes your slots).
-                </li>
-                <li>
-                  Athlete bookings route straight to your{" "}
-                  <strong>Schedule &amp; Bookings</strong>, confirmation emails,
-                  and synced phone calendar.
-                </li>
-              </ol>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <p className="font-bold text-slate-900 mb-1">
+                  Host Setup (3 Steps)
+                </p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>
+                    Pick your <strong>Event Format</strong>, name,{" "}
+                    <strong>1 or multiple dates</strong>, and gym address
+                    (auto-blocks regular home-gym hours while traveling).
+                  </li>
+                  <li>
+                    Optionally add co-coaches now — or tap{" "}
+                    <strong>Copy Co-Coach Invite Link</strong> later.
+                  </li>
+                  <li>
+                    Tap <strong>Create Pop-Up Event</strong>, then tap{" "}
+                    <strong>Copy Parent Booking Link</strong> for IG &amp;
+                    flyers.
+                  </li>
+                </ol>
+              </div>
+              <div>
+                <p className="font-bold text-slate-900 mb-1">
+                  Co-Coaches (Edit Your Own Times)
+                </p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>
+                    Tap <strong>Coach Hub</strong> (bottom bar or top menu) →{" "}
+                    <strong>Pop-Up Events</strong>.
+                  </li>
+                  <li>
+                    Tap <strong>Edit My Hours</strong> to customize your hours
+                    (even different hours per day on multi-day trips).
+                  </li>
+                  <li>
+                    All signups route to <strong>Schedule &amp; Bookings</strong>,
+                    send confirmation emails, and sync to your phone calendar.
+                  </li>
+                </ol>
+              </div>
             </div>
           </div>
         )}
@@ -385,6 +441,27 @@ export function CoachPopUpEventsTab({
                             </span>
                             <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
                               {isHost ? "Event Host" : "Co-Coach"}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                              {evt.format === "general_admission"
+                                ? `General Admission · ${
+                                    evt.maxAthletesPerSlot || 30
+                                  } spots${
+                                    evt.priceCents
+                                      ? ` · ${formatPrice(evt.priceCents)}`
+                                      : ""
+                                  }`
+                                : evt.format === "small_group_slots"
+                                ? `Small-Group · ${
+                                    evt.maxAthletesPerSlot || 4
+                                  }/slot (${
+                                    evt.slotDurationMinutes || 60
+                                  }m)${
+                                    evt.priceCents
+                                      ? ` · ${formatPrice(evt.priceCents)}`
+                                      : ""
+                                  }`
+                                : "1-on-1 Lesson Slots"}
                             </span>
                             {blocksHomeHours && (
                               <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
@@ -667,6 +744,143 @@ export function CoachPopUpEventsTab({
           <h3 className="font-display font-bold text-base text-slate-900">
             Host a Travel Trip or Pop-Up Clinic
           </h3>
+
+          {/* 3-Format Selector */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Event Format *
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                {
+                  id: "private_slots" as PopUpEventFormat,
+                  label: "1-on-1 Slots",
+                  sub: "1 athlete / slot",
+                },
+                {
+                  id: "small_group_slots" as PopUpEventFormat,
+                  label: "Small-Group",
+                  sub: "3–4 / hour",
+                },
+                {
+                  id: "general_admission" as PopUpEventFormat,
+                  label: "Gen Admission",
+                  sub: "1 shared clinic",
+                },
+              ].map((opt) => {
+                const active = eventFormat === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setEventFormat(opt.id);
+                      if (opt.id === "small_group_slots") {
+                        setMaxAthletesPerSlot("4");
+                        setPriceDollars("45");
+                      } else if (opt.id === "general_admission") {
+                        setMaxAthletesPerSlot("30");
+                        setPriceDollars("75");
+                      }
+                    }}
+                    className={`rounded-xl border px-2 py-2 text-left transition-all ${
+                      active
+                        ? "bg-brand-600 border-brand-600 text-white shadow-sm"
+                        : "bg-slate-50 border-slate-200 text-slate-700 hover:border-brand-300"
+                    }`}
+                  >
+                    <span className="block text-xs font-bold leading-tight">
+                      {opt.label}
+                    </span>
+                    <span
+                      className={`block text-[10px] mt-0.5 leading-tight ${
+                        active ? "text-sky-100" : "text-slate-500"
+                      }`}
+                    >
+                      {opt.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {eventFormat === "small_group_slots" && (
+            <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-indigo-950 mb-1">
+                  Athletes/Slot
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={25}
+                  value={maxAthletesPerSlot}
+                  onChange={(e) => setMaxAthletesPerSlot(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-indigo-950 mb-1">
+                  Slot Length
+                </label>
+                <select
+                  value={slotDurationMinutes}
+                  onChange={(e) => setSlotDurationMinutes(e.target.value)}
+                  className="w-full px-2 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                >
+                  <option value="30">30 min</option>
+                  <option value="45">45 min</option>
+                  <option value="60">60 min</option>
+                  <option value="90">90 min</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-indigo-950 mb-1">
+                  Price ($/ea)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  step={1}
+                  value={priceDollars}
+                  onChange={(e) => setPriceDollars(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-white text-xs"
+                />
+              </div>
+            </div>
+          )}
+
+          {eventFormat === "general_admission" && (
+            <div className="rounded-xl bg-emerald-50/70 border border-emerald-200 p-3 grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-emerald-950 mb-1">
+                  Total Clinic Spots
+                </label>
+                <input
+                  type="number"
+                  min={2}
+                  max={500}
+                  value={maxAthletesPerSlot}
+                  onChange={(e) => setMaxAthletesPerSlot(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-emerald-950 mb-1">
+                  Flat Price ($/Athlete)
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  step={1}
+                  value={priceDollars}
+                  onChange={(e) => setPriceDollars(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs"
+                />
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

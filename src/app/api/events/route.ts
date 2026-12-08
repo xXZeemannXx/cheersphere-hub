@@ -11,7 +11,12 @@ import {
   dbUpsertPopUpEvent,
 } from "@/lib/supabaseDb";
 import { geocodeLocation } from "@/lib/importer";
-import { GymLocation, PopUpCoachSlot, PopUpEvent } from "@/lib/types";
+import {
+  GymLocation,
+  PopUpCoachSlot,
+  PopUpEvent,
+  PopUpEventFormat,
+} from "@/lib/types";
 
 function slugify(text: string): string {
   return text
@@ -60,6 +65,10 @@ export async function POST(request: NextRequest) {
 
     const body = (await request.json()) as {
       title?: string;
+      format?: PopUpEventFormat;
+      maxAthletesPerSlot?: number;
+      slotDurationMinutes?: number;
+      priceCents?: number;
       date?: string; // YYYY-MM-DD
       dates?: string[]; // Optional multi-day YYYY-MM-DD list
       overrideWeeklyAvailability?: boolean;
@@ -176,10 +185,40 @@ export async function POST(request: NextRequest) {
       .slice(2, 5)}`;
     const inviteCode = Math.random().toString(36).slice(2, 10);
 
+    const format: PopUpEventFormat =
+      body.format === "small_group_slots" || body.format === "general_admission"
+        ? body.format
+        : "private_slots";
+    const maxAthletesPerSlot =
+      format === "private_slots"
+        ? 1
+        : Math.max(
+            1,
+            Math.min(
+              500,
+              Math.round(
+                Number(body.maxAthletesPerSlot) ||
+                  (format === "general_admission" ? 30 : 4)
+              )
+            )
+          );
+    const slotDurationMinutes =
+      format === "small_group_slots"
+        ? Math.max(15, Math.min(240, Math.round(Number(body.slotDurationMinutes) || 60)))
+        : undefined;
+    const priceCents =
+      format !== "private_slots" && Number(body.priceCents) > 0
+        ? Math.round(Number(body.priceCents))
+        : undefined;
+
     const newEvent: PopUpEvent = {
       id,
       slug,
       title: body.title.trim(),
+      format,
+      maxAthletesPerSlot,
+      slotDurationMinutes,
+      priceCents,
       date: primaryDate,
       dates: normalizedDates,
       overrideWeeklyAvailability: body.overrideWeeklyAvailability !== false,

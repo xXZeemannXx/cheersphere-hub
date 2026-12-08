@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Calendar,
@@ -12,6 +12,8 @@ import {
   MapPin,
   Sparkles,
   UserPlus,
+  Users,
+  X,
 } from "lucide-react";
 import { Coach, PopUpEvent, Service } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
@@ -24,6 +26,8 @@ interface SlotItem {
   endTime: string;
   label: string;
   available: boolean;
+  spotsTotal?: number;
+  spotsRemaining?: number;
 }
 
 interface EventCoachEntry {
@@ -62,9 +66,11 @@ export function PopUpEventClient({
   event: PopUpEvent;
   entries: EventCoachEntry[];
 }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const inviteCode = searchParams.get("invite") || "";
   const isValidInvite = Boolean(inviteCode && inviteCode === event.inviteCode);
+  const eventFormat = event.format || "private_slots";
 
   const [joining, setJoining] = useState(false);
   const [joinMsg, setJoinMsg] = useState<string | null>(null);
@@ -74,6 +80,68 @@ export function PopUpEventClient({
   const [selectedDate, setSelectedDate] = useState<string>(
     eventDates[0] || event.date
   );
+
+  // Quick 1-step registration state for General Admission & Small-Group Class Slots
+  const [quickRegTarget, setQuickRegTarget] = useState<{
+    coach: Coach;
+    startTime: string;
+    endTime: string;
+    label: string;
+  } | null>(null);
+  const [athleteName, setAthleteName] = useState("");
+  const [athleteAge, setAthleteAge] = useState("13");
+  const [athleteLevel, setAthleteLevel] = useState("Level 3");
+  const [parentName, setParentName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [notes, setNotes] = useState("");
+  const [guardianAttested, setGuardianAttested] = useState(true);
+  const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
+  const [submittingReg, setSubmittingReg] = useState(false);
+  const [regError, setRegError] = useState<string | null>(null);
+
+  async function handleQuickRegister(e: React.FormEvent) {
+    e.preventDefault();
+    if (!quickRegTarget) return;
+    setRegError(null);
+    setSubmittingReg(true);
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serviceId: `popup_${event.id}`,
+          optionId: `popup_opt_${event.id}`,
+          coachId: quickRegTarget.coach.id,
+          locationId: event.locationId,
+          date: selectedDate,
+          startTime: quickRegTarget.startTime,
+          eventId: event.id,
+          athleteName: athleteName.trim(),
+          athleteAge: Number(athleteAge) || 13,
+          athleteLevel,
+          parentName: parentName.trim() || undefined,
+          contactEmail: contactEmail.trim(),
+          contactPhone: contactPhone.trim(),
+          notes: notes.trim() || undefined,
+          guardianAttested,
+          waiverAcknowledged,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRegError(data.error || "Could not complete registration.");
+        return;
+      }
+      if (data.bookingId) {
+        router.push(`/booking/${data.bookingId}`);
+      }
+    } catch {
+      setRegError("Network error while reserving your spot. Please try again.");
+    } finally {
+      setSubmittingReg(false);
+    }
+  }
 
   const [slotsByCoach, setSlotsByCoach] = useState<Record<string, SlotItem[]>>(
     {}
@@ -94,7 +162,10 @@ export function PopUpEventClient({
         selectedServiceByCoach[entry.coach.id] || entry.services[0]?.id;
       const svc =
         entry.services.find((s) => s.id === svcId) || entry.services[0];
-      const duration = svc?.options?.[0]?.durationMinutes || 60;
+      const duration =
+        eventFormat === "small_group_slots"
+          ? event.slotDurationMinutes || 60
+          : svc?.options?.[0]?.durationMinutes || 60;
 
       fetch(
         `/api/availability?coachId=${encodeURIComponent(
@@ -116,7 +187,15 @@ export function PopUpEventClient({
         })
         .catch(() => {});
     });
-  }, [entries, event.id, event.locationId, selectedDate, selectedServiceByCoach]);
+  }, [
+    entries,
+    event.id,
+    event.locationId,
+    event.slotDurationMinutes,
+    eventFormat,
+    selectedDate,
+    selectedServiceByCoach,
+  ]);
 
   async function handleJoinAsCoCoach() {
     setJoining(true);
@@ -216,7 +295,13 @@ export function PopUpEventClient({
       <div className="bg-brand-950 text-white rounded-3xl p-6 sm:p-9 shadow-elevated space-y-4">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-500/20 border border-brand-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider">
           <Sparkles className="w-3.5 h-3.5" />
-          {entries.length > 1
+          {eventFormat === "general_admission"
+            ? "General Admission Clinic · No Booking Fees"
+            : eventFormat === "small_group_slots"
+            ? `Small-Group Class Slots (Up to ${
+                event.maxAthletesPerSlot || 4
+              }/Slot) · No Booking Fees`
+            : entries.length > 1
             ? "Multi-Coach Pop-Up Clinic · No Booking Fees"
             : "Pop-Up / Travel Lessons · No Booking Fees"}
         </span>
@@ -280,152 +365,508 @@ export function PopUpEventClient({
         </div>
       )}
 
-      {/* Participating Coaches & Live Open Time Slots */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
-            Choose a Coach &amp; Time Slot ({entries.length})
-          </h2>
-          <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-            Pay Coach Directly
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {entries.map((entry) => {
-            const activeSvcId =
-              selectedServiceByCoach[entry.coach.id] || entry.services[0]?.id;
-            const activeSvc =
-              entry.services.find((s) => s.id === activeSvcId) ||
-              entry.services[0];
-            const slots = slotsByCoach[entry.coach.id] || [];
-            const openSlots = slots.filter((s) => s.available);
+      {/* GENERAL ADMISSION CLINIC REGISTRATION VIEW */}
+      {eventFormat === "general_admission" ? (
+        <div className="space-y-6">
+          {(() => {
+            const hostEntry =
+              entries.find((e) => e.coach.id === event.hostCoachId) ||
+              entries[0];
+            const gaSlot = hostEntry
+              ? slotsByCoach[hostEntry.coach.id]?.[0]
+              : undefined;
+            const win = hostEntry
+              ? getPopUpCoachWindowForDate(hostEntry, selectedDate)
+              : { startTime: "10:00", endTime: "13:00" };
+            const totalSpots =
+              gaSlot?.spotsTotal ?? event.maxAthletesPerSlot ?? 30;
+            const spotsLeft = gaSlot?.spotsRemaining ?? totalSpots;
+            const pctFilled = Math.min(
+              100,
+              Math.round(((totalSpots - spotsLeft) / Math.max(1, totalSpots)) * 100)
+            );
+            const priceCents = event.priceCents || 7500;
 
             return (
-              <div
-                key={entry.coach.id}
-                className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-4 flex flex-col justify-between"
-              >
-                <div className="space-y-3.5">
-                  <div className="flex items-start gap-3.5">
-                    <CoachAvatar
-                      coach={entry.coach}
-                      size="md"
-                      shape="rounded"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-display font-extrabold text-lg text-slate-900 truncate">
-                        {entry.coach.name}
-                      </h3>
-                      <p className="text-xs font-semibold text-brand-600 truncate">
-                        {entry.coach.role}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
-                        {(() => {
-                          const win = getPopUpCoachWindowForDate(
-                            entry,
-                            selectedDate
-                          );
-                          return `Hours: ${formatTime12h(
-                            win.startTime
-                          )} – ${formatTime12h(win.endTime)} ET`;
-                        })()}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Lesson Selector for this Coach */}
-                  {entry.services.length > 0 && (
-                    <div>
-                      <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                        Lesson Type
-                      </label>
-                      <div className="flex flex-wrap gap-1.5">
-                        {entry.services.map((svc) => {
-                          const selected = svc.id === activeSvc?.id;
-                          return (
-                            <button
-                              key={svc.id}
-                              type="button"
-                              onClick={() =>
-                                setSelectedServiceByCoach((prev) => ({
-                                  ...prev,
-                                  [entry.coach.id]: svc.id,
-                                }))
-                              }
-                              className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                                selected
-                                  ? "bg-brand-600 border-brand-600 text-white"
-                                  : "bg-slate-50 border-slate-200 text-slate-700 hover:border-brand-300"
-                              }`}
-                            >
-                              {svc.title} (
-                              {formatPrice(svc.options[0]?.priceCents || 8000)})
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Open Time Pills */}
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
-                      Open Times on {formatShortTabDate(selectedDate)}
+              <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                      <Users className="w-3.5 h-3.5" />
+                      {spotsLeft > 0
+                        ? `${spotsLeft} of ${totalSpots} spots left`
+                        : "Clinic Full"}
+                    </span>
+                    <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+                      General Admission · {formatShortTabDate(selectedDate)}
+                    </h2>
+                    <p className="text-sm text-slate-600 flex items-center gap-1.5">
+                      <Clock className="w-4 h-4 text-brand-500" />
+                      {formatTime12h(win.startTime)} –{" "}
+                      {formatTime12h(win.endTime)} ET
                     </p>
-                    {openSlots.length === 0 ? (
-                      <p className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/80">
-                        {slots.length === 0
-                          ? "Loading open slots..."
-                          : "All clinic slots are booked for this coach on this day."}
-                      </p>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {openSlots.map((slot) => (
-                          <Link
-                            key={slot.startTime}
-                            href={`/book?coach=${encodeURIComponent(
-                              entry.coach.id
-                            )}&service=${encodeURIComponent(
-                              activeSvc?.id || ""
-                            )}&location=${encodeURIComponent(
-                              event.locationId
-                            )}&date=${encodeURIComponent(
-                              selectedDate
-                            )}&event=${encodeURIComponent(event.id)}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-semibold transition-colors"
-                          >
-                            {slot.label}
-                          </Link>
-                        ))}
-                      </div>
-                    )}
+                  </div>
+                  <div className="sm:text-right">
+                    <p className="font-display font-extrabold text-3xl text-slate-900">
+                      {formatPrice(priceCents)}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      per athlete · pay coach directly
+                    </p>
                   </div>
                 </div>
 
-                {activeSvc && (
-                  <Link
-                    href={`/book?coach=${encodeURIComponent(
-                      entry.coach.id
-                    )}&service=${encodeURIComponent(
-                      activeSvc.id
-                    )}&location=${encodeURIComponent(
-                      event.locationId
-                    )}&date=${encodeURIComponent(
-                      selectedDate
-                    )}&event=${encodeURIComponent(event.id)}`}
-                    className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
+                {/* Live Capacity Bar */}
+                <div className="space-y-1.5">
+                  <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-brand-600 transition-all"
+                      style={{ width: `${pctFilled}%` }}
+                    />
+                  </div>
+                </div>
+
+                {hostEntry && (
+                  <button
+                    type="button"
+                    disabled={spotsLeft <= 0}
+                    onClick={() =>
+                      setQuickRegTarget({
+                        coach: hostEntry.coach,
+                        startTime: win.startTime,
+                        endTime: win.endTime,
+                        label: `${formatTime12h(win.startTime)} – ${formatTime12h(
+                          win.endTime
+                        )}`,
+                      })
+                    }
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 text-white text-sm sm:text-base font-bold shadow-sm transition-all"
                   >
-                    Book with {entry.coach.name.split(" ")[0]}
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
+                    {spotsLeft > 0 ? (
+                      <>
+                        Reserve Clinic Spot ({formatPrice(priceCents)})
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    ) : (
+                      "All Clinic Spots Booked"
+                    )}
+                  </button>
                 )}
               </div>
             );
-          })}
+          })()}
+
+          {/* Coaching Staff Roster */}
+          <div className="space-y-3">
+            <h3 className="font-display font-extrabold text-lg text-slate-900">
+              Clinic Coaching Staff ({entries.length})
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+              {entries.map((entry) => (
+                <div
+                  key={entry.coach.id}
+                  className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-4 flex items-center gap-3.5"
+                >
+                  <CoachAvatar coach={entry.coach} size="md" shape="rounded" />
+                  <div className="min-w-0">
+                    <p className="font-display font-extrabold text-base text-slate-900 truncate">
+                      {entry.coach.name}
+                    </p>
+                    <p className="text-xs font-semibold text-brand-600 truncate">
+                      {entry.coach.role}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      ) : (
+        /* Participating Coaches & Live Open Time Slots (1-on-1 & Small-Group) */
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+              {eventFormat === "small_group_slots"
+                ? `Choose a Coach & Class Slot (${entries.length})`
+                : `Choose a Coach & Time Slot (${entries.length})`}
+            </h2>
+            <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+              Pay Coach Directly
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            {entries.map((entry) => {
+              const activeSvcId =
+                selectedServiceByCoach[entry.coach.id] || entry.services[0]?.id;
+              const activeSvc =
+                entry.services.find((s) => s.id === activeSvcId) ||
+                entry.services[0];
+              const slots = slotsByCoach[entry.coach.id] || [];
+              const openSlots = slots.filter((s) => s.available);
+
+              return (
+                <div
+                  key={entry.coach.id}
+                  className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-4 flex flex-col justify-between"
+                >
+                  <div className="space-y-3.5">
+                    <div className="flex items-start gap-3.5">
+                      <CoachAvatar
+                        coach={entry.coach}
+                        size="md"
+                        shape="rounded"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display font-extrabold text-lg text-slate-900 truncate">
+                          {entry.coach.name}
+                        </h3>
+                        <p className="text-xs font-semibold text-brand-600 truncate">
+                          {entry.coach.role}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-slate-400" />
+                          {(() => {
+                            const win = getPopUpCoachWindowForDate(
+                              entry,
+                              selectedDate
+                            );
+                            return `Hours: ${formatTime12h(
+                              win.startTime
+                            )} – ${formatTime12h(win.endTime)} ET`;
+                          })()}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Small-Group summary pill OR 1-on-1 Lesson Selector */}
+                    {eventFormat === "small_group_slots" ? (
+                      <div className="rounded-xl bg-indigo-50/70 border border-indigo-200/80 px-3 py-2 flex items-center justify-between text-xs">
+                        <span className="font-bold text-indigo-950">
+                          Small-Group Class · {event.slotDurationMinutes || 60}{" "}
+                          min · Up to {event.maxAthletesPerSlot || 4} athletes
+                        </span>
+                        <span className="font-extrabold text-indigo-700">
+                          {formatPrice(event.priceCents || 4500)}/ea
+                        </span>
+                      </div>
+                    ) : (
+                      entry.services.length > 0 && (
+                        <div>
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                            Lesson Type
+                          </label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {entry.services.map((svc) => {
+                              const selected = svc.id === activeSvc?.id;
+                              return (
+                                <button
+                                  key={svc.id}
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedServiceByCoach((prev) => ({
+                                      ...prev,
+                                      [entry.coach.id]: svc.id,
+                                    }))
+                                  }
+                                  className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                                    selected
+                                      ? "bg-brand-600 border-brand-600 text-white"
+                                      : "bg-slate-50 border-slate-200 text-slate-700 hover:border-brand-300"
+                                  }`}
+                                >
+                                  {svc.title} (
+                                  {formatPrice(
+                                    svc.options[0]?.priceCents || 8000
+                                  )}
+                                  )
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )
+                    )}
+
+                    {/* Open Time Pills */}
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                        Open Times on {formatShortTabDate(selectedDate)}
+                      </p>
+                      {openSlots.length === 0 ? (
+                        <p className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/80">
+                          {slots.length === 0
+                            ? "Loading open slots..."
+                            : "All clinic slots are booked for this coach on this day."}
+                        </p>
+                      ) : eventFormat === "small_group_slots" ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {openSlots.map((slot) => (
+                            <button
+                              key={slot.startTime}
+                              type="button"
+                              onClick={() =>
+                                setQuickRegTarget({
+                                  coach: entry.coach,
+                                  startTime: slot.startTime,
+                                  endTime: slot.endTime,
+                                  label: `${slot.label} (${
+                                    slot.spotsRemaining ?? 1
+                                  }/${slot.spotsTotal ?? 4} spots left)`,
+                                })
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-600 text-indigo-900 hover:text-white border border-indigo-200 hover:border-indigo-600 text-xs font-semibold transition-colors"
+                            >
+                              <span>{slot.label}</span>
+                              <span className="text-[10px] font-bold opacity-80">
+                                · {slot.spotsRemaining}/{slot.spotsTotal} left
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-1.5">
+                          {openSlots.map((slot) => (
+                            <Link
+                              key={slot.startTime}
+                              href={`/book?coach=${encodeURIComponent(
+                                entry.coach.id
+                              )}&service=${encodeURIComponent(
+                                activeSvc?.id || ""
+                              )}&location=${encodeURIComponent(
+                                event.locationId
+                              )}&date=${encodeURIComponent(
+                                selectedDate
+                              )}&event=${encodeURIComponent(event.id)}`}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-semibold transition-colors"
+                            >
+                              {slot.label}
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {eventFormat === "private_slots" && activeSvc && (
+                    <Link
+                      href={`/book?coach=${encodeURIComponent(
+                        entry.coach.id
+                      )}&service=${encodeURIComponent(
+                        activeSvc.id
+                      )}&location=${encodeURIComponent(
+                        event.locationId
+                      )}&date=${encodeURIComponent(
+                        selectedDate
+                      )}&event=${encodeURIComponent(event.id)}`}
+                      className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
+                    >
+                      Book with {entry.coach.name.split(" ")[0]}
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Quick 1-Step Registration Modal for Small-Group & General Admission */}
+      {quickRegTarget && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-brand-950/60 backdrop-blur-sm p-3 sm:p-6">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+                  {eventFormat === "general_admission"
+                    ? "General Admission Registration"
+                    : "Small-Group Class Spot"}
+                </p>
+                <h3 className="font-display font-extrabold text-lg text-slate-900">
+                  {event.title}
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {formatShortTabDate(selectedDate)} · {quickRegTarget.label} ·{" "}
+                  <strong>
+                    {formatPrice(
+                      event.priceCents ||
+                        (eventFormat === "general_admission" ? 7500 : 4500)
+                    )}
+                  </strong>{" "}
+                  (Pay coach directly)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickRegTarget(null);
+                  setRegError(null);
+                }}
+                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleQuickRegister} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Athlete Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={athleteName}
+                    onChange={(e) => setAthleteName(e.target.value)}
+                    placeholder="Athlete name"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Age *
+                    </label>
+                    <input
+                      type="number"
+                      min={4}
+                      max={30}
+                      required
+                      value={athleteAge}
+                      onChange={(e) => setAthleteAge(e.target.value)}
+                      className="w-full px-2.5 py-2 rounded-xl border border-slate-200 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Level
+                    </label>
+                    <select
+                      value={athleteLevel}
+                      onChange={(e) => setAthleteLevel(e.target.value)}
+                      className="w-full px-2 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+                    >
+                      {[
+                        "Beginner",
+                        "Level 1",
+                        "Level 2",
+                        "Level 3",
+                        "Level 4",
+                        "Level 5",
+                        "Level 6 / Worlds",
+                        "College",
+                      ].map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Parent / Guardian Name
+                  </label>
+                  <input
+                    type="text"
+                    value={parentName}
+                    onChange={(e) => setParentName(e.target.value)}
+                    placeholder="Parent name"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Phone Number *
+                  </label>
+                  <input
+                    type="tel"
+                    required
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="(555) 123-4567"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Email for Confirmation *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={contactEmail}
+                  onChange={(e) => setContactEmail(e.target.value)}
+                  placeholder="parent@email.com"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Skills / Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="e.g., Working on standing tuck / coed toss"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm"
+                />
+              </div>
+
+              {Number(athleteAge) < 18 && (
+                <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={guardianAttested}
+                    onChange={(e) => setGuardianAttested(e.target.checked)}
+                    className="mt-0.5 rounded border-slate-300 text-brand-600"
+                  />
+                  <span>
+                    I confirm I am the parent or legal guardian of this athlete.
+                  </span>
+                </label>
+              )}
+
+              <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  required
+                  checked={waiverAcknowledged}
+                  onChange={(e) => setWaiverAcknowledged(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300 text-brand-600"
+                />
+                <span>
+                  I agree to the gym waiver &amp; understand payment is made
+                  directly to the coach (no CheerSphere booking fees).
+                </span>
+              </label>
+
+              {regError && (
+                <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+                  {regError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submittingReg}
+                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm"
+              >
+                {submittingReg ? "Reserving Your Spot..." : "Confirm My Spot"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

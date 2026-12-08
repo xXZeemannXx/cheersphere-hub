@@ -22,6 +22,7 @@ import { Booking } from "@/lib/types";
 interface ReservationPayload {
   serviceId: string;
   optionId: string;
+  coachId?: string;
   locationId: string;
   date: string;
   startTime: string;
@@ -51,12 +52,81 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as ReservationPayload;
 
-    const service = await dbGetServiceById(body.serviceId);
+    const popupEvent = body.eventId
+      ? await dbGetPopUpEvent(body.eventId)
+      : undefined;
+    const popupFormat = popupEvent?.format || "private_slots";
+
+    // Support direct Pop-Up Event registration for General Admission & Small-Group Class Slots
+    let service = await dbGetServiceById(body.serviceId);
+    let option = service?.options.find((o) => o.id === body.optionId);
+    let resolvedCoachId = service?.coachId || body.coachId || popupEvent?.hostCoachId || "";
+
+    if (popupEvent && (popupFormat === "general_admission" || popupFormat === "small_group_slots")) {
+      const targetCoachId = body.coachId || service?.coachId || popupEvent.hostCoachId;
+      resolvedCoachId = targetCoachId;
+      const defaultDuration =
+        popupFormat === "small_group_slots"
+          ? popupEvent.slotDurationMinutes || 60
+          : 180;
+      const defaultPrice =
+        popupEvent.priceCents ||
+        (popupFormat === "general_admission" ? 7500 : 4500);
+      if (!service) {
+        service = {
+          id: `popup_${popupEvent.id}`,
+          slug: `popup-${popupEvent.slug}`,
+          title:
+            popupFormat === "general_admission"
+              ? `${popupEvent.title} (General Admission)`
+              : `${popupEvent.title} (Small-Group Class)`,
+          category: "Tumbling",
+          coachId: targetCoachId,
+          locationIds: [popupEvent.locationId],
+          shortDescription: popupEvent.description || popupEvent.title,
+          description: popupEvent.description || popupEvent.title,
+          highlights: ["No Booking Fees", "Pay Coach Directly"],
+          level: "All Levels",
+          ageRange: "All Ages",
+          options: [
+            {
+              id: `popup_opt_${popupEvent.id}`,
+              label:
+                popupFormat === "general_admission"
+                  ? "General Admission"
+                  : `${defaultDuration} min Small-Group`,
+              durationMinutes: defaultDuration,
+              priceCents: defaultPrice,
+            },
+          ],
+        };
+      }
+      if (!option) {
+        option = {
+          id: `popup_opt_${popupEvent.id}`,
+          label:
+            popupFormat === "general_admission"
+              ? "General Admission"
+              : `${defaultDuration} min Small-Group`,
+          durationMinutes: defaultDuration,
+          priceCents: defaultPrice,
+        };
+      } else if (popupEvent.priceCents) {
+        option = {
+          ...option,
+          durationMinutes:
+            popupFormat === "small_group_slots"
+              ? popupEvent.slotDurationMinutes || option.durationMinutes
+              : option.durationMinutes,
+          priceCents: popupEvent.priceCents,
+        };
+      }
+    }
+
     if (!service) {
       return NextResponse.json({ error: "Service not found" }, { status: 404 });
     }
 
-    const option = service.options.find((o) => o.id === body.optionId);
     if (!option) {
       return NextResponse.json(
         { error: "Selected duration option not found" },
@@ -64,8 +134,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const coach = await dbGetCoachById(service.coachId);
-    const location = await dbGetLocationById(body.locationId);
+    const coach = await dbGetCoachById(resolvedCoachId || service.coachId);
+    const location = await dbGetLocationById(
+      popupEvent?.locationId || body.locationId
+    );
     if (!coach || !location) {
       return NextResponse.json(
         { error: "Coach or gym location not found" },
@@ -108,12 +180,11 @@ export async function POST(request: NextRequest) {
       Math.max(1, Math.round(Number(body.repeatWeeks) || 1))
     );
 
-    const [existingBookings, externalBusyBlocks, popupEvent, allPopUpEvents] =
+    const [existingBookings, externalBusyBlocks, allPopUpEvents] =
       await Promise.all([
         dbListBookings(),
         fetchExternalBusyBlocks(coach.externalCalendarIcsUrl),
-        body.eventId ? dbGetPopUpEvent(body.eventId) : Promise.resolve(undefined),
-        body.eventId ? Promise.resolve([]) : dbListPopUpEvents(),
+        popupEvent ? Promise.resolve([]) : dbListPopUpEvents(),
       ]);
 
     const popupCoachSlot = popupEvent?.coaches.find(
@@ -137,40 +208,71 @@ export async function POST(request: NextRequest) {
 
     const openDates: string[] = [];
     const skippedDates: string[] = [];
+    let resolvedStartTime = body.startTime;
+    let resolvedEndTime = addMinutes(body.startTime, option.durationMinutes);
 
-    for (let i = 0; i < candidateDates.length; i++) {
-      const targetDate = candidateDates[i];
-      const slots = getAvailableSlots({
-        coach,
-        locationId: location.id,
-        date: targetDate,
-        durationMinutes: option.durationMinutes,
-        existingBookings,
-        externalBusyBlocks,
-        popUpBlockedDates,
-        overrideWindow: popupCoachSlot
-          ? getPopUpCoachWindowForDate(popupCoachSlot, targetDate)
-          : undefined,
-      });
-      const matchedSlot = slots.find(
-        (s) => s.startTime === body.startTime && s.available
-      );
-      if (matchedSlot) {
-        openDates.push(targetDate);
-      } else if (i === 0) {
+    if (popupEvent && popupFormat === "general_admission") {
+      const totalCapacity = Math.max(1, popupEvent.maxAthletesPerSlot || 30);
+      const gaServiceId = `popup_${popupEvent.id}`;
+      const bookedCount = existingBookings.filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.date === popupBookingDate &&
+          b.serviceId === gaServiceId
+      ).length;
+      if (bookedCount >= totalCapacity) {
         return NextResponse.json(
-          {
-            error:
-              "That time slot was just taken or is no longer available. Please pick another time.",
-          },
+          { error: "This clinic is full — all general admission spots are taken." },
           { status: 409 }
         );
-      } else {
-        skippedDates.push(targetDate);
+      }
+      const hostSlot =
+        popupCoachSlot || popupEvent.coaches[0] || { startTime: "10:00", endTime: "13:00" };
+      const win = getPopUpCoachWindowForDate(hostSlot, popupBookingDate);
+      resolvedStartTime = win.startTime;
+      resolvedEndTime = win.endTime;
+      openDates.push(popupBookingDate);
+    } else {
+      const slotCapacity =
+        popupEvent && popupFormat === "small_group_slots"
+          ? Math.max(1, popupEvent.maxAthletesPerSlot || 4)
+          : 1;
+
+      for (let i = 0; i < candidateDates.length; i++) {
+        const targetDate = candidateDates[i];
+        const slots = getAvailableSlots({
+          coach,
+          locationId: location.id,
+          date: targetDate,
+          durationMinutes: option.durationMinutes,
+          existingBookings,
+          externalBusyBlocks,
+          popUpBlockedDates,
+          slotCapacity,
+          overrideWindow: popupCoachSlot
+            ? getPopUpCoachWindowForDate(popupCoachSlot, targetDate)
+            : undefined,
+        });
+        const matchedSlot = slots.find(
+          (s) => s.startTime === body.startTime && s.available
+        );
+        if (matchedSlot) {
+          openDates.push(targetDate);
+        } else if (i === 0) {
+          return NextResponse.json(
+            {
+              error:
+                "That time slot was just filled or is no longer available. Please pick another time.",
+            },
+            { status: 409 }
+          );
+        } else {
+          skippedDates.push(targetDate);
+        }
       }
     }
 
-    const endTime = addMinutes(body.startTime, option.durationMinutes);
+    const endTime = resolvedEndTime;
     const normalizedEmail = body.contactEmail.trim().toLowerCase();
     const priorUnpaidFlags = existingBookings.filter(
       (b) =>
@@ -225,7 +327,7 @@ export async function POST(request: NextRequest) {
         locationName: location.name,
         locationAddress: location.address,
         date: targetDate,
-        startTime: body.startTime,
+        startTime: resolvedStartTime,
         endTime,
         athleteName: body.athleteName.trim(),
         athleteAge: Number(body.athleteAge),

@@ -44,6 +44,7 @@ export async function GET(request: NextRequest) {
 
   // If querying slots for a Pop-Up Clinic / Travel Event, use that coach's event hours on its date(s)!
   if (popupEvent) {
+    const format = popupEvent.format || "private_slots";
     const coachSlot = popupEvent.coaches.find(
       (c) => c.coachId === coach.id && c.active
     );
@@ -63,6 +64,73 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    // General Admission Clinic: one shared session per day with total capacity counter
+    if (format === "general_admission") {
+      const totalCapacity = Math.max(1, popupEvent.maxAthletesPerSlot || 30);
+      const gaServiceId = `popup_${popupEvent.id}`;
+      const upcomingDates = eventDates.map((dStr) => {
+        const booked = existingBookings.filter(
+          (b) =>
+            b.status !== "cancelled" &&
+            b.date === dStr &&
+            b.serviceId === gaServiceId
+        ).length;
+        const remaining = Math.max(0, totalCapacity - booked);
+        const [y, m, d] = dStr.split("-").map(Number);
+        const dt = new Date(y, m - 1, d);
+        return {
+          date: dStr,
+          dayLabel: dt.toLocaleDateString("en-US", { weekday: "short" }),
+          monthDay: dt.toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+          }),
+          openCount: remaining,
+        };
+      });
+
+      const activeDate =
+        date && eventDates.includes(date)
+          ? date
+          : upcomingDates.find((d) => d.openCount > 0)?.date || targetDate;
+      const win = getPopUpCoachWindowForDate(coachSlot, activeDate);
+      const bookedActive = existingBookings.filter(
+        (b) =>
+          b.status !== "cancelled" &&
+          b.date === activeDate &&
+          b.serviceId === gaServiceId
+      ).length;
+      const remainingActive = Math.max(0, totalCapacity - bookedActive);
+
+      return NextResponse.json({
+        coachId: coach.id,
+        locationId: popupEvent.locationId,
+        durationMinutes: duration,
+        leadTimeHours: coach.leadTimeHours,
+        upcomingDates: upcomingDates.filter((d) => d.openCount > 0),
+        selectedDate: activeDate,
+        slots: [
+          {
+            startTime: win.startTime,
+            endTime: win.endTime,
+            label: `${win.startTime} – ${win.endTime}`,
+            available: remainingActive > 0,
+            spotsTotal: totalCapacity,
+            spotsRemaining: remainingActive,
+          },
+        ],
+      });
+    }
+
+    const effectiveDuration =
+      format === "small_group_slots"
+        ? popupEvent.slotDurationMinutes || duration
+        : duration;
+    const slotCapacity =
+      format === "small_group_slots"
+        ? Math.max(1, popupEvent.maxAthletesPerSlot || 4)
+        : 1;
+
     const upcomingDates = eventDates
       .map((dStr) => {
         const win = getPopUpCoachWindowForDate(coachSlot, dStr);
@@ -70,10 +138,11 @@ export async function GET(request: NextRequest) {
           coach,
           locationId: popupEvent.locationId,
           date: dStr,
-          durationMinutes: duration,
+          durationMinutes: effectiveDuration,
           existingBookings,
           externalBusyBlocks,
           overrideWindow: win,
+          slotCapacity,
         });
         const openCount = daySlots.filter((s) => s.available).length;
         const [y, m, d] = dStr.split("-").map(Number);
@@ -99,16 +168,17 @@ export async function GET(request: NextRequest) {
       coach,
       locationId: popupEvent.locationId,
       date: activeDate,
-      durationMinutes: duration,
+      durationMinutes: effectiveDuration,
       existingBookings,
       externalBusyBlocks,
       overrideWindow: getPopUpCoachWindowForDate(coachSlot, activeDate),
+      slotCapacity,
     });
 
     return NextResponse.json({
       coachId: coach.id,
       locationId: popupEvent.locationId,
-      durationMinutes: duration,
+      durationMinutes: effectiveDuration,
       leadTimeHours: coach.leadTimeHours,
       upcomingDates,
       selectedDate: activeDate,

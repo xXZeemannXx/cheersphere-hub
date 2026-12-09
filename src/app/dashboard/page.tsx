@@ -62,6 +62,7 @@ import {
 import { formatTime12h, ruleToTime24 } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
+import { GymPicker } from "@/components/GymPicker";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
@@ -3163,125 +3164,29 @@ export default function CoachDashboardPage() {
                   using your phone&apos;s clock wheel or keyboard.
                 </p>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Gym Location (Your Gyms)
-                  </label>
-                  <select
-                    value={newRuleLocationId}
-                    onChange={(e) => {
-                      setNewRuleLocationId(e.target.value);
-                      setCustomGymError(null);
-                    }}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-                  >
-                    {(activeCoach.locationIds || []).length >= 2 && (
-                      <option value="__any__">
-                        Either of My Gyms (1st booking locks day)
-                      </option>
-                    )}
-                    {locations
-                      .filter(
-                        (loc) =>
-                          (activeCoach.locationIds || []).includes(loc.id) ||
-                          (activeCoach.schedule || []).some(
-                            (r) => r.locationId === loc.id
-                          )
-                      )
-                      .map((loc) => (
-                        <option key={loc.id} value={loc.id}>
-                          {loc.name} ({loc.city}, {loc.state})
-                        </option>
-                      ))}
-                    <option value="__custom__">
-                      + Add another gym I coach at...
-                    </option>
-                  </select>
-                </div>
-
-                {newRuleLocationId === "__custom__" && (
-                  <div className="rounded-xl bg-brand-50/60 border border-brand-200 p-4 space-y-3">
-                    <p className="text-xs font-bold text-brand-900">
-                      New Rented / Custom Gym Location
-                    </p>
-                    <p className="text-[11px] text-slate-600">
-                      Parents &amp; athletes will see this exact gym name,
-                      street address, and Google Maps link when booking and in
-                      their confirmation email.
-                    </p>
-                    <input
-                      type="text"
-                      placeholder="Gym / Facility Name (e.g., Apex Gymnastics - Rented Floor)"
-                      value={customGym.name}
-                      onChange={(e) =>
-                        setCustomGym((g) => ({ ...g, name: e.target.value }))
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Street Address (e.g., 245 Route 9 South)"
-                      value={customGym.streetAddress}
-                      onChange={(e) =>
-                        setCustomGym((g) => ({
-                          ...g,
-                          streetAddress: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                    />
-                    <div className="grid grid-cols-5 gap-2">
-                      <input
-                        type="text"
-                        placeholder="City"
-                        value={customGym.city}
-                        onChange={(e) =>
-                          setCustomGym((g) => ({ ...g, city: e.target.value }))
-                        }
-                        className="col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                      />
-                      <input
-                        type="text"
-                        placeholder="ST"
-                        maxLength={2}
-                        value={customGym.state}
-                        onChange={(e) =>
-                          setCustomGym((g) => ({
-                            ...g,
-                            state: e.target.value.toUpperCase(),
-                          }))
-                        }
-                        className="col-span-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs uppercase"
-                      />
-                      <input
-                        type="text"
-                        placeholder="ZIP"
-                        value={customGym.zip}
-                        onChange={(e) =>
-                          setCustomGym((g) => ({ ...g, zip: e.target.value }))
-                        }
-                        className="col-span-2 px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                      />
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Arrival / Check-In Note (optional, e.g., Enter side door B)"
-                      value={customGym.waiverNote}
-                      onChange={(e) =>
-                        setCustomGym((g) => ({
-                          ...g,
-                          waiverNote: e.target.value,
-                        }))
-                      }
-                      className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                    />
-                    {customGymError && (
-                      <p className="text-[11px] font-semibold text-red-600">
-                        {customGymError}
-                      </p>
-                    )}
-                  </div>
-                )}
+                <GymPicker
+                  label="Gym Location *"
+                  allLocations={locations}
+                  selectedLocationId={newRuleLocationId}
+                  onSelectLocationId={(id) => {
+                    setNewRuleLocationId(id);
+                    setCustomGymError(null);
+                  }}
+                  allowEitherGym={(activeCoach.locationIds || []).length >= 2}
+                  showWaiverNote
+                  customGym={customGym}
+                  onChangeCustomGym={(next) =>
+                    setCustomGym({
+                      name: next.name,
+                      streetAddress: next.streetAddress,
+                      city: next.city,
+                      state: next.state,
+                      zip: next.zip || "",
+                      waiverNote: next.waiverNote || "",
+                    })
+                  }
+                  errorMessage={customGymError}
+                />
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">

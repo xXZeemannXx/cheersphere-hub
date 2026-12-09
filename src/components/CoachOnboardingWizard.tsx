@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { LOCATIONS, SKILL_CATEGORIES, SKILL_SUBCATEGORIES } from "@/lib/data";
 import { authFetch } from "@/lib/authFetch";
+import { GymPicker } from "./GymPicker";
 import { GymLocation, Service, SkillCategory } from "@/lib/types";
 
 interface CoachOnboardingWizardProps {
@@ -49,7 +50,7 @@ export function CoachOnboardingWizard({
   const [stateCode, setStateCode] = useState(
     defaultCity.split(",")[1]?.trim().slice(0, 2).toUpperCase() || "NJ"
   );
-  const [homeGymId, setHomeGymId] = useState<string>(LOCATIONS[0].id);
+  const [homeGymId, setHomeGymId] = useState<string>("");
   const [customGymName, setCustomGymName] = useState("");
   const [customGymAddress, setCustomGymAddress] = useState("");
 
@@ -410,45 +411,23 @@ export function CoachOnboardingWizard({
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-brand-600" />
-                Home Gym (Where you coach lessons)
-              </label>
-              <select
-                value={homeGymId}
-                onChange={(e) => setHomeGymId(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              >
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.name} ({loc.city}, {loc.state})
-                  </option>
-                ))}
-                <option value="__custom__">
-                  + My gym isn&apos;t listed (add custom / rented gym)...
-                </option>
-              </select>
-            </div>
-
-            {homeGymId === "__custom__" && (
-              <div className="p-4 rounded-xl bg-brand-50/60 border border-brand-200 space-y-2.5">
-                <input
-                  type="text"
-                  value={customGymName}
-                  onChange={(e) => setCustomGymName(e.target.value)}
-                  placeholder="Gym / Facility Name (e.g., Apex Gymnastics)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                />
-                <input
-                  type="text"
-                  value={customGymAddress}
-                  onChange={(e) => setCustomGymAddress(e.target.value)}
-                  placeholder="Street Address (e.g., 245 Route 9 South)"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                />
-              </div>
-            )}
+            <GymPicker
+              label="Home Gym (Where you coach lessons) *"
+              allLocations={locations}
+              selectedLocationId={homeGymId}
+              onSelectLocationId={setHomeGymId}
+              showCityStateZip={false}
+              customGym={{
+                name: customGymName,
+                streetAddress: customGymAddress,
+                city: city,
+                state: stateCode,
+              }}
+              onChangeCustomGym={(next) => {
+                setCustomGymName(next.name);
+                setCustomGymAddress(next.streetAddress);
+              }}
+            />
 
             <div className="flex items-center justify-between pt-1">
               <button

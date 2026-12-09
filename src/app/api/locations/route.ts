@@ -68,6 +68,38 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Server-side duplicate protection: reuse existing gym if same normalized name+city or street+city
+    const existingLocs = await dbListLocations();
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    const streetPref = (s: string) =>
+      s
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, " ")
+        .trim()
+        .split(/\s+/)
+        .slice(0, 2)
+        .join(" ");
+    const inNameNorm = norm(name);
+    const inCityNorm = norm(city);
+    const inStreetPref = streetPref(street);
+
+    const matchedExisting = existingLocs.find((loc) => {
+      const sameCity = norm(loc.city) === inCityNorm;
+      const sameName = norm(loc.name) === inNameNorm;
+      const sameStreet =
+        inStreetPref.length >= 4 &&
+        /^\d+/.test(inStreetPref) &&
+        streetPref(loc.address) === inStreetPref;
+      return (sameCity && sameName) || (sameCity && sameStreet);
+    });
+
+    if (matchedExisting) {
+      return NextResponse.json(
+        { location: matchedExisting, deduplicated: true },
+        { status: 200 }
+      );
+    }
+
     const fullAddress = `${street}, ${city}, ${state}${zip ? ` ${zip}` : ""}`;
     const slugBase = name
       .toLowerCase()

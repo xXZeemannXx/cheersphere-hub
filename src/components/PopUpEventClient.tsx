@@ -589,11 +589,13 @@ export function PopUpEventClient({
                                       : "bg-slate-50 border-slate-200 text-slate-700 hover:border-brand-300"
                                   }`}
                                 >
-                                  {svc.title} (
+                                  {svc.title} ·{" "}
+                                  {svc.options
+                                    .map((o) => `${o.durationMinutes}m`)
+                                    .join("/")} ·{" "}
                                   {formatPrice(
                                     svc.options[0]?.priceCents || 8000
                                   )}
-                                  )
                                 </button>
                               );
                             })}

@@ -213,6 +213,8 @@ export interface PopUpEvent {
   slotDurationMinutes?: number;
   /** Price per athlete in cents for small_group_slots or general_admission */
   priceCents?: number;
+  /** Optional skill categories disabled at this venue (e.g., disable "Tumbling" if limited floor space) */
+  excludedCategories?: SkillCategory[];
   date: string; // Primary / first date "YYYY-MM-DD"
   /** Full list of dates ("YYYY-MM-DD") for single or multi-day travel/pop-up events */
   dates?: string[];

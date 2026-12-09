@@ -25,8 +25,9 @@ import {
   PopUpEvent,
   PopUpEventFormat,
   PopUpTimeBlock,
+  SkillCategory,
 } from "@/lib/types";
-import { formatPrice } from "@/lib/data";
+import { formatPrice, SKILL_CATEGORIES } from "@/lib/data";
 import {
   formatTime12h,
   getPopUpCoachWindowForDate,
@@ -90,6 +91,9 @@ export function CoachPopUpEventsTab({
   const [maxAthletesPerSlot, setMaxAthletesPerSlot] = useState<string>("4");
   const [slotDurationMinutes, setSlotDurationMinutes] = useState<string>("60");
   const [priceDollars, setPriceDollars] = useState<string>("45");
+  const [excludedCategories, setExcludedCategories] = useState<SkillCategory[]>(
+    []
+  );
   const [dateMode, setDateMode] = useState<"single" | "multi">("single");
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -207,6 +211,10 @@ export function CoachPopUpEventsTab({
               ? parseInt(slotDurationMinutes, 10) || 60
               : undefined,
           priceCents: parsedPriceCents,
+          excludedCategories:
+            eventFormat === "private_slots" && excludedCategories.length > 0
+              ? excludedCategories
+              : undefined,
           date: computedSelectedDates[0],
           dates: computedSelectedDates,
           overrideWeeklyAvailability,
@@ -252,6 +260,7 @@ export function CoachPopUpEventsTab({
       setCustomZip("");
       setDescription("");
       setSelectedCoCoachIds([]);
+      setExcludedCategories([]);
       await loadEvents();
       setTimeout(() => {
         eventsListRef.current?.scrollIntoView({
@@ -302,6 +311,26 @@ export function CoachPopUpEventsTab({
         id: eventId,
         action: "add_coach",
         coachId: coachIdToAdd,
+      }),
+    });
+    await loadEvents();
+  }
+
+  async function handleToggleCategoryOnEvent(
+    evt: PopUpEvent,
+    cat: SkillCategory
+  ) {
+    const current = evt.excludedCategories || [];
+    const next = current.includes(cat)
+      ? current.filter((c) => c !== cat)
+      : [...current, cat];
+    await authFetch("/api/events", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: evt.id,
+        action: "update_event",
+        excludedCategories: next,
       }),
     });
     await loadEvents();
@@ -812,6 +841,44 @@ export function CoachPopUpEventsTab({
                           </div>
                         )}
 
+                        {/* Host: Toggle allowed/disabled skill types (e.g., disable Tumbling if limited floor space) */}
+                        {isHost &&
+                          (evt.format || "private_slots") ===
+                            "private_slots" && (
+                            <div className="pt-2.5 border-t border-slate-200/80 space-y-1.5">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                Skills Allowed at This Venue (tap to disable)
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {SKILL_CATEGORIES.map((cat) => {
+                                  const disabled = (
+                                    evt.excludedCategories || []
+                                  ).includes(cat.name);
+                                  return (
+                                    <button
+                                      key={cat.name}
+                                      type="button"
+                                      onClick={() =>
+                                        handleToggleCategoryOnEvent(
+                                          evt,
+                                          cat.name
+                                        )
+                                      }
+                                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                                        disabled
+                                          ? "bg-red-50 border-red-200 text-red-700 line-through"
+                                          : "bg-white border-emerald-200 text-emerald-800 hover:bg-emerald-50"
+                                      }`}
+                                    >
+                                      {disabled ? "✕ " : "✓ "}
+                                      {cat.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
                         {/* Host: Add another existing CheerSphere coach */}
                         {isHost && unaddedCoaches.length > 0 && (
                           <div className="pt-2 flex items-center gap-2">
@@ -969,10 +1036,43 @@ export function CoachPopUpEventsTab({
           </div>
 
           {eventFormat === "private_slots" && (
-            <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
-              Uses each coach&apos;s own lesson durations &amp; prices from{" "}
-              <strong>Lessons</strong> (e.g., 30 min / 60 min privates).
-            </p>
+            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2">
+              <p className="text-[11px] text-slate-600">
+                Uses each coach&apos;s own lesson durations &amp; prices from{" "}
+                <strong>Lessons</strong> (e.g., 30 / 60 min privates).
+              </p>
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                  Skills Allowed at This Venue (tap to disable, e.g. Tumbling)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {SKILL_CATEGORIES.map((cat) => {
+                    const disabled = excludedCategories.includes(cat.name);
+                    return (
+                      <button
+                        key={cat.name}
+                        type="button"
+                        onClick={() =>
+                          setExcludedCategories((prev) =>
+                            disabled
+                              ? prev.filter((c) => c !== cat.name)
+                              : [...prev, cat.name]
+                          )
+                        }
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                          disabled
+                            ? "bg-red-50 border-red-200 text-red-700 line-through"
+                            : "bg-white border-emerald-200 text-emerald-800"
+                        }`}
+                      >
+                        {disabled ? "✕ " : "✓ "}
+                        {cat.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
           )}
 
           {eventFormat === "small_group_slots" && (

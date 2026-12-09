@@ -22,16 +22,22 @@ export default async function PopUpEventPage({
 
   if (!event) notFound();
 
+  const excludedSet = new Set(event.excludedCategories || []);
+
   const entries = event.coaches
     .filter((slot) => slot.active)
     .map((slot) => {
       const coach = allCoaches.find((c) => c.id === slot.coachId);
       if (!coach) return null;
       const allSvcs = getServicesForCoach(coach);
+      const allowedByVenue =
+        excludedSet.size > 0
+          ? allSvcs.filter((s) => !excludedSet.has(s.category))
+          : allSvcs;
       const services =
         slot.serviceIds && slot.serviceIds.length > 0
-          ? allSvcs.filter((s) => slot.serviceIds!.includes(s.id))
-          : allSvcs;
+          ? allowedByVenue.filter((s) => slot.serviceIds!.includes(s.id))
+          : allowedByVenue;
       return {
         coach,
         startTime: slot.startTime,
@@ -39,7 +45,7 @@ export default async function PopUpEventPage({
         timeBlocks: slot.timeBlocks,
         dayWindows: slot.dayWindows,
         dayBlocks: slot.dayBlocks,
-        services: services.length > 0 ? services : allSvcs,
+        services,
       };
     })
     .filter((e): e is NonNullable<typeof e> => Boolean(e));

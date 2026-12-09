@@ -18,6 +18,7 @@ import {
   PopUpEvent,
   PopUpEventFormat,
   PopUpTimeBlock,
+  SkillCategory,
 } from "@/lib/types";
 
 function slugify(text: string): string {
@@ -71,6 +72,7 @@ export async function POST(request: NextRequest) {
       maxAthletesPerSlot?: number;
       slotDurationMinutes?: number;
       priceCents?: number;
+      excludedCategories?: SkillCategory[];
       date?: string; // YYYY-MM-DD
       dates?: string[]; // Optional multi-day YYYY-MM-DD list
       overrideWeeklyAvailability?: boolean;
@@ -258,6 +260,10 @@ export async function POST(request: NextRequest) {
       maxAthletesPerSlot,
       slotDurationMinutes,
       priceCents,
+      excludedCategories:
+        Array.isArray(body.excludedCategories) && body.excludedCategories.length > 0
+          ? body.excludedCategories
+          : undefined,
       date: primaryDate,
       dates: normalizedDates,
       overrideWeeklyAvailability: body.overrideWeeklyAvailability !== false,
@@ -307,6 +313,7 @@ export async function PATCH(request: NextRequest) {
       date?: string;
       dates?: string[];
       overrideWeeklyAvailability?: boolean;
+      excludedCategories?: SkillCategory[];
       description?: string;
     };
 
@@ -436,6 +443,12 @@ export async function PATCH(request: NextRequest) {
       if (body.date?.trim()) existing.date = body.date.trim();
       if (typeof body.description === "string") {
         existing.description = body.description.trim() || undefined;
+      }
+      if (Array.isArray(body.excludedCategories)) {
+        existing.excludedCategories =
+          body.excludedCategories.length > 0
+            ? body.excludedCategories
+            : undefined;
       }
     }
 

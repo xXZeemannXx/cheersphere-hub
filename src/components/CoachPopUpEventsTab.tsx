@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Calendar,
@@ -112,7 +112,9 @@ export function CoachPopUpEventsTab({
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
+  const [createdEventSlug, setCreatedEventSlug] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const eventsListRef = useRef<HTMLDivElement>(null);
 
   // Inline Edit My Hours State (supports split time blocks & per-day multi-day windows)
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
@@ -227,8 +229,9 @@ export function CoachPopUpEventsTab({
         setFormError(data.error || "Could not create pop-up event.");
         return;
       }
+      setCreatedEventSlug(data.event.slug);
       setFormMsg(
-        `Created "${data.event.title}"! Copy the shareable booking link below for Instagram/flyers.${
+        `Created "${data.event.title}"! Tap Copy Parent Booking Link below to share on Instagram or flyers.${
           overrideWeeklyAvailability
             ? " Your regular home-gym hours are automatically blocked on these date(s)."
             : ""
@@ -250,6 +253,12 @@ export function CoachPopUpEventsTab({
       setDescription("");
       setSelectedCoCoachIds([]);
       await loadEvents();
+      setTimeout(() => {
+        eventsListRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 80);
     } finally {
       setCreating(false);
     }
@@ -416,10 +425,56 @@ export function CoachPopUpEventsTab({
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 sm:gap-6">
         {/* ACTIVE POP-UP CLINICS LIST (Below form on mobile when empty; top on mobile when populated) */}
         <div
-          className={`lg:col-span-3 space-y-4 ${
+          ref={eventsListRef}
+          className={`lg:col-span-3 space-y-4 scroll-mt-20 ${
             events.length === 0 ? "order-2 lg:order-1" : "order-1"
           }`}
         >
+          {formMsg && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2.5 shadow-sm">
+              <p className="text-xs sm:text-sm font-bold text-emerald-900">
+                ✓ {formMsg}
+              </p>
+              {createdEventSlug && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const origin =
+                        typeof window !== "undefined"
+                          ? window.location.origin
+                          : "https://www.cheersphere.net";
+                      copyLink(
+                        "just_created",
+                        `${origin}/events/${createdEventSlug}`
+                      );
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                  >
+                    {copiedKey === "just_created" ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" />
+                        Copied Parent Link!
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Parent Booking Link
+                      </>
+                    )}
+                  </button>
+                  <Link
+                    href={`/events/${createdEventSlug}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold hover:bg-emerald-100/60"
+                  >
+                    Open Live Page
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
             <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100">
               <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
@@ -912,6 +967,13 @@ export function CoachPopUpEventsTab({
               })}
             </div>
           </div>
+
+          {eventFormat === "private_slots" && (
+            <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+              Uses each coach&apos;s own lesson durations &amp; prices from{" "}
+              <strong>Lessons</strong> (e.g., 30 min / 60 min privates).
+            </p>
+          )}
 
           {eventFormat === "small_group_slots" && (
             <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 grid grid-cols-3 gap-2">

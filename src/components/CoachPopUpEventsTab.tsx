@@ -90,6 +90,7 @@ export function CoachPopUpEventsTab({
     useState<PopUpEventFormat>("private_slots");
   const [maxAthletesPerSlot, setMaxAthletesPerSlot] = useState<string>("4");
   const [slotDurationMinutes, setSlotDurationMinutes] = useState<string>("60");
+  const [slotIntervalMinutes, setSlotIntervalMinutes] = useState<number>(60);
   const [priceDollars, setPriceDollars] = useState<string>("45");
   const [excludedCategories, setExcludedCategories] = useState<SkillCategory[]>(
     []
@@ -209,6 +210,10 @@ export function CoachPopUpEventsTab({
           slotDurationMinutes:
             eventFormat === "small_group_slots"
               ? parseInt(slotDurationMinutes, 10) || 60
+              : undefined,
+          slotIntervalMinutes:
+            eventFormat !== "general_admission"
+              ? slotIntervalMinutes
               : undefined,
           priceCents: parsedPriceCents,
           excludedCategories:
@@ -331,6 +336,19 @@ export function CoachPopUpEventsTab({
         id: evt.id,
         action: "update_event",
         excludedCategories: next,
+      }),
+    });
+    await loadEvents();
+  }
+
+  async function handleUpdateSlotInterval(evt: PopUpEvent, interval: number) {
+    await authFetch("/api/events", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: evt.id,
+        action: "update_event",
+        slotIntervalMinutes: interval,
       }),
     });
     await loadEvents();
@@ -840,6 +858,39 @@ export function CoachPopUpEventsTab({
                             </div>
                           </div>
                         )}
+
+                        {/* Host: Slot Spacing toggle (Every 60 min / 30 min / 45 min) */}
+                        {isHost &&
+                          (evt.format || "private_slots") !==
+                            "general_admission" && (
+                            <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                Time Slot Spacing
+                              </span>
+                              <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-[11px] font-bold">
+                                {[60, 45, 30].map((mins) => {
+                                  const active =
+                                    (evt.slotIntervalMinutes || 60) === mins;
+                                  return (
+                                    <button
+                                      key={mins}
+                                      type="button"
+                                      onClick={() =>
+                                        handleUpdateSlotInterval(evt, mins)
+                                      }
+                                      className={`px-2 py-1 rounded-md transition-colors ${
+                                        active
+                                          ? "bg-brand-600 text-white"
+                                          : "text-slate-600 hover:bg-slate-100"
+                                      }`}
+                                    >
+                                      Every {mins}m
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
 
                         {/* Host: Toggle allowed/disabled skill types (e.g., disable Tumbling if limited floor space) */}
                         {isHost &&
@@ -1427,6 +1478,30 @@ export function CoachPopUpEventsTab({
               <Plus className="w-3.5 h-3.5" />
               Add Break / Another Time Block
             </button>
+
+            {eventFormat !== "general_admission" && (
+              <div className="flex items-center justify-between gap-2 pt-1">
+                <span className="text-xs font-semibold text-slate-700">
+                  Slot Spacing
+                </span>
+                <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+                  {[60, 45, 30].map((mins) => (
+                    <button
+                      key={mins}
+                      type="button"
+                      onClick={() => setSlotIntervalMinutes(mins)}
+                      className={`px-2.5 py-1 rounded-md transition-colors ${
+                        slotIntervalMinutes === mins
+                          ? "bg-white text-brand-700 shadow-xs"
+                          : "text-slate-500"
+                      }`}
+                    >
+                      Every {mins}m
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

@@ -10,7 +10,6 @@ import {
   Clock,
   ExternalLink,
   MapPin,
-  Sparkles,
   UserPlus,
   Users,
   X,
@@ -299,19 +298,7 @@ export function PopUpEventClient({
       )}
 
       {/* Event Header Card */}
-      <div className="bg-brand-950 text-white rounded-3xl p-6 sm:p-9 shadow-elevated space-y-4">
-        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-500/20 border border-brand-400/30 text-sky-200 text-xs font-bold uppercase tracking-wider">
-          <Sparkles className="w-3.5 h-3.5" />
-          {eventFormat === "general_admission"
-            ? "General Admission Clinic · No Booking Fees"
-            : eventFormat === "small_group_slots"
-            ? `Small-Group Class Slots (Up to ${
-                event.maxAthletesPerSlot || 4
-              }/Slot) · No Booking Fees`
-            : entries.length > 1
-            ? "Multi-Coach Pop-Up Clinic · No Booking Fees"
-            : "Pop-Up / Travel Lessons · No Booking Fees"}
-        </span>
+      <div className="bg-brand-950 text-white rounded-3xl p-6 sm:p-9 shadow-elevated space-y-3.5">
         <h1 className="font-display font-extrabold text-2xl sm:text-4xl tracking-tight">
           {event.title}
         </h1>

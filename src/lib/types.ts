@@ -211,6 +211,8 @@ export interface PopUpEvent {
   maxAthletesPerSlot?: number;
   /** Slot duration in minutes for small_group_slots (e.g., 60) */
   slotDurationMinutes?: number;
+  /** Start-time interval in minutes for time-slot events (default 60 = every hour; options 30, 45, 60) */
+  slotIntervalMinutes?: number;
   /** Price per athlete in cents for small_group_slots or general_admission */
   priceCents?: number;
   /** Optional skill categories disabled at this venue (e.g., disable "Tumbling" if limited floor space) */

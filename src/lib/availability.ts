@@ -131,6 +131,7 @@ export function getAvailableSlots(params: {
   overrideWindows?: PopUpTimeBlock[];
   popUpBlockedDates?: string[];
   slotCapacity?: number;
+  slotStepMinutes?: number;
 }): AvailableSlot[] {
   const {
     coach,
@@ -143,6 +144,7 @@ export function getAvailableSlots(params: {
     overrideWindows,
     popUpBlockedDates = [],
     slotCapacity = 1,
+    slotStepMinutes,
   } = params;
 
   const activeOverrides: PopUpTimeBlock[] =
@@ -229,7 +231,12 @@ export function getAvailableSlots(params: {
     const endMin = rule.endTime
       ? toMinutes(rule.endTime)
       : Math.round(rule.endHour * 60);
-    const stepMin = startMin % 30 !== 0 || durationMinutes % 30 !== 0 ? 15 : 30;
+    const stepMin =
+      slotStepMinutes && slotStepMinutes >= 15
+        ? slotStepMinutes
+        : startMin % 30 !== 0 || durationMinutes % 30 !== 0
+        ? 15
+        : 30;
 
     for (
       let cursor = startMin;

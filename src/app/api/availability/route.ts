@@ -131,6 +131,7 @@ export async function GET(request: NextRequest) {
       format === "small_group_slots"
         ? Math.max(1, popupEvent.maxAthletesPerSlot || 4)
         : 1;
+    const slotStepMinutes = popupEvent.slotIntervalMinutes || 60;
 
     const upcomingDates = eventDates
       .map((dStr) => {
@@ -144,6 +145,7 @@ export async function GET(request: NextRequest) {
           externalBusyBlocks,
           overrideWindows: wins,
           slotCapacity,
+          slotStepMinutes,
         });
         const openCount = daySlots.filter((s) => s.available).length;
         const [y, m, d] = dStr.split("-").map(Number);
@@ -174,6 +176,7 @@ export async function GET(request: NextRequest) {
       externalBusyBlocks,
       overrideWindows: getPopUpCoachWindowsForDate(coachSlot, activeDate),
       slotCapacity,
+      slotStepMinutes,
     });
 
     return NextResponse.json({

@@ -71,6 +71,7 @@ export async function POST(request: NextRequest) {
       format?: PopUpEventFormat;
       maxAthletesPerSlot?: number;
       slotDurationMinutes?: number;
+      slotIntervalMinutes?: number;
       priceCents?: number;
       excludedCategories?: SkillCategory[];
       date?: string; // YYYY-MM-DD
@@ -252,6 +253,13 @@ export async function POST(request: NextRequest) {
         ? Math.round(Number(body.priceCents))
         : undefined;
 
+    const slotIntervalMinutes =
+      format !== "general_admission"
+        ? [30, 45, 60].includes(Number(body.slotIntervalMinutes))
+          ? Number(body.slotIntervalMinutes)
+          : 60
+        : undefined;
+
     const newEvent: PopUpEvent = {
       id,
       slug,
@@ -259,6 +267,7 @@ export async function POST(request: NextRequest) {
       format,
       maxAthletesPerSlot,
       slotDurationMinutes,
+      slotIntervalMinutes,
       priceCents,
       excludedCategories:
         Array.isArray(body.excludedCategories) && body.excludedCategories.length > 0
@@ -314,6 +323,7 @@ export async function PATCH(request: NextRequest) {
       dates?: string[];
       overrideWeeklyAvailability?: boolean;
       excludedCategories?: SkillCategory[];
+      slotIntervalMinutes?: number;
       description?: string;
     };
 
@@ -449,6 +459,9 @@ export async function PATCH(request: NextRequest) {
           body.excludedCategories.length > 0
             ? body.excludedCategories
             : undefined;
+      }
+      if ([30, 45, 60].includes(Number(body.slotIntervalMinutes))) {
+        existing.slotIntervalMinutes = Number(body.slotIntervalMinutes);
       }
     }
 

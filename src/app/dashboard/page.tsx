@@ -1640,66 +1640,66 @@ export default function CoachDashboardPage() {
           </div>
 
           {/* Coach Hub Sub-Navigation */}
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
             <button
               type="button"
               onClick={() => setCoachTab("bookings")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
                 coachTab === "bookings"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
-              <Calendar className="w-4 h-4" />
-              Schedule &amp; Bookings ({coachBookings.length})
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span>Bookings ({coachBookings.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setCoachTab("lessons")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
                 coachTab === "lessons"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
-              <Tag className="w-4 h-4" />
-              My Lessons &amp; Pricing ({activeCoachServices.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setCoachTab("profile")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
-                coachTab === "profile"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <Settings2 className="w-4 h-4" />
-              Profile, Payments &amp; Policy
+              <Tag className="w-4 h-4 shrink-0" />
+              <span>Lessons ({activeCoachServices.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setCoachTab("availability")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
                 coachTab === "availability"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
-              <CalendarClock className="w-4 h-4" />
-              Weekly Availability ({activeCoach.schedule?.length || 0})
+              <CalendarClock className="w-4 h-4 shrink-0" />
+              <span>Availability ({activeCoach.schedule?.length || 0})</span>
             </button>
             <button
               type="button"
               onClick={() => setCoachTab("events")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
                 coachTab === "events"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
-              <Sparkles className="w-4 h-4" />
-              Pop-Up Events
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Pop-Up Events</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCoachTab("profile")}
+              className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
+                coachTab === "profile"
+                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
+              }`}
+            >
+              <Settings2 className="w-4 h-4 shrink-0" />
+              <span>Profile, Payments &amp; Policy</span>
             </button>
           </div>
 

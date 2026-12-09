@@ -13,9 +13,20 @@
   }
 }
 
-/* Keep select controls clean and vertically centered across browsers */
+/* Keep select, date, and time controls clean & strictly aligned inside containers on iOS Safari */
 select {
   line-height: 1.25rem;
+}
+
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Hide scrollbars on horizontal swipe strips */

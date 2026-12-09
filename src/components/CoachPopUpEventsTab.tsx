@@ -408,11 +408,15 @@ export function CoachPopUpEventsTab({
         )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-        {/* LEFT: ACTIVE POP-UP CLINICS LIST */}
-        <div className="lg:col-span-3 space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 sm:gap-6">
+        {/* ACTIVE POP-UP CLINICS LIST (Below form on mobile when empty; top on mobile when populated) */}
+        <div
+          className={`lg:col-span-3 space-y-4 ${
+            events.length === 0 ? "order-2 lg:order-1" : "order-1"
+          }`}
+        >
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-100">
+            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100">
               <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-brand-600" />
                 My Pop-Up Clinics &amp; Events ({events.length})
@@ -424,13 +428,13 @@ export function CoachPopUpEventsTab({
             </div>
 
             {loading ? (
-              <div className="p-8 text-center text-sm text-slate-500">
+              <div className="p-5 text-center text-xs text-slate-500">
                 Loading your pop-up clinics...
               </div>
             ) : events.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No pop-up clinics scheduled yet. Create one on the right — or
-                ask a host coach to add you!
+              <div className="px-5 py-4 text-center text-xs text-slate-500">
+                No pop-up clinics yet — use the form to create your first one,
+                or ask a host coach to add you.
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -833,10 +837,12 @@ export function CoachPopUpEventsTab({
           </div>
         </div>
 
-        {/* RIGHT: CREATE NEW POP-UP CLINIC FORM */}
+        {/* CREATE NEW POP-UP CLINIC FORM (Immediately below guide on mobile when empty) */}
         <form
           onSubmit={handleCreateEvent}
-          className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
+          className={`lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4 self-start overflow-hidden ${
+            events.length === 0 ? "order-1 lg:order-2" : "order-2"
+          }`}
         >
           <h3 className="font-display font-bold text-base text-slate-900">
             Host a Travel Trip or Pop-Up Clinic
@@ -1198,8 +1204,8 @@ export function CoachPopUpEventsTab({
                       </button>
                     )}
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+                    <div className="min-w-0 overflow-hidden">
                       <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
                         Start Time
                       </label>
@@ -1216,10 +1222,10 @@ export function CoachPopUpEventsTab({
                             )
                           )
                         }
-                        className="w-full max-w-full box-border px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        className="w-full min-w-0 max-w-full appearance-none block box-border px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0 overflow-hidden">
                       <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
                         End Time
                       </label>
@@ -1234,7 +1240,7 @@ export function CoachPopUpEventsTab({
                             )
                           )
                         }
-                        className="w-full max-w-full box-border px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+                        className="w-full min-w-0 max-w-full appearance-none block box-border px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
                       />
                     </div>
                   </div>

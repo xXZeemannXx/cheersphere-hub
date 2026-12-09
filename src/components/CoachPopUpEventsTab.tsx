@@ -19,11 +19,18 @@ import {
   Trash2,
   UserPlus,
 } from "lucide-react";
-import { Coach, GymLocation, PopUpEvent, PopUpEventFormat } from "@/lib/types";
+import {
+  Coach,
+  GymLocation,
+  PopUpEvent,
+  PopUpEventFormat,
+  PopUpTimeBlock,
+} from "@/lib/types";
 import { formatPrice } from "@/lib/data";
 import {
   formatTime12h,
   getPopUpCoachWindowForDate,
+  getPopUpCoachWindowsForDate,
   getPopUpEventDates,
 } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
@@ -83,6 +90,7 @@ export function CoachPopUpEventsTab({
   const [maxAthletesPerSlot, setMaxAthletesPerSlot] = useState<string>("4");
   const [slotDurationMinutes, setSlotDurationMinutes] = useState<string>("60");
   const [priceDollars, setPriceDollars] = useState<string>("45");
+  const [dateMode, setDateMode] = useState<"single" | "multi">("single");
   const [date, setDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [extraDates, setExtraDates] = useState<string[]>([]);
@@ -95,27 +103,34 @@ export function CoachPopUpEventsTab({
   const [customCity, setCustomCity] = useState("");
   const [customState, setCustomState] = useState("");
   const [customZip, setCustomZip] = useState("");
-  const [defaultStartTime, setDefaultStartTime] = useState("10:00");
-  const [defaultEndTime, setDefaultEndTime] = useState("16:00");
+  const [timeBlocks, setTimeBlocks] = useState<PopUpTimeBlock[]>([
+    { startTime: "10:00", endTime: "16:00" },
+  ]);
   const [selectedCoCoachIds, setSelectedCoCoachIds] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const [creating, setCreating] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // Inline Edit My Hours State (supports single-day & per-day multi-day windows)
+  // Inline Edit My Hours State (supports split time blocks & per-day multi-day windows)
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
-  const [myStart, setMyStart] = useState("10:00");
-  const [myEnd, setMyEnd] = useState("16:00");
+  const [myBlocks, setMyBlocks] = useState<PopUpTimeBlock[]>([
+    { startTime: "10:00", endTime: "16:00" },
+  ]);
   const [myDayWindows, setMyDayWindows] = useState<
     Record<string, { startTime: string; endTime: string }>
   >({});
   const [savingSlot, setSavingSlot] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  const computedSelectedDates = Array.from(
-    new Set([...expandDateRange(date, endDate), ...extraDates])
-  ).sort();
+  const computedSelectedDates =
+    dateMode === "single"
+      ? date
+        ? [date]
+        : []
+      : Array.from(
+          new Set([...expandDateRange(date, endDate), ...extraDates])
+        ).sort();
 
   async function loadEvents() {
     setLoading(true);
@@ -165,6 +180,14 @@ export function CoachPopUpEventsTab({
         return;
       }
 
+      const validBlocks = timeBlocks.filter(
+        (b) => b.startTime && b.endTime && b.endTime > b.startTime
+      );
+      if (validBlocks.length === 0) {
+        setFormError("Please enter at least one valid time block (end time after start time).");
+        return;
+      }
+
       const res = await authFetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -192,8 +215,9 @@ export function CoachPopUpEventsTab({
           description: description.trim(),
           hostCoachId: activeCoach.id,
           coachIds: selectedCoCoachIds,
-          defaultStartTime,
-          defaultEndTime,
+          defaultStartTime: validBlocks[0].startTime,
+          defaultEndTime: validBlocks[0].endTime,
+          timeBlocks: validBlocks,
         }),
       });
       const data = await res.json();
@@ -230,6 +254,9 @@ export function CoachPopUpEventsTab({
     setSavingSlot(true);
     try {
       const evtDates = getPopUpEventDates(evt);
+      const validBlocks = myBlocks.filter(
+        (b) => b.startTime && b.endTime && b.endTime > b.startTime
+      );
       const res = await authFetch("/api/events", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -237,8 +264,9 @@ export function CoachPopUpEventsTab({
           id: evt.id,
           action: "update_my_slot",
           coachId: activeCoach.id,
-          startTime: myStart,
-          endTime: myEnd,
+          startTime: validBlocks[0]?.startTime || "10:00",
+          endTime: validBlocks[0]?.endTime || "16:00",
+          timeBlocks: validBlocks.length > 0 ? validBlocks : undefined,
           dayWindows: evtDates.length > 1 ? myDayWindows : undefined,
         }),
       });
@@ -515,9 +543,15 @@ export function CoachPopUpEventsTab({
                                   )}
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
-                                  <Clock className="w-3.5 h-3.5 text-brand-500" />
-                                  {formatTime12h(slot.startTime)} –{" "}
-                                  {formatTime12h(slot.endTime)}
+                                  <Clock className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                                  {getPopUpCoachWindowsForDate(slot, evt.date)
+                                    .map(
+                                      (w) =>
+                                        `${formatTime12h(
+                                          w.startTime
+                                        )} – ${formatTime12h(w.endTime)}`
+                                    )
+                                    .join(" & ")}
                                 </span>
                               </div>
                             );
@@ -530,8 +564,9 @@ export function CoachPopUpEventsTab({
                             type="button"
                             onClick={() => {
                               setEditingEventId(evt.id);
-                              setMyStart(mySlot.startTime);
-                              setMyEnd(mySlot.endTime);
+                              setMyBlocks(
+                                getPopUpCoachWindowsForDate(mySlot, evt.date)
+                              );
                               const initWindows: Record<
                                 string,
                                 { startTime: string; endTime: string }
@@ -547,45 +582,91 @@ export function CoachPopUpEventsTab({
                             className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline pt-1"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            Edit My Hours{evtDates.length > 1 ? " (Per Day)" : " for This Event"}
+                            Edit My Hours{evtDates.length > 1 ? " (Per Day)" : " / Split Sessions"}
                           </button>
                         )}
 
                         {isEditingMe && (
                           <div className="mt-2 pt-2 border-t border-slate-200 space-y-2.5">
                             {evtDates.length <= 1 ? (
-                              <div className="grid grid-cols-2 gap-2.5">
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    My Start Time
-                                  </label>
-                                  <input
-                                    type="time"
-                                    step={60}
-                                    value={myStart}
-                                    onChange={(e) => setMyStart(e.target.value)}
-                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                    My End Time
-                                  </label>
-                                  <input
-                                    type="time"
-                                    step={60}
-                                    value={myEnd}
-                                    onChange={(e) => setMyEnd(e.target.value)}
-                                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                  />
-                                </div>
+                              <div className="space-y-2">
+                                {myBlocks.map((blk, bIdx) => (
+                                  <div
+                                    key={bIdx}
+                                    className="flex items-center gap-2"
+                                  >
+                                    <input
+                                      type="time"
+                                      step={60}
+                                      value={blk.startTime}
+                                      onChange={(e) =>
+                                        setMyBlocks((prev) =>
+                                          prev.map((item, idx) =>
+                                            idx === bIdx
+                                              ? {
+                                                  ...item,
+                                                  startTime: e.target.value,
+                                                }
+                                              : item
+                                          )
+                                        )
+                                      }
+                                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                    />
+                                    <span className="text-xs text-slate-400">to</span>
+                                    <input
+                                      type="time"
+                                      step={60}
+                                      value={blk.endTime}
+                                      onChange={(e) =>
+                                        setMyBlocks((prev) =>
+                                          prev.map((item, idx) =>
+                                            idx === bIdx
+                                              ? {
+                                                  ...item,
+                                                  endTime: e.target.value,
+                                                }
+                                              : item
+                                          )
+                                        )
+                                      }
+                                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                    />
+                                    {myBlocks.length > 1 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setMyBlocks((prev) =>
+                                            prev.filter((_, idx) => idx !== bIdx)
+                                          )
+                                        }
+                                        className="px-2 py-1.5 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50"
+                                      >
+                                        ×
+                                      </button>
+                                    )}
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setMyBlocks((prev) => [
+                                      ...prev,
+                                      { startTime: "17:00", endTime: "20:00" },
+                                    ])
+                                  }
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"
+                                >
+                                  <Plus className="w-3 h-3" />
+                                  Add Second Time Block (e.g. 5:00 PM – 8:00 PM)
+                                </button>
                               </div>
                             ) : (
                               <div className="space-y-2">
                                 {evtDates.map((d) => {
                                   const w = myDayWindows[d] || {
-                                    startTime: myStart,
-                                    endTime: myEnd,
+                                    startTime: myBlocks[0]?.startTime || "10:00",
+                                    endTime: myBlocks[0]?.endTime || "16:00",
                                   };
                                   return (
                                     <div
@@ -608,7 +689,7 @@ export function CoachPopUpEventsTab({
                                             },
                                           }))
                                         }
-                                        className="px-2 py-1 rounded-md border border-slate-200 text-xs"
+                                        className="min-w-0 px-2 py-1 rounded-md border border-slate-200 text-xs"
                                       />
                                       <input
                                         type="time"
@@ -623,7 +704,7 @@ export function CoachPopUpEventsTab({
                                             },
                                           }))
                                         }
-                                        className="px-2 py-1 rounded-md border border-slate-200 text-xs"
+                                        className="min-w-0 px-2 py-1 rounded-md border border-slate-200 text-xs"
                                       />
                                     </div>
                                   );
@@ -896,76 +977,159 @@ export function CoachPopUpEventsTab({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Date (or Start Date) *
+          {/* Single Day vs Multi-Day Date Picker (iOS-friendly with Clear buttons) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-semibold text-slate-700">
+                Event Date(s) *
               </label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              />
+              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateMode("single");
+                    setEndDate("");
+                    setExtraDates([]);
+                  }}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    dateMode === "single"
+                      ? "bg-white text-brand-700 shadow-xs"
+                      : "text-slate-500"
+                  }`}
+                >
+                  Single Day
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateMode("multi")}
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
+                    dateMode === "multi"
+                      ? "bg-white text-brand-700 shadow-xs"
+                      : "text-slate-500"
+                  }`}
+                >
+                  Multi-Day
+                </button>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                End Date (Optional)
-              </label>
-              <input
-                type="date"
-                min={date || undefined}
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              />
-            </div>
-          </div>
 
-          {/* Optional extra non-consecutive dates */}
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <input
-                type="date"
-                value={extraDateInput}
-                onChange={(e) => setExtraDateInput(e.target.value)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (extraDateInput && !extraDates.includes(extraDateInput)) {
-                    setExtraDates((prev) => [...prev, extraDateInput].sort());
-                    setExtraDateInput("");
-                  }
-                }}
-                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
-              >
-                + Add Day
-              </button>
-            </div>
-            {computedSelectedDates.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {computedSelectedDates.map((d) => (
-                  <span
-                    key={d}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-semibold"
+            {dateMode === "single" ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                />
+                {date && (
+                  <button
+                    type="button"
+                    onClick={() => setDate("")}
+                    className="px-2.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 hover:bg-slate-100 shrink-0"
                   >
-                    {formatShortDate(d)}
-                    {extraDates.includes(d) && (
+                    Clear
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      Start Date *
+                    </span>
+                    {date && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setExtraDates((prev) => prev.filter((x) => x !== d))
-                        }
-                        className="text-brand-500 hover:text-brand-900 ml-0.5"
+                        onClick={() => setDate("")}
+                        className="text-[11px] font-semibold text-brand-600 hover:underline"
                       >
-                        ×
+                        Clear
                       </button>
                     )}
-                  </span>
-                ))}
+                  </div>
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      End Date (Optional)
+                    </span>
+                    {endDate && (
+                      <button
+                        type="button"
+                        onClick={() => setEndDate("")}
+                        className="text-[11px] font-semibold text-red-600 hover:underline"
+                      >
+                        Remove End Date
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    type="date"
+                    min={date || undefined}
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="w-full min-w-0 px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white"
+                  />
+                </div>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <input
+                    type="date"
+                    value={extraDateInput}
+                    onChange={(e) => setExtraDateInput(e.target.value)}
+                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        extraDateInput &&
+                        !extraDates.includes(extraDateInput)
+                      ) {
+                        setExtraDates((prev) =>
+                          [...prev, extraDateInput].sort()
+                        );
+                        setExtraDateInput("");
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 shrink-0"
+                  >
+                    + Add Day
+                  </button>
+                </div>
+                {computedSelectedDates.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {computedSelectedDates.map((d) => (
+                      <span
+                        key={d}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[11px] font-semibold"
+                      >
+                        {formatShortDate(d)}
+                        {extraDates.includes(d) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExtraDates((prev) =>
+                                prev.filter((x) => x !== d)
+                              )
+                            }
+                            className="text-brand-500 hover:text-brand-900 ml-0.5"
+                          >
+                            ×
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -984,31 +1148,83 @@ export function CoachPopUpEventsTab({
             </span>
           </label>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Default Start Time
+          {/* Split Time Blocks (e.g., 12:30 PM – 3:30 PM AND 5:00 PM – 8:00 PM) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-semibold text-slate-700">
+                Time Block(s) *
               </label>
-              <input
-                type="time"
-                step={60}
-                value={defaultStartTime}
-                onChange={(e) => setDefaultStartTime(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              />
+              <span className="text-[10px] text-slate-500">
+                Add breaks (e.g. 12:30–3:30 &amp; 5–8)
+              </span>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Default End Time
-              </label>
-              <input
-                type="time"
-                step={60}
-                value={defaultEndTime}
-                onChange={(e) => setDefaultEndTime(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
-              />
+            <div className="space-y-2">
+              {timeBlocks.map((blk, idx) => (
+                <div
+                  key={idx}
+                  className="flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200/80 p-2"
+                >
+                  <input
+                    type="time"
+                    step={60}
+                    value={blk.startTime}
+                    onChange={(e) =>
+                      setTimeBlocks((prev) =>
+                        prev.map((item, i) =>
+                          i === idx
+                            ? { ...item, startTime: e.target.value }
+                            : item
+                        )
+                      )
+                    }
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white"
+                  />
+                  <span className="text-xs font-semibold text-slate-400 shrink-0">
+                    to
+                  </span>
+                  <input
+                    type="time"
+                    step={60}
+                    value={blk.endTime}
+                    onChange={(e) =>
+                      setTimeBlocks((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, endTime: e.target.value } : item
+                        )
+                      )
+                    }
+                    className="flex-1 min-w-0 px-2.5 py-2 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white"
+                  />
+                  {timeBlocks.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTimeBlocks((prev) =>
+                          prev.filter((_, i) => i !== idx)
+                        )
+                      }
+                      className="px-2 py-1.5 rounded-lg text-xs font-bold text-red-600 hover:bg-red-50 shrink-0"
+                      aria-label="Remove time block"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
+            <button
+              type="button"
+              onClick={() =>
+                setTimeBlocks((prev) => [
+                  ...prev,
+                  { startTime: "17:00", endTime: "20:00" },
+                ])
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-brand-200 bg-brand-50/70 hover:bg-brand-100 text-brand-700 text-xs font-semibold"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Another Time Block
+            </button>
           </div>
 
           <div>

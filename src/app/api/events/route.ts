@@ -16,6 +16,7 @@ import {
   PopUpCoachSlot,
   PopUpEvent,
   PopUpEventFormat,
+  PopUpTimeBlock,
 } from "@/lib/types";
 
 function slugify(text: string): string {
@@ -83,6 +84,7 @@ export async function POST(request: NextRequest) {
       coachIds?: string[];
       defaultStartTime?: string;
       defaultEndTime?: string;
+      timeBlocks?: PopUpTimeBlock[];
     };
 
     const rawDates = Array.isArray(body.dates) && body.dates.length > 0
@@ -165,8 +167,13 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const startTime = body.defaultStartTime || "10:00";
-    const endTime = body.defaultEndTime || "16:00";
+    const cleanBlocks: PopUpTimeBlock[] = Array.isArray(body.timeBlocks)
+      ? body.timeBlocks.filter(
+          (b) => b?.startTime && b?.endTime && b.endTime > b.startTime
+        )
+      : [];
+    const startTime = cleanBlocks[0]?.startTime || body.defaultStartTime || "10:00";
+    const endTime = cleanBlocks[0]?.endTime || body.defaultEndTime || "16:00";
 
     const uniqueCoachIds = Array.from(
       new Set([hostCoachId, ...(body.coachIds || [])])
@@ -176,6 +183,7 @@ export async function POST(request: NextRequest) {
       coachId: cid,
       startTime,
       endTime,
+      timeBlocks: cleanBlocks.length > 0 ? cleanBlocks : [{ startTime, endTime }],
       active: true,
     }));
 
@@ -259,7 +267,9 @@ export async function PATCH(request: NextRequest) {
       coachId?: string;
       startTime?: string;
       endTime?: string;
-      dayWindows?: Record<string, { startTime: string; endTime: string }>;
+      timeBlocks?: PopUpTimeBlock[];
+      dayWindows?: Record<string, PopUpTimeBlock>;
+      dayBlocks?: Record<string, PopUpTimeBlock[]>;
       active?: boolean;
       serviceIds?: string[];
       title?: string;
@@ -337,14 +347,24 @@ export async function PATCH(request: NextRequest) {
         );
       }
       const prev = existing.coaches[slotIdx];
+      const nextBlocks = Array.isArray(body.timeBlocks)
+        ? body.timeBlocks.filter(
+            (b) => b?.startTime && b?.endTime && b.endTime > b.startTime
+          )
+        : prev.timeBlocks;
       existing.coaches[slotIdx] = {
         ...prev,
-        startTime: body.startTime || prev.startTime,
-        endTime: body.endTime || prev.endTime,
+        startTime: nextBlocks?.[0]?.startTime || body.startTime || prev.startTime,
+        endTime: nextBlocks?.[0]?.endTime || body.endTime || prev.endTime,
+        timeBlocks: nextBlocks,
         dayWindows:
           body.dayWindows && typeof body.dayWindows === "object"
             ? body.dayWindows
             : prev.dayWindows,
+        dayBlocks:
+          body.dayBlocks && typeof body.dayBlocks === "object"
+            ? body.dayBlocks
+            : prev.dayBlocks,
         active: typeof body.active === "boolean" ? body.active : prev.active,
         serviceIds: Array.isArray(body.serviceIds)
           ? body.serviceIds

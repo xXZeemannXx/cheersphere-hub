@@ -9,6 +9,7 @@ import {
   getAvailableSlots,
   getCoachPopUpOverrideDates,
   getPopUpCoachWindowForDate,
+  getPopUpCoachWindowsForDate,
   getPopUpEventDates,
   getUpcomingDatesWithAvailability,
 } from "@/lib/availability";
@@ -133,7 +134,7 @@ export async function GET(request: NextRequest) {
 
     const upcomingDates = eventDates
       .map((dStr) => {
-        const win = getPopUpCoachWindowForDate(coachSlot, dStr);
+        const wins = getPopUpCoachWindowsForDate(coachSlot, dStr);
         const daySlots = getAvailableSlots({
           coach,
           locationId: popupEvent.locationId,
@@ -141,7 +142,7 @@ export async function GET(request: NextRequest) {
           durationMinutes: effectiveDuration,
           existingBookings,
           externalBusyBlocks,
-          overrideWindow: win,
+          overrideWindows: wins,
           slotCapacity,
         });
         const openCount = daySlots.filter((s) => s.available).length;
@@ -171,7 +172,7 @@ export async function GET(request: NextRequest) {
       durationMinutes: effectiveDuration,
       existingBookings,
       externalBusyBlocks,
-      overrideWindow: getPopUpCoachWindowForDate(coachSlot, activeDate),
+      overrideWindows: getPopUpCoachWindowsForDate(coachSlot, activeDate),
       slotCapacity,
     });
 

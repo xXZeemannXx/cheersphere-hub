@@ -13,6 +13,7 @@ import {
   getAvailableSlots,
   getCoachPopUpOverrideDates,
   getPopUpCoachWindowForDate,
+  getPopUpCoachWindowsForDate,
   getPopUpEventDates,
 } from "@/lib/availability";
 import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
@@ -249,8 +250,8 @@ export async function POST(request: NextRequest) {
           externalBusyBlocks,
           popUpBlockedDates,
           slotCapacity,
-          overrideWindow: popupCoachSlot
-            ? getPopUpCoachWindowForDate(popupCoachSlot, targetDate)
+          overrideWindows: popupCoachSlot
+            ? getPopUpCoachWindowsForDate(popupCoachSlot, targetDate)
             : undefined,
         });
         const matchedSlot = slots.find(

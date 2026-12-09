@@ -403,32 +403,32 @@ export function BrowseCatalog() {
 
   return (
     <div>
-      {/* Top Controls Row: List/Map Toggle + Use My Location + Booking Mode */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      {/* Top Controls Row: List/Map Toggle + Use My Location */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 sm:mb-4">
         {/* List | Map Toggle */}
-        <div className="inline-flex p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
+        <div className="inline-flex p-0.5 sm:p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
           <button
             type="button"
             onClick={() => setViewMode("list")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
               viewMode === "list"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <List className="w-4 h-4" />
+            <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             List
           </button>
           <button
             type="button"
             onClick={() => setViewMode("map")}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
               viewMode === "map"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <MapIcon className="w-4 h-4" />
+            <MapIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             Map
           </button>
         </div>
@@ -438,14 +438,14 @@ export function BrowseCatalog() {
           type="button"
           onClick={handleUseMyLocation}
           disabled={locating}
-          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 ${
             userCoords
               ? "bg-emerald-50 border-emerald-300 text-emerald-800"
               : "bg-white border-slate-200 hover:border-brand-300 text-slate-800"
           }`}
         >
           <LocateFixed
-            className={`w-4 h-4 ${
+            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
               locating
                 ? "animate-spin text-brand-600"
                 : userCoords
@@ -456,8 +456,8 @@ export function BrowseCatalog() {
           {locating
             ? "Finding you..."
             : userCoords
-            ? "Sorted Nearest to You · Clear"
-            : "Use my location"}
+            ? "Nearest · Clear"
+            : "Near me"}
         </button>
       </div>
 
@@ -481,26 +481,26 @@ export function BrowseCatalog() {
       )}
 
       {/* Booking Mode Toggle (All vs Native CheerSphere vs External Auto-Imported Gyms) */}
-      <div className="inline-flex p-1 rounded-2xl bg-slate-200/75 mb-4 max-w-full overflow-x-auto no-scrollbar">
+      <div className="inline-flex p-0.5 sm:p-1 rounded-xl sm:rounded-2xl bg-slate-200/75 mb-2.5 sm:mb-4 max-w-full overflow-x-auto no-scrollbar">
         {[
           {
             id: "all" as const,
-            label: `All Cheer (${SERVICES.length + importedListings.length})`,
+            label: `All (${SERVICES.length + importedListings.length})`,
           },
           {
             id: "native" as const,
-            label: `Book on CheerSphere (${SERVICES.length})`,
+            label: `CheerSphere (${SERVICES.length})`,
           },
           {
             id: "external" as const,
-            label: `Gym Portals (${importedListings.length})`,
+            label: `Gyms (${importedListings.length})`,
           },
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setBookingMode(tab.id)}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+            className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-lg sm:rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
               bookingMode === tab.id
                 ? "bg-white text-brand-700 shadow-sm"
                 : "text-slate-600 hover:text-slate-900"
@@ -512,11 +512,11 @@ export function BrowseCatalog() {
       </div>
 
       {/* Skill Category Pills — Swipeable on Mobile */}
-      <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-2 mb-5 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+      <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap items-center gap-1.5 sm:gap-2 mb-2.5 sm:mb-5 pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0">
         <button
           type="button"
           onClick={() => setCategory("")}
-          className={`px-4 py-2 rounded-full text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
+          className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
             category === ""
               ? "bg-brand-600 text-white shadow-sm"
               : "bg-white text-slate-700 border border-slate-200 hover:border-brand-300"
@@ -531,7 +531,7 @@ export function BrowseCatalog() {
               key={cat.name}
               type="button"
               onClick={() => setCategory(active ? "" : cat.name)}
-              className={`px-4 py-2 rounded-full text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
+              className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-all shrink-0 whitespace-nowrap ${
                 active
                   ? "bg-brand-600 text-white shadow-sm"
                   : "bg-white text-slate-700 border border-slate-200 hover:border-brand-300"
@@ -546,7 +546,7 @@ export function BrowseCatalog() {
       {/* Filter Bar */}
       <div
         ref={listingsRef}
-        className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3.5 sm:p-4 mb-8 scroll-mt-20"
+        className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-2.5 sm:p-4 mb-4 sm:mb-8 scroll-mt-20"
       >
         <div className="flex items-center gap-2 sm:hidden">
           <div className="relative flex-1">

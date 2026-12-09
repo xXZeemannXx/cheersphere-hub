@@ -177,12 +177,21 @@ export interface CoachSubmission {
   createdAt: string;
 }
 
+export interface PopUpTimeBlock {
+  startTime: string; // "HH:mm" e.g. "12:30"
+  endTime: string; // "HH:mm" e.g. "15:30"
+}
+
 export interface PopUpCoachSlot {
   coachId: string;
   startTime: string; // default "HH:mm" e.g. "10:00"
   endTime: string; // default "HH:mm" e.g. "16:00"
-  /** Optional per-date custom hours for multi-day travel/clinic events */
-  dayWindows?: Record<string, { startTime: string; endTime: string }>;
+  /** Multiple split time blocks per day, e.g. 12:30–3:30 and 5:00–8:00 */
+  timeBlocks?: PopUpTimeBlock[];
+  /** Optional per-date custom single window (legacy/simple multi-day) */
+  dayWindows?: Record<string, PopUpTimeBlock>;
+  /** Optional per-date multiple split time blocks for multi-day travel/clinic events */
+  dayBlocks?: Record<string, PopUpTimeBlock[]>;
   serviceIds?: string[]; // optional subset of coach's services
   active: boolean;
 }

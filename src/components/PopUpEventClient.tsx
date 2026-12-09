@@ -15,9 +15,14 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Coach, PopUpEvent, Service } from "@/lib/types";
+import { Coach, PopUpEvent, PopUpTimeBlock, Service } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
-import { formatTime12h, getPopUpCoachWindowForDate, getPopUpEventDates } from "@/lib/availability";
+import {
+  formatTime12h,
+  getPopUpCoachWindowForDate,
+  getPopUpCoachWindowsForDate,
+  getPopUpEventDates,
+} from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 import { CoachAvatar } from "./CoachAvatar";
 
@@ -34,7 +39,9 @@ interface EventCoachEntry {
   coach: Coach;
   startTime: string;
   endTime: string;
-  dayWindows?: Record<string, { startTime: string; endTime: string }>;
+  timeBlocks?: PopUpTimeBlock[];
+  dayWindows?: Record<string, PopUpTimeBlock>;
+  dayBlocks?: Record<string, PopUpTimeBlock[]>;
   services: Service[];
 }
 
@@ -525,16 +532,23 @@ export function PopUpEventClient({
                           {entry.coach.role}
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {(() => {
-                            const win = getPopUpCoachWindowForDate(
-                              entry,
-                              selectedDate
-                            );
-                            return `Hours: ${formatTime12h(
-                              win.startTime
-                            )} – ${formatTime12h(win.endTime)} ET`;
-                          })()}
+                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>
+                            {(() => {
+                              const wins = getPopUpCoachWindowsForDate(
+                                entry,
+                                selectedDate
+                              );
+                              return `Hours: ${wins
+                                .map(
+                                  (w) =>
+                                    `${formatTime12h(w.startTime)} – ${formatTime12h(
+                                      w.endTime
+                                    )}`
+                                )
+                                .join(" & ")} ET`;
+                            })()}
+                          </span>
                         </p>
                       </div>
                     </div>

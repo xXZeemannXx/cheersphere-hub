@@ -9,15 +9,15 @@ export const metadata = {
 
 export default function BrowsePage() {
   return (
-    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-12">
-      <div className="mb-8">
-        <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+    <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-10">
+      <div className="mb-3 sm:mb-6">
+        <p className="hidden sm:block text-xs font-bold uppercase tracking-wider text-brand-600">
           All Cheer · One Search
         </p>
-        <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900 mt-1">
+        <h1 className="font-display font-extrabold text-xl sm:text-4xl text-slate-900 sm:mt-1">
           Explore Cheer Lessons, Classes &amp; Gyms
         </h1>
-        <p className="text-slate-600 mt-2 max-w-2xl">
+        <p className="hidden sm:block text-slate-600 mt-2 max-w-2xl">
           Book participating CheerSphere coaches directly (pay at lesson), or
           jump straight to auto-synced classes, clinics, and floor rentals on
           Acuity &amp; iClassPro.

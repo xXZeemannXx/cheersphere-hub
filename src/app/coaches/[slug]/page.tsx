@@ -41,42 +41,49 @@ export default async function CoachProfilePage({
     .filter(Boolean);
 
   return (
-    <div className="max-w-6xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
+    <div className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-10">
       <Link
         href="/coaches"
-        className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-brand-600 mb-6"
+        className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-brand-600 mb-3 sm:mb-6"
       >
-        <ArrowLeft className="w-4 h-4" />
+        <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
         All Coaches
       </Link>
 
-      {/* Header Card */}
-      <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 mb-8">
-        <div className="flex flex-col md:flex-row md:items-center gap-6">
-          <CoachAvatar coach={coach} size="xl" shape="rounded" />
-          <div className="flex-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-display font-extrabold text-3xl text-slate-900">
+      {/* Compact Above-the-Fold Header Card */}
+      <div className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/90 shadow-card p-4 sm:p-8 mb-4 sm:mb-8">
+        <div className="flex flex-row items-center gap-3.5 sm:gap-6">
+          <div className="shrink-0 sm:hidden">
+            <CoachAvatar coach={coach} size="md" shape="rounded" />
+          </div>
+          <div className="shrink-0 hidden sm:block">
+            <CoachAvatar coach={coach} size="xl" shape="rounded" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+              <h1 className="font-display font-extrabold text-xl sm:text-3xl text-slate-900 leading-tight">
                 {coach.name}
               </h1>
-              <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold">
-                <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                {coach.rating.toFixed(1)} ({coach.reviewCount} reviews)
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] sm:text-xs font-bold">
+                <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 fill-amber-400 text-amber-400" />
+                {coach.rating.toFixed(1)} ({coach.reviewCount})
               </span>
             </div>
-            <p className="text-brand-600 font-semibold mt-1">{coach.role}</p>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <MapPin className="w-4 h-4 text-slate-400" />
+            <p className="text-brand-600 font-semibold text-xs sm:text-base mt-0.5 truncate">
+              {coach.role}
+            </p>
+            <div className="mt-1 sm:mt-2 flex flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-1 text-xs sm:text-sm text-slate-600">
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 text-slate-400" />
                 {coach.city}, {coach.state}
               </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-slate-400" />
-                Coaching since {coach.sinceYear} ({coach.yearsExperience}+ yrs)
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                {coach.yearsExperience}+ yrs
               </span>
               <a
                 href={`mailto:${coach.email}`}
-                className="inline-flex items-center gap-1.5 text-brand-600 hover:underline"
+                className="hidden sm:inline-flex items-center gap-1.5 text-brand-600 hover:underline"
               >
                 <Mail className="w-4 h-4" />
                 {coach.email}
@@ -85,41 +92,81 @@ export default async function CoachProfilePage({
           </div>
         </div>
 
-        <p className="mt-6 text-slate-700 leading-relaxed max-w-4xl">
-          {coach.bio}
-        </p>
-
-        {/* Certifications & Specialties */}
-        <div className="mt-6 pt-6 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Verified Certifications
-            </h2>
-            <div className="flex flex-wrap gap-2">
+        {/* Collapsible Bio & Credentials on Mobile so Scheduling sits right above the fold */}
+        <details className="mt-3 pt-2.5 border-t border-slate-100 sm:hidden group">
+          <summary className="text-xs font-semibold text-brand-700 cursor-pointer list-none flex items-center justify-between">
+            <span>About {coach.name.split(" ")[0]}, Certifications &amp; Contact</span>
+            <span className="text-[11px] text-slate-400 group-open:hidden">Show ▾</span>
+            <span className="text-[11px] text-slate-400 hidden group-open:inline">Hide ▴</span>
+          </summary>
+          <div className="mt-2.5 space-y-3 text-xs text-slate-700">
+            <p className="leading-relaxed">{coach.bio}</p>
+            <a
+              href={`mailto:${coach.email}`}
+              className="inline-flex items-center gap-1.5 text-brand-600 font-semibold hover:underline"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              {coach.email}
+            </a>
+            <div className="flex flex-wrap gap-1.5">
               {coach.certifications.map((cert) => (
                 <span
                   key={cert}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-xs font-semibold"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-[11px] font-semibold"
                 >
-                  <Award className="w-3.5 h-3.5" />
+                  <Award className="w-3 h-3" />
                   {cert}
                 </span>
               ))}
-            </div>
-          </div>
-          <div>
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
-              Coaching Specialties
-            </h2>
-            <div className="flex flex-wrap gap-2">
               {coach.specialties.map((spec) => (
                 <span
                   key={spec}
-                  className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold"
                 >
                   {spec}
                 </span>
               ))}
+            </div>
+          </div>
+        </details>
+
+        {/* Full Bio & Credentials on Desktop */}
+        <div className="hidden sm:block">
+          <p className="mt-5 text-slate-700 leading-relaxed max-w-4xl">
+            {coach.bio}
+          </p>
+
+          <div className="mt-5 pt-5 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                Verified Certifications
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {coach.certifications.map((cert) => (
+                  <span
+                    key={cert}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200/70 text-emerald-800 text-xs font-semibold"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    {cert}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3">
+                Coaching Specialties
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                {coach.specialties.map((spec) => (
+                  <span
+                    key={spec}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold"
+                  >
+                    {spec}
+                  </span>
+                ))}
+              </div>
             </div>
           </div>
         </div>

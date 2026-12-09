@@ -1277,72 +1277,91 @@ export function CoachPopUpEventsTab({
                   }}
                   className="text-[11px] font-semibold text-brand-600 hover:underline"
                 >
-                  + New Gym Instead
+                  Change / New Gym
                 </button>
               )}
             </div>
 
-            {/* Searchable Gym Picker (scales cleanly to hundreds of gyms) */}
-            <input
-              type="text"
-              value={gymSearch}
-              onChange={(e) => setGymSearch(e.target.value)}
-              placeholder="Search saved gyms by name or city..."
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
-            />
             {(() => {
+              const selectedLoc =
+                locationId !== "__custom__"
+                  ? allLocations.find((l) => l.id === locationId)
+                  : null;
+              if (selectedLoc) {
+                return (
+                  <div className="rounded-xl bg-brand-50 border border-brand-200 px-3 py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-brand-900 truncate">
+                        {selectedLoc.name}
+                      </p>
+                      <p className="text-[11px] text-brand-700 truncate">
+                        {selectedLoc.address}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocationId("__custom__");
+                        setGymSearch("");
+                      }}
+                      className="text-xs font-bold text-brand-700 hover:underline shrink-0"
+                    >
+                      Change
+                    </button>
+                  </div>
+                );
+              }
+
               const q = gymSearch.trim().toLowerCase();
               const filteredLocs = q
-                ? allLocations.filter((loc) =>
-                    `${loc.name} ${loc.city} ${loc.state} ${loc.address}`
-                      .toLowerCase()
-                      .includes(q)
-                  )
-                : allLocations;
-              const visibleLocs = filteredLocs.slice(0, 6);
+                ? allLocations
+                    .filter((loc) =>
+                      `${loc.name} ${loc.city} ${loc.state} ${loc.address}`
+                        .toLowerCase()
+                        .includes(q)
+                    )
+                    .slice(0, 6)
+                : [];
+
               return (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-1.5 space-y-1 max-h-44 overflow-y-auto">
-                  <button
-                    type="button"
-                    onClick={() => setLocationId("__custom__")}
-                    className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                      locationId === "__custom__"
-                        ? "bg-brand-600 text-white"
-                        : "bg-white text-brand-700 hover:bg-brand-50 border border-slate-200/70"
-                    }`}
-                  >
-                    + Enter a new clinic gym &amp; address
-                  </button>
-                  {visibleLocs.map((loc) => {
-                    const active = locationId === loc.id;
-                    return (
-                      <button
-                        key={loc.id}
-                        type="button"
-                        onClick={() => setLocationId(loc.id)}
-                        className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors ${
-                          active
-                            ? "bg-brand-600 text-white font-semibold"
-                            : "bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/60"
-                        }`}
-                      >
-                        <span className="font-semibold">{loc.name}</span>{" "}
-                        <span
-                          className={
-                            active ? "text-sky-100" : "text-slate-500"
-                          }
-                        >
-                          ({loc.city}, {loc.state})
-                        </span>
-                      </button>
-                    );
-                  })}
-                  {filteredLocs.length > 6 && (
-                    <p className="text-[10px] text-slate-500 px-2 py-1">
-                      Showing 6 of {filteredLocs.length} gyms — type above to
-                      narrow results.
-                    </p>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    value={gymSearch}
+                    onChange={(e) => setGymSearch(e.target.value)}
+                    placeholder="Search saved gyms by name or city..."
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
+                  />
+                  {q && (
+                    <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-1.5 space-y-1 max-h-44 overflow-y-auto">
+                      {filteredLocs.length > 0 ? (
+                        filteredLocs.map((loc) => (
+                          <button
+                            key={loc.id}
+                            type="button"
+                            onClick={() => {
+                              setLocationId(loc.id);
+                              setGymSearch("");
+                            }}
+                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-brand-50 hover:text-brand-800 transition-colors"
+                          >
+                            <span className="font-semibold">{loc.name}</span>{" "}
+                            <span className="text-slate-500">
+                              ({loc.city}, {loc.state})
+                            </span>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="text-[11px] text-slate-500 px-2.5 py-1.5">
+                          No saved gym matched &ldquo;{gymSearch}&rdquo; — enter
+                          the address below to save it.
+                        </p>
+                      )}
+                    </div>
                   )}
+                  <p className="text-[11px] font-medium text-slate-500">
+                    Or enter a new gym address below:
+                  </p>
                 </div>
               );
             })()}

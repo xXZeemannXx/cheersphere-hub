@@ -317,10 +317,14 @@ export async function dbListGymSources(): Promise<GymSource[]> {
   if (!admin) return listLocalGymSources();
 
   try {
-    const { data, error } = await admin.from("gym_sources").select("data");
+    const { data, error } = await admin.from("gym_sources").select("id, data");
     if (error) throw error;
 
-    if (!data || data.length === 0) {
+    const realRows = (data || []).filter(
+      (r) => !String(r.id || "").startsWith(POPUP_EVENT_KEY_PREFIX)
+    );
+
+    if (realRows.length === 0) {
       const seed = listLocalGymSources();
       if (seed.length > 0) {
         await admin.from("gym_sources").upsert(
@@ -331,7 +335,7 @@ export async function dbListGymSources(): Promise<GymSource[]> {
       return seed;
     }
 
-    const existing = data.map((r) => r.data as GymSource);
+    const existing = realRows.map((r) => r.data as GymSource);
     const seed = listLocalGymSources();
     const missingCollegeSeeds = seed.filter(
       (s) =>
@@ -547,29 +551,43 @@ export async function dbSaveAnalytics(
 }
 
 /**
- * Multi-Coach Pop-Up Events — stored in Supabase Postgres (app_analytics JSONB namespace
- * so zero manual SQL migration is needed) with seamless local fallback.
+ * Multi-Coach Pop-Up Events — stored in Supabase Postgres (`app_analytics`,
+ * with automatic seamless fallback to `gym_sources` if `app_analytics` hasn't
+ * been created in production Supabase yet) + local fallback.
  */
 const POPUP_EVENT_KEY_PREFIX = "popup_event_";
 
 export async function dbListPopUpEvents(): Promise<PopUpEvent[]> {
   const admin = getSupabaseServerAdmin();
   if (!admin) return listLocalPopUpEvents();
-  try {
-    const { data, error } = await admin
-      .from("app_analytics")
-      .select("id, data")
-      .like("id", `${POPUP_EVENT_KEY_PREFIX}%`);
-    if (error) throw error;
-    const events = (data || [])
-      .map((row) => row.data as PopUpEvent)
-      .filter((e) => Boolean(e?.id && e?.slug))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    return events;
-  } catch (err) {
-    console.error("Supabase dbListPopUpEvents fallback:", err);
-    return listLocalPopUpEvents();
+
+  const merged = new Map<string, PopUpEvent>();
+
+  for (const table of ["app_analytics", "gym_sources"] as const) {
+    try {
+      const { data, error } = await admin
+        .from(table)
+        .select("id, data")
+        .like("id", `${POPUP_EVENT_KEY_PREFIX}%`);
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const evt = row.data as PopUpEvent;
+          if (evt?.id && evt?.slug && !merged.has(evt.id)) {
+            merged.set(evt.id, evt);
+          }
+        }
+      }
+    } catch (err) {
+      console.error(`Supabase dbListPopUpEvents (${table}) error:`, err);
+    }
   }
+
+  if (merged.size > 0) {
+    return Array.from(merged.values()).sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+  }
+  return listLocalPopUpEvents();
 }
 
 export async function dbGetPopUpEvent(
@@ -586,17 +604,30 @@ export async function dbUpsertPopUpEvent(
   upsertLocalPopUpEvent(event);
   const admin = getSupabaseServerAdmin();
   if (!admin) return event;
-  try {
-    await admin.from("app_analytics").upsert(
-      {
-        id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
-        data: event,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    );
-  } catch (err) {
-    console.error("Supabase dbUpsertPopUpEvent fallback:", err);
+
+  const row = {
+    id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
+    data: event,
+    updated_at: new Date().toISOString(),
+  };
+
+  // Try app_analytics first; if that table doesn't exist yet in production Supabase,
+  // automatically persist to gym_sources (which uses the identical id/data/updated_at schema).
+  for (const table of ["app_analytics", "gym_sources"] as const) {
+    try {
+      const { error } = await admin
+        .from(table)
+        .upsert(row, { onConflict: "id" });
+      if (!error) {
+        return event;
+      }
+      console.error(
+        `Supabase dbUpsertPopUpEvent (${table}) returned error:`,
+        error.message
+      );
+    } catch (err) {
+      console.error(`Supabase dbUpsertPopUpEvent (${table}) threw:`, err);
+    }
   }
   return event;
 }
@@ -605,12 +636,14 @@ export async function dbDeletePopUpEvent(id: string): Promise<void> {
   deleteLocalPopUpEvent(id);
   const admin = getSupabaseServerAdmin();
   if (!admin) return;
-  try {
-    await admin
-      .from("app_analytics")
-      .delete()
-      .eq("id", `${POPUP_EVENT_KEY_PREFIX}${id}`);
-  } catch (err) {
-    console.error("Supabase dbDeletePopUpEvent fallback:", err);
+  for (const table of ["app_analytics", "gym_sources"] as const) {
+    try {
+      await admin
+        .from(table)
+        .delete()
+        .eq("id", `${POPUP_EVENT_KEY_PREFIX}${id}`);
+    } catch (err) {
+      console.error(`Supabase dbDeletePopUpEvent (${table}) error:`, err);
+    }
   }
 }

@@ -97,7 +97,8 @@ export function CoachPopUpEventsTab({
   const [extraDateInput, setExtraDateInput] = useState("");
   const [overrideWeeklyAvailability, setOverrideWeeklyAvailability] =
     useState(true);
-  const [locationId, setLocationId] = useState<string>("__custom__");
+  const [locationId, setLocationId] = useState<string>("");
+  const [showNewGymForm, setShowNewGymForm] = useState(false);
   const [gymSearch, setGymSearch] = useState("");
   const [customGymName, setCustomGymName] = useState("");
   const [customStreet, setCustomStreet] = useState("");
@@ -162,11 +163,11 @@ export function CoachPopUpEventsTab({
       return;
     }
     if (
-      locationId === "__custom__" &&
+      (!locationId || locationId === "__custom__") &&
       (!customGymName.trim() || !customCity.trim())
     ) {
       setFormError(
-        "Please enter the host gym name and city (or pick an existing gym)."
+        "Please search and select a saved gym, or tap 'Don't see your gym? Add it here' to enter a new gym."
       );
       return;
     }
@@ -207,7 +208,7 @@ export function CoachPopUpEventsTab({
           date: computedSelectedDates[0],
           dates: computedSelectedDates,
           overrideWeeklyAvailability,
-          locationId,
+          locationId: locationId || "__custom__",
           customGymName: customGymName.trim(),
           customStreetAddress: customStreet.trim(),
           customCity: customCity.trim(),
@@ -238,6 +239,9 @@ export function CoachPopUpEventsTab({
       setEndDate("");
       setExtraDates([]);
       setExtraDateInput("");
+      setLocationId("");
+      setShowNewGymForm(false);
+      setGymSearch("");
       setCustomGymName("");
       setCustomStreet("");
       setCustomCity("");
@@ -1268,23 +1272,24 @@ export function CoachPopUpEventsTab({
               <label className="text-xs font-semibold text-slate-700">
                 Host Gym Location *
               </label>
-              {locationId !== "__custom__" && (
+              {((locationId && locationId !== "__custom__") || showNewGymForm) && (
                 <button
                   type="button"
                   onClick={() => {
-                    setLocationId("__custom__");
+                    setLocationId("");
+                    setShowNewGymForm(false);
                     setGymSearch("");
                   }}
                   className="text-[11px] font-semibold text-brand-600 hover:underline"
                 >
-                  Change / New Gym
+                  Search Again
                 </button>
               )}
             </div>
 
             {(() => {
               const selectedLoc =
-                locationId !== "__custom__"
+                locationId && locationId !== "__custom__"
                   ? allLocations.find((l) => l.id === locationId)
                   : null;
               if (selectedLoc) {
@@ -1301,7 +1306,8 @@ export function CoachPopUpEventsTab({
                     <button
                       type="button"
                       onClick={() => {
-                        setLocationId("__custom__");
+                        setLocationId("");
+                        setShowNewGymForm(false);
                         setGymSearch("");
                       }}
                       className="text-xs font-bold text-brand-700 hover:underline shrink-0"
@@ -1323,51 +1329,136 @@ export function CoachPopUpEventsTab({
                     .slice(0, 6)
                 : [];
 
+              const norm = (s: string) =>
+                s.toLowerCase().replace(/[^a-z0-9]/g, "");
+              const streetPrefix = (s: string) =>
+                s
+                  .toLowerCase()
+                  .replace(/[^a-z0-9\s]/g, " ")
+                  .trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .join(" ");
+              const typedNameNorm = norm(customGymName);
+              const typedStreetPref = streetPrefix(customStreet);
+              const typedCityNorm = norm(customCity);
+
+              const possibleDuplicates = showNewGymForm
+                ? allLocations.filter((loc) => {
+                    const locNameNorm = norm(loc.name);
+                    const locStreetPref = streetPrefix(loc.address);
+                    const locCityNorm = norm(loc.city);
+                    const nameSimilar =
+                      typedNameNorm.length >= 4 &&
+                      (locNameNorm.includes(typedNameNorm) ||
+                        typedNameNorm.includes(locNameNorm));
+                    const addressSimilar =
+                      typedStreetPref.length >= 4 &&
+                      /^\d+/.test(typedStreetPref) &&
+                      locStreetPref === typedStreetPref &&
+                      (!typedCityNorm || locCityNorm === typedCityNorm);
+                    return nameSimilar || addressSimilar;
+                  })
+                : [];
+
               return (
                 <div className="space-y-2">
-                  <input
-                    type="text"
-                    value={gymSearch}
-                    onChange={(e) => setGymSearch(e.target.value)}
-                    placeholder="Search saved gyms by name or city..."
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
-                  />
-                  {q && (
-                    <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-1.5 space-y-1 max-h-44 overflow-y-auto">
-                      {filteredLocs.length > 0 ? (
-                        filteredLocs.map((loc) => (
+                  {!showNewGymForm && (
+                    <>
+                      <input
+                        type="text"
+                        value={gymSearch}
+                        onChange={(e) => setGymSearch(e.target.value)}
+                        placeholder="Type gym name or city..."
+                        className="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm bg-white"
+                      />
+                      {q && (
+                        <div className="rounded-xl border border-slate-200 bg-white shadow-sm p-1.5 space-y-1 max-h-52 overflow-y-auto">
+                          {filteredLocs.map((loc) => (
+                            <button
+                              key={loc.id}
+                              type="button"
+                              onClick={() => {
+                                setLocationId(loc.id);
+                                setShowNewGymForm(false);
+                                setGymSearch("");
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-brand-50 hover:text-brand-800 transition-colors"
+                            >
+                              <span className="font-semibold">{loc.name}</span>{" "}
+                              <span className="text-slate-500">
+                                ({loc.city}, {loc.state})
+                              </span>
+                            </button>
+                          ))}
                           <button
-                            key={loc.id}
                             type="button"
                             onClick={() => {
-                              setLocationId(loc.id);
+                              setLocationId("__custom__");
+                              setShowNewGymForm(true);
+                              if (!customGymName.trim()) {
+                                setCustomGymName(gymSearch.trim());
+                              }
+                            }}
+                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-brand-700 hover:bg-brand-50 border-t border-slate-100 mt-1"
+                          >
+                            Don&apos;t see your gym? Add it here →
+                          </button>
+                        </div>
+                      )}
+                      {!q && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLocationId("__custom__");
+                            setShowNewGymForm(true);
+                          }}
+                          className="text-[11px] font-semibold text-brand-600 hover:underline"
+                        >
+                          Don&apos;t see your gym? Add it here
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {showNewGymForm && possibleDuplicates.length > 0 && (
+                    <div className="rounded-xl bg-amber-50 border border-amber-300 p-2.5 space-y-1.5">
+                      <p className="text-[11px] font-bold text-amber-900">
+                        This looks like a gym already on CheerSphere:
+                      </p>
+                      {possibleDuplicates.slice(0, 2).map((dup) => (
+                        <div
+                          key={dup.id}
+                          className="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5 border border-amber-200"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {dup.name}
+                            </p>
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {dup.address}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLocationId(dup.id);
+                              setShowNewGymForm(false);
                               setGymSearch("");
                             }}
-                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs text-slate-700 hover:bg-brand-50 hover:text-brand-800 transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shrink-0"
                           >
-                            <span className="font-semibold">{loc.name}</span>{" "}
-                            <span className="text-slate-500">
-                              ({loc.city}, {loc.state})
-                            </span>
+                            Use This Gym
                           </button>
-                        ))
-                      ) : (
-                        <p className="text-[11px] text-slate-500 px-2.5 py-1.5">
-                          No saved gym matched &ldquo;{gymSearch}&rdquo; — enter
-                          the address below to save it.
-                        </p>
-                      )}
+                        </div>
+                      ))}
                     </div>
                   )}
-                  <p className="text-[11px] font-medium text-slate-500">
-                    Or enter a new gym address below:
-                  </p>
                 </div>
               );
             })()}
           </div>
 
-          {locationId === "__custom__" && (
+          {showNewGymForm && (
             <div className="rounded-xl bg-brand-50/60 border border-brand-200 p-3.5 space-y-2.5">
               <input
                 type="text"

@@ -7,6 +7,7 @@ import {
   dbGetLocationById,
   dbGetPopUpEvent,
   dbListCoaches,
+  dbListLocations,
   dbListPopUpEvents,
   dbUpsertPopUpEvent,
 } from "@/lib/supabaseDb";
@@ -138,33 +139,63 @@ export async function POST(request: NextRequest) {
       const city = body.customCity.trim();
       const street = body.customStreetAddress?.trim() || `${city}, ${st}`;
       const zip = body.customZip?.trim() || "";
-      const fullAddress = street.includes(city)
-        ? street
-        : `${street}, ${city}, ${st}${zip ? ` ${zip}` : ""}`;
-      const coords = await geocodeLocation(city, st);
-      const locSlug = `custom-${slugify(body.customGymName)}-${Date.now()
-        .toString(36)
-        .slice(-4)}`;
-      resolvedLoc = await dbAddLocation({
-        id: locSlug,
-        slug: locSlug,
-        name: body.customGymName.trim(),
-        shortName: `${body.customGymName.trim()} (${city})`,
-        address: fullAddress,
-        city,
-        state: st,
-        zip,
-        county: `${city}, ${st}`,
-        lat: coords.lat,
-        lng: coords.lng,
-        description: `Pop-up clinic host facility in ${city}, ${st}.`,
-        amenities: ["Pop-Up Clinic Facility"],
-        waiverNote: "Arrive 10 minutes early for clinic check-in.",
-        googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          fullAddress
-        )}`,
-        coachIds: [hostCoachId],
+
+      // Server-side duplicate protection: reuse existing gym if same normalized name+city or street+city
+      const existingLocs = await dbListLocations();
+      const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+      const streetPref = (s: string) =>
+        s
+          .toLowerCase()
+          .replace(/[^a-z0-9\s]/g, " ")
+          .trim()
+          .split(/\s+/)
+          .slice(0, 2)
+          .join(" ");
+      const inNameNorm = norm(body.customGymName);
+      const inCityNorm = norm(city);
+      const inStreetPref = streetPref(street);
+
+      const matchedExisting = existingLocs.find((loc) => {
+        const sameCity = norm(loc.city) === inCityNorm;
+        const sameName = norm(loc.name) === inNameNorm;
+        const sameStreet =
+          inStreetPref.length >= 4 &&
+          /^\d+/.test(inStreetPref) &&
+          streetPref(loc.address) === inStreetPref;
+        return (sameCity && sameName) || (sameCity && sameStreet);
       });
+
+      if (matchedExisting) {
+        resolvedLoc = matchedExisting;
+      } else {
+        const fullAddress = street.includes(city)
+          ? street
+          : `${street}, ${city}, ${st}${zip ? ` ${zip}` : ""}`;
+        const coords = await geocodeLocation(city, st);
+        const locSlug = `custom-${slugify(body.customGymName)}-${Date.now()
+          .toString(36)
+          .slice(-4)}`;
+        resolvedLoc = await dbAddLocation({
+          id: locSlug,
+          slug: locSlug,
+          name: body.customGymName.trim(),
+          shortName: `${body.customGymName.trim()} (${city})`,
+          address: fullAddress,
+          city,
+          state: st,
+          zip,
+          county: `${city}, ${st}`,
+          lat: coords.lat,
+          lng: coords.lng,
+          description: `Pop-up clinic host facility in ${city}, ${st}.`,
+          amenities: ["Pop-Up Clinic Facility"],
+          waiverNote: "Arrive 10 minutes early for clinic check-in.",
+          googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            fullAddress
+          )}`,
+          coachIds: [hostCoachId],
+        });
+      }
     }
 
     const cleanBlocks: PopUpTimeBlock[] = Array.isArray(body.timeBlocks)

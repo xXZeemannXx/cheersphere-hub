@@ -5,9 +5,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
+  Bell,
   Building2,
   CalendarCheck,
   CheckCircle2,
+  Clock,
   Globe,
   Lock,
   LogOut,
@@ -21,6 +23,8 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
+import { Booking } from "@/lib/types";
+import { formatTime12h } from "@/lib/availability";
 
 type AccountRole = "parent" | "coach" | "gym";
 
@@ -154,6 +158,23 @@ function AccountPortalInner() {
       sub.subscription.unsubscribe();
     };
   }, []);
+
+  const [myBookings, setMyBookings] = useState<Booking[]>([]);
+
+  useEffect(() => {
+    if (!account?.email) {
+      setMyBookings([]);
+      return;
+    }
+    fetch(`/api/bookings?email=${encodeURIComponent(account.email)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.bookings)) {
+          setMyBookings(data.bookings);
+        }
+      })
+      .catch(() => {});
+  }, [account?.email]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -541,18 +562,73 @@ function AccountPortalInner() {
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
-              <h2 className="font-display font-bold text-lg text-slate-900">
-                Manage My Reservations
-              </h2>
-              <p className="text-sm text-slate-600">
-                Look up any confirmation code to download calendar invites or
-                cancel up to 24 hours ahead.
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  My Reservations ({myBookings.length})
+                </h2>
+                {myBookings.some(
+                  (b) => b.status === "confirmed" && b.rescheduledFrom
+                ) && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[11px] font-bold">
+                    <Bell className="w-3 h-3" />
+                    Time Updated
+                  </span>
+                )}
+              </div>
+
+              {myBookings.length === 0 ? (
+                <p className="text-sm text-slate-600">
+                  No reservations linked to {account.email} yet — or look up any
+                  confirmation code below.
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {myBookings.slice(0, 6).map((b) => (
+                    <Link
+                      key={b.id}
+                      href={`/booking/${b.id}`}
+                      className="block rounded-xl border border-slate-200/90 hover:border-brand-300 bg-slate-50/70 hover:bg-brand-50/40 p-3 transition-colors space-y-1.5"
+                    >
+                      {b.status === "confirmed" && b.rescheduledFrom && (
+                        <div className="rounded-lg bg-amber-50 border border-amber-300 px-2.5 py-1.5 text-[11px] font-semibold text-amber-950 flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                          <span>
+                            Updated by {b.coachName}: moved from{" "}
+                            <span className="line-through">
+                              {formatTime12h(b.rescheduledFrom.startTime)}
+                            </span>{" "}
+                            → <strong>{formatTime12h(b.startTime)} ET</strong>
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {b.serviceTitle} · {b.coachName}
+                        </p>
+                        <span
+                          className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                            b.status === "cancelled"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-emerald-50 text-emerald-700"
+                          }`}
+                        >
+                          {b.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600">
+                        {b.date} · {formatTime12h(b.startTime)} –{" "}
+                        {formatTime12h(b.endTime)} ET · {b.locationName}
+                      </p>
+                    </Link>
+                  ))}
+                </div>
+              )}
+
               <Link
                 href="/bookings"
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-sm font-semibold"
               >
-                View My Bookings
+                Look Up Confirmation Code
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>

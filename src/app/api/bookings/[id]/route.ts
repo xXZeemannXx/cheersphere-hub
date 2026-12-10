@@ -82,6 +82,12 @@ export async function PATCH(
       date: nextDate,
       startTime: nextStart,
       endTime: nextEnd,
+      rescheduledFrom: {
+        date: existing.date,
+        startTime: existing.startTime,
+        endTime: existing.endTime,
+        updatedAt: new Date().toISOString(),
+      },
     });
     return NextResponse.json({ booking: updated });
   }

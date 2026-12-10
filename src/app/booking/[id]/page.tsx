@@ -148,6 +148,29 @@ export default function BookingConfirmationPage() {
         </div>
 
         <div className="p-6 sm:p-10 space-y-6">
+          {!isCancelled && booking.rescheduledFrom && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-300 px-4 py-3.5 flex items-start gap-3">
+              <Clock className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+              <div className="text-xs sm:text-sm text-amber-950 leading-snug">
+                <p className="font-bold">Lesson Time Updated by {booking.coachName}</p>
+                <p className="mt-0.5">
+                  Moved from{" "}
+                  <span className="line-through text-amber-800/80">
+                    {booking.rescheduledFrom.date} ·{" "}
+                    {formatTime12h(booking.rescheduledFrom.startTime)}
+                  </span>{" "}
+                  to{" "}
+                  <strong>
+                    {booking.date} · {formatTime12h(booking.startTime)} –{" "}
+                    {formatTime12h(booking.endTime)} ET
+                  </strong>
+                  . Tap <strong>Add to Calendar</strong> below to update your
+                  calendar invite.
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pb-6 border-b border-slate-100">
             <div className="flex items-start gap-3">
               <Calendar className="w-5 h-5 text-brand-600 shrink-0 mt-0.5" />

@@ -285,6 +285,12 @@ export interface Booking {
   nonPaymentFlagged?: boolean;
   nonPaymentNote?: string;
   priorUnpaidFlags?: number;
+  rescheduledFrom?: {
+    date: string;
+    startTime: string;
+    endTime: string;
+    updatedAt: string;
+  };
   emailNotificationPreview?: {
     parentSubject: string;
     coachSubject: string;

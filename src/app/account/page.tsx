@@ -23,6 +23,7 @@ import {
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
+import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
 import { Booking } from "@/lib/types";
 import { formatTime12h } from "@/lib/availability";
 
@@ -486,14 +487,17 @@ function AccountPortalInner() {
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 self-start sm:self-auto"
-          >
-            <LogOut className="w-4 h-4" />
-            Sign Out
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            <AddToHomeScreenButton compact />
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              <LogOut className="w-4 h-4" />
+              Sign Out
+            </button>
+          </div>
         </div>
 
         {/* OWNER / ADMIN OPERATIONS PANEL */}

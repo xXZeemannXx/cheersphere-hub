@@ -63,6 +63,7 @@ import { formatTime12h, ruleToTime24 } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
 import { GymPicker } from "@/components/GymPicker";
+import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
@@ -1678,6 +1679,9 @@ export default function CoachDashboardPage() {
                   </>
                 )}
               </button>
+            </div>
+            <div className="flex items-center justify-end">
+              <AddToHomeScreenButton compact />
             </div>
           </div>
 

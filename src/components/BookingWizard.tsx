@@ -85,6 +85,9 @@ export function BookingWizard() {
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
   const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
   const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
+  const [eventExcludedCategories, setEventExcludedCategories] = useState<
+    string[]
+  >([]);
   const [discoveryStage, setDiscoveryStage] = useState<
     "skill" | "location" | "lessons"
   >(
@@ -131,6 +134,11 @@ export function BookingWizard() {
             ? sData.services
             : SERVICES;
         const evt = eData?.event;
+        if (evt && Array.isArray(evt.excludedCategories)) {
+          setEventExcludedCategories(evt.excludedCategories);
+        } else {
+          setEventExcludedCategories([]);
+        }
         const customEventServices: Service[] = [];
         if (evt && Array.isArray(evt.coaches)) {
           for (const slot of evt.coaches) {
@@ -170,10 +178,17 @@ export function BookingWizard() {
     const q = lessonSearch.trim().toLowerCase();
     return liveServices.filter((s) => {
       if (coachFilterId && s.coachId !== coachFilterId) return false;
+      if (
+        eventIdParam &&
+        eventExcludedCategories.length > 0 &&
+        eventExcludedCategories.includes(s.category)
+      ) {
+        return false;
+      }
       if (categoryFilter !== "All" && s.category !== categoryFilter) {
         return false;
       }
-      if (locationFilterId !== "All") {
+      if (locationFilterId !== "All" && !eventIdParam) {
         const sCoach = liveCoaches.find((c) => c.id === s.coachId);
         const teachesAtLoc =
           s.locationIds.includes(locationFilterId) ||
@@ -203,6 +218,8 @@ export function BookingWizard() {
     categoryFilter,
     locationFilterId,
     coachFilterId,
+    eventIdParam,
+    eventExcludedCategories,
   ]);
 
   function handleUseMyLocation() {
@@ -1108,6 +1125,47 @@ export function BookingWizard() {
                 Change lesson or gym
               </button>
             </div>
+
+            {/* Quick Lesson Switcher right inside Step 2 when coach has multiple lessons */}
+            {(() => {
+              const coachAllowedLessons = liveServices.filter(
+                (s) =>
+                  s.coachId === coach.id &&
+                  (!eventIdParam ||
+                    !eventExcludedCategories.includes(s.category))
+              );
+              if (coachAllowedLessons.length <= 1) return null;
+              return (
+                <div className="space-y-1.5 pb-2 border-b border-slate-100">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Lesson Type with {coach.name.split(" ")[0]}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {coachAllowedLessons.map((s) => {
+                      const active = s.id === service.id;
+                      return (
+                        <button
+                          key={s.id}
+                          type="button"
+                          onClick={() => {
+                            setServiceId(s.id);
+                            setOptionId(s.options[0]?.id || "");
+                            setSelectedSlot(null);
+                          }}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                            active
+                              ? "bg-brand-600 text-white border-brand-600"
+                              : "bg-slate-50 text-slate-700 border-slate-200 hover:border-brand-300"
+                          }`}
+                        >
+                          {s.title}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             {(service.locationIds.length > 1 || service.options.length > 1) && (
               <div className="flex flex-wrap gap-2 pb-2 border-b border-slate-100">

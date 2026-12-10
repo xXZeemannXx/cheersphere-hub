@@ -113,20 +113,58 @@ export function BookingWizard() {
       fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/locations").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/services").then((r) => (r.ok ? r.json() : null)),
+      eventIdParam
+        ? fetch(`/api/events?slug=${encodeURIComponent(eventIdParam)}`).then(
+            (r) => (r.ok ? r.json() : null)
+          )
+        : Promise.resolve(null),
     ])
-      .then(([cData, lData, sData]) => {
+      .then(([cData, lData, sData, eData]) => {
         if (Array.isArray(cData?.coaches) && cData.coaches.length > 0) {
           setLiveCoaches(cData.coaches);
         }
         if (Array.isArray(lData?.locations) && lData.locations.length > 0) {
           setLiveLocations(lData.locations);
         }
-        if (Array.isArray(sData?.services) && sData.services.length > 0) {
-          setLiveServices(sData.services);
+        const baseServices: Service[] =
+          Array.isArray(sData?.services) && sData.services.length > 0
+            ? sData.services
+            : SERVICES;
+        const evt = eData?.event;
+        const customEventServices: Service[] = [];
+        if (evt && Array.isArray(evt.coaches)) {
+          for (const slot of evt.coaches) {
+            if (Array.isArray(slot.customOffers)) {
+              for (const offer of slot.customOffers) {
+                customEventServices.push({
+                  id: offer.id,
+                  slug: offer.id,
+                  coachId: slot.coachId,
+                  title: offer.title,
+                  category: "Flyer Training",
+                  shortDescription: `${offer.title} at ${evt.title}`,
+                  description: `${offer.title} at ${evt.title}`,
+                  highlights: ["Clinic Special Offer", "Pay Coach Directly"],
+                  level: "All Levels",
+                  ageRange: "All Ages",
+                  locationIds: [evt.locationId],
+                  options: [
+                    {
+                      id: `${offer.id}_opt`,
+                      label: `${offer.durationMinutes} min`,
+                      durationMinutes: offer.durationMinutes,
+                      priceCents: offer.priceCents,
+                    },
+                  ],
+                });
+              }
+            }
+          }
         }
+        setLiveServices([...customEventServices, ...baseServices]);
       })
       .catch(() => {});
-  }, []);
+  }, [eventIdParam]);
 
   const filteredServices = useMemo(() => {
     const q = lessonSearch.trim().toLowerCase();
@@ -1197,8 +1235,8 @@ export function BookingWizard() {
               )}
             </div>
 
-            {/* Repeat Weekly Selector (1-Tap Recurring Lessons) */}
-            {selectedSlot && (
+            {/* Repeat Weekly Selector (1-Tap Recurring Lessons — hidden for Pop-Up Events) */}
+            {selectedSlot && !eventIdParam && (
               <div className="rounded-2xl border border-brand-200/90 bg-brand-50/40 p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <Repeat className="w-4 h-4 text-brand-600 shrink-0" />

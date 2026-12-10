@@ -63,6 +63,41 @@ export async function POST(request: NextRequest) {
     let option = service?.options.find((o) => o.id === body.optionId);
     let resolvedCoachId = service?.coachId || body.coachId || popupEvent?.hostCoachId || "";
 
+    // Support clinic-only custom lesson offers per coach (e.g., Antonella's 30-min $40 Flyer Stretch)
+    if (popupEvent && !service && body.serviceId?.startsWith("popup_offer_")) {
+      for (const slot of popupEvent.coaches) {
+        const matchedOffer = slot.customOffers?.find(
+          (o) => o.id === body.serviceId
+        );
+        if (matchedOffer) {
+          resolvedCoachId = slot.coachId;
+          service = {
+            id: matchedOffer.id,
+            slug: matchedOffer.id,
+            title: matchedOffer.title,
+            category: "Flyer Training",
+            coachId: slot.coachId,
+            locationIds: [popupEvent.locationId],
+            shortDescription: `${matchedOffer.title} at ${popupEvent.title}`,
+            description: `${matchedOffer.title} at ${popupEvent.title}`,
+            highlights: ["No Booking Fees", "Pay Coach Directly"],
+            level: "All Levels",
+            ageRange: "All Ages",
+            options: [
+              {
+                id: `${matchedOffer.id}_opt`,
+                label: `${matchedOffer.durationMinutes} min`,
+                durationMinutes: matchedOffer.durationMinutes,
+                priceCents: matchedOffer.priceCents,
+              },
+            ],
+          };
+          option = service.options[0];
+          break;
+        }
+      }
+    }
+
     if (popupEvent && (popupFormat === "general_admission" || popupFormat === "small_group_slots")) {
       const targetCoachId = body.coachId || service?.coachId || popupEvent.hostCoachId;
       resolvedCoachId = targetCoachId;
@@ -251,7 +286,9 @@ export async function POST(request: NextRequest) {
           popUpBlockedDates,
           slotCapacity,
           slotStepMinutes: popupEvent
-            ? popupEvent.slotIntervalMinutes || 60
+            ? popupCoachSlot?.slotIntervalMinutes ||
+              popupEvent.slotIntervalMinutes ||
+              60
             : undefined,
           overrideWindows: popupCoachSlot
             ? getPopUpCoachWindowsForDate(popupCoachSlot, targetDate)

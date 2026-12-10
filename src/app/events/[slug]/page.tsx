@@ -38,6 +38,27 @@ export default async function PopUpEventPage({
         slot.serviceIds && slot.serviceIds.length > 0
           ? allowedByVenue.filter((s) => slot.serviceIds!.includes(s.id))
           : allowedByVenue;
+      const customClinicServices = (slot.customOffers || []).map((offer) => ({
+        id: offer.id,
+        slug: offer.id,
+        coachId: coach.id,
+        title: offer.title,
+        category: "Flyer Training" as const,
+        shortDescription: `${offer.title} at ${event.title}`,
+        description: `${offer.title} at ${event.title}`,
+        highlights: ["Clinic Special Offer", "Pay Coach Directly"],
+        level: "All Levels" as const,
+        ageRange: "All Ages",
+        locationIds: [event.locationId],
+        options: [
+          {
+            id: `${offer.id}_opt`,
+            label: `${offer.durationMinutes} min`,
+            durationMinutes: offer.durationMinutes,
+            priceCents: offer.priceCents,
+          },
+        ],
+      }));
       return {
         coach,
         startTime: slot.startTime,
@@ -45,7 +66,7 @@ export default async function PopUpEventPage({
         timeBlocks: slot.timeBlocks,
         dayWindows: slot.dayWindows,
         dayBlocks: slot.dayBlocks,
-        services,
+        services: [...customClinicServices, ...services],
       };
     })
     .filter((e): e is NonNullable<typeof e> => Boolean(e));

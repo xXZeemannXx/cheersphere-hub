@@ -14,6 +14,7 @@ import {
 import { geocodeLocation } from "@/lib/importer";
 import {
   GymLocation,
+  PopUpCoachCustomOffer,
   PopUpCoachSlot,
   PopUpEvent,
   PopUpEventFormat,
@@ -316,6 +317,7 @@ export async function PATCH(request: NextRequest) {
       timeBlocks?: PopUpTimeBlock[];
       dayWindows?: Record<string, PopUpTimeBlock>;
       dayBlocks?: Record<string, PopUpTimeBlock[]>;
+      customOffers?: PopUpCoachCustomOffer[];
       active?: boolean;
       serviceIds?: string[];
       title?: string;
@@ -413,6 +415,17 @@ export async function PATCH(request: NextRequest) {
           body.dayBlocks && typeof body.dayBlocks === "object"
             ? body.dayBlocks
             : prev.dayBlocks,
+        slotIntervalMinutes:
+          body.slotIntervalMinutes === 0
+            ? undefined
+            : [30, 45, 60].includes(Number(body.slotIntervalMinutes))
+            ? Number(body.slotIntervalMinutes)
+            : prev.slotIntervalMinutes,
+        customOffers: Array.isArray(body.customOffers)
+          ? body.customOffers.filter(
+              (o) => o?.id && o?.title?.trim() && o.durationMinutes > 0 && o.priceCents > 0
+            )
+          : prev.customOffers,
         active: typeof body.active === "boolean" ? body.active : prev.active,
         serviceIds: Array.isArray(body.serviceIds)
           ? body.serviceIds

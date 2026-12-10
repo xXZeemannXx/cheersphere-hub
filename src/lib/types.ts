@@ -182,6 +182,13 @@ export interface PopUpTimeBlock {
   endTime: string; // "HH:mm" e.g. "15:30"
 }
 
+export interface PopUpCoachCustomOffer {
+  id: string;
+  title: string;
+  durationMinutes: number;
+  priceCents: number;
+}
+
 export interface PopUpCoachSlot {
   coachId: string;
   startTime: string; // default "HH:mm" e.g. "10:00"
@@ -192,6 +199,10 @@ export interface PopUpCoachSlot {
   dayWindows?: Record<string, PopUpTimeBlock>;
   /** Optional per-date multiple split time blocks for multi-day travel/clinic events */
   dayBlocks?: Record<string, PopUpTimeBlock[]>;
+  /** Optional per-coach slot spacing override (e.g. 30 min for 30-min Flyer Stretch lessons) */
+  slotIntervalMinutes?: number;
+  /** Optional clinic-only custom lesson offers for this coach (e.g. 30 min $40 Flyer Stretch) */
+  customOffers?: PopUpCoachCustomOffer[];
   serviceIds?: string[]; // optional subset of coach's services
   active: boolean;
 }

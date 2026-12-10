@@ -22,6 +22,7 @@ import {
 import {
   Coach,
   GymLocation,
+  PopUpCoachCustomOffer,
   PopUpEvent,
   PopUpEventFormat,
   PopUpTimeBlock,
@@ -121,11 +122,18 @@ export function CoachPopUpEventsTab({
   const [formError, setFormError] = useState<string | null>(null);
   const eventsListRef = useRef<HTMLDivElement>(null);
 
-  // Inline Edit My Hours State (supports split time blocks & per-day multi-day windows)
+  // Inline Edit My Hours & Clinic Offers State (supports split time blocks, per-coach slot spacing & clinic-only offers)
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [myBlocks, setMyBlocks] = useState<PopUpTimeBlock[]>([
     { startTime: "10:00", endTime: "16:00" },
   ]);
+  const [mySlotInterval, setMySlotInterval] = useState<number>(0); // 0 = use clinic default
+  const [myCustomOffers, setMyCustomOffers] = useState<PopUpCoachCustomOffer[]>(
+    []
+  );
+  const [newOfferTitle, setNewOfferTitle] = useState("");
+  const [newOfferDuration, setNewOfferDuration] = useState("30");
+  const [newOfferPrice, setNewOfferPrice] = useState("40");
   const [myDayWindows, setMyDayWindows] = useState<
     Record<string, { startTime: string; endTime: string }>
   >({});
@@ -295,6 +303,8 @@ export function CoachPopUpEventsTab({
           startTime: validBlocks[0]?.startTime || "10:00",
           endTime: validBlocks[0]?.endTime || "16:00",
           timeBlocks: validBlocks.length > 0 ? validBlocks : undefined,
+          slotIntervalMinutes: mySlotInterval,
+          customOffers: myCustomOffers,
           dayWindows: evtDates.length > 1 ? myDayWindows : undefined,
         }),
       });
@@ -678,6 +688,11 @@ export function CoachPopUpEventsTab({
                               setMyBlocks(
                                 getPopUpCoachWindowsForDate(mySlot, evt.date)
                               );
+                              setMySlotInterval(mySlot.slotIntervalMinutes || 0);
+                              setMyCustomOffers(mySlot.customOffers || []);
+                              setNewOfferTitle("");
+                              setNewOfferDuration("30");
+                              setNewOfferPrice("40");
                               const initWindows: Record<
                                 string,
                                 { startTime: string; endTime: string }
@@ -693,7 +708,7 @@ export function CoachPopUpEventsTab({
                             className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline pt-1"
                           >
                             <Pencil className="w-3.5 h-3.5" />
-                            Edit My Hours{evtDates.length > 1 ? " (Per Day)" : " / Split Sessions"}
+                            Edit My Hours &amp; Clinic Lessons
                           </button>
                         )}
 
@@ -838,6 +853,119 @@ export function CoachPopUpEventsTab({
                                 })}
                               </div>
                             )}
+                            {/* Per-Coach Slot Spacing & Clinic-Only Lesson Offers (e.g., 30-min $40 Flyer Stretch) */}
+                            {(evt.format || "private_slots") ===
+                              "private_slots" && (
+                              <div className="space-y-2.5 pt-2 border-t border-slate-200/80">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] font-bold text-slate-700">
+                                    My Time Slot Spacing
+                                  </span>
+                                  <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-[11px] font-bold">
+                                    {[
+                                      { val: 0, label: "Default" },
+                                      { val: 60, label: "60m" },
+                                      { val: 45, label: "45m" },
+                                      { val: 30, label: "30m" },
+                                    ].map((opt) => (
+                                      <button
+                                        key={opt.val}
+                                        type="button"
+                                        onClick={() => setMySlotInterval(opt.val)}
+                                        className={`px-2 py-1 rounded-md transition-colors ${
+                                          mySlotInterval === opt.val
+                                            ? "bg-brand-600 text-white"
+                                            : "text-slate-600 hover:bg-slate-100"
+                                        }`}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+
+                                <div className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-2">
+                                  <p className="text-[11px] font-bold text-slate-700">
+                                    My Clinic-Only Lessons (Optional, e.g., 30m $40 Flyer Stretch)
+                                  </p>
+                                  {myCustomOffers.length > 0 && (
+                                    <div className="space-y-1">
+                                      {myCustomOffers.map((offer) => (
+                                        <div
+                                          key={offer.id}
+                                          className="flex items-center justify-between gap-2 text-xs bg-brand-50/70 border border-brand-200/70 rounded-lg px-2.5 py-1.5"
+                                        >
+                                          <span className="font-semibold text-brand-900">
+                                            {offer.title} · {offer.durationMinutes}m ·{" "}
+                                            {formatPrice(offer.priceCents)}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setMyCustomOffers((prev) =>
+                                                prev.filter((o) => o.id !== offer.id)
+                                              )
+                                            }
+                                            className="text-red-600 font-bold text-[11px] hover:underline"
+                                          >
+                                            Remove
+                                          </button>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <div className="grid grid-cols-1 sm:grid-cols-6 gap-1.5">
+                                    <input
+                                      type="text"
+                                      placeholder="Lesson (e.g., Flyer Stretch)"
+                                      value={newOfferTitle}
+                                      onChange={(e) => setNewOfferTitle(e.target.value)}
+                                      className="sm:col-span-3 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs"
+                                    />
+                                    <select
+                                      value={newOfferDuration}
+                                      onChange={(e) => setNewOfferDuration(e.target.value)}
+                                      className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                                    >
+                                      <option value="30">30 min</option>
+                                      <option value="45">45 min</option>
+                                      <option value="60">60 min</option>
+                                    </select>
+                                    <input
+                                      type="number"
+                                      min={5}
+                                      placeholder="$40"
+                                      value={newOfferPrice}
+                                      onChange={(e) => setNewOfferPrice(e.target.value)}
+                                      className="sm:col-span-1 px-2 py-1.5 rounded-lg border border-slate-200 text-xs"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const cleanTitle = newOfferTitle.trim();
+                                        const priceNum = Number(newOfferPrice);
+                                        const durNum = Number(newOfferDuration) || 30;
+                                        if (!cleanTitle || !priceNum || priceNum < 5) return;
+                                        setMyCustomOffers((prev) => [
+                                          ...prev,
+                                          {
+                                            id: `popup_offer_${Date.now().toString(36)}`,
+                                            title: cleanTitle,
+                                            durationMinutes: durNum,
+                                            priceCents: Math.round(priceNum * 100),
+                                          },
+                                        ]);
+                                        setNewOfferTitle("");
+                                      }}
+                                      className="sm:col-span-1 px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
+                                    >
+                                      + Add
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"

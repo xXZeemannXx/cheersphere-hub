@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -956,6 +956,8 @@ export default function CoachDashboardPage() {
     });
   }, [coachPricedCategories]);
 
+  const lessonFormRef = useRef<HTMLFormElement>(null);
+
   function startEditLessonOffering(svc: Service) {
     const opt1 = svc.options[0];
     const opt2 = svc.options[1];
@@ -973,6 +975,12 @@ export default function CoachDashboardPage() {
       duration2: opt2?.durationMinutes || 60,
       price2: opt2 ? String(Math.round(opt2.priceCents / 100)) : "",
     });
+    setTimeout(() => {
+      lessonFormRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 60);
   }
 
   async function handleAddLessonOffering(e: React.FormEvent) {
@@ -2043,8 +2051,9 @@ export default function CoachDashboardPage() {
 
               {/* Add / Edit Lesson Type Form */}
               <form
+                ref={lessonFormRef}
                 onSubmit={handleAddLessonOffering}
-                className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start"
+                className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-4 self-start scroll-mt-20"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-display font-bold text-base text-slate-900">

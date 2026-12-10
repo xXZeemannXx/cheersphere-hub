@@ -131,7 +131,8 @@ export async function GET(request: NextRequest) {
       format === "small_group_slots"
         ? Math.max(1, popupEvent.maxAthletesPerSlot || 4)
         : 1;
-    const slotStepMinutes = popupEvent.slotIntervalMinutes || 60;
+    const slotStepMinutes =
+      coachSlot.slotIntervalMinutes || popupEvent.slotIntervalMinutes || 60;
 
     const upcomingDates = eventDates
       .map((dStr) => {

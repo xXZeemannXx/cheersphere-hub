@@ -342,7 +342,15 @@ export function CoachPopUpEventsTab({
     const next = current.includes(cat)
       ? current.filter((c) => c !== cat)
       : [...current, cat];
-    await authFetch("/api/events", {
+    // Optimistically update in-place without triggering setLoading(true) so the page never jumps!
+    setEvents((prev) =>
+      prev.map((e) =>
+        e.id === evt.id
+          ? { ...e, excludedCategories: next.length > 0 ? next : undefined }
+          : e
+      )
+    );
+    const res = await authFetch("/api/events", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -351,11 +359,23 @@ export function CoachPopUpEventsTab({
         excludedCategories: next,
       }),
     });
-    await loadEvents();
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.event) {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === evt.id ? data.event : e))
+        );
+      }
+    }
   }
 
   async function handleUpdateSlotInterval(evt: PopUpEvent, interval: number) {
-    await authFetch("/api/events", {
+    setEvents((prev) =>
+      prev.map((e) =>
+        e.id === evt.id ? { ...e, slotIntervalMinutes: interval } : e
+      )
+    );
+    const res = await authFetch("/api/events", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -364,7 +384,14 @@ export function CoachPopUpEventsTab({
         slotIntervalMinutes: interval,
       }),
     });
-    await loadEvents();
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.event) {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === evt.id ? data.event : e))
+        );
+      }
+    }
   }
 
   async function handleDeleteEvent(eventId: string) {

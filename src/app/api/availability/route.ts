@@ -131,8 +131,10 @@ export async function GET(request: NextRequest) {
       format === "small_group_slots"
         ? Math.max(1, popupEvent.maxAthletesPerSlot || 4)
         : 1;
-    const slotStepMinutes =
+    const configuredStep =
       coachSlot.slotIntervalMinutes || popupEvent.slotIntervalMinutes || 60;
+    // Match shorter selected lesson durations (e.g., 30-min option shows 30-min slots; 60-min shows hourly slots)
+    const slotStepMinutes = Math.min(configuredStep, effectiveDuration);
 
     const upcomingDates = eventDates
       .map((dStr) => {

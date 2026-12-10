@@ -286,9 +286,12 @@ export async function POST(request: NextRequest) {
           popUpBlockedDates,
           slotCapacity,
           slotStepMinutes: popupEvent
-            ? popupCoachSlot?.slotIntervalMinutes ||
-              popupEvent.slotIntervalMinutes ||
-              60
+            ? Math.min(
+                popupCoachSlot?.slotIntervalMinutes ||
+                  popupEvent.slotIntervalMinutes ||
+                  60,
+                option.durationMinutes
+              )
             : undefined,
           overrideWindows: popupCoachSlot
             ? getPopUpCoachWindowsForDate(popupCoachSlot, targetDate)

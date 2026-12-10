@@ -39,6 +39,13 @@ input[type="time"] {
   }
 }
 
+/* Keep bottom tab bar cleanly above the iPhone Home Indicator in standalone PWA mode */
+@media (display-mode: standalone) {
+  .pwa-bottom-safe {
+    padding-bottom: max(env(safe-area-inset-bottom), 20px) !important;
+  }
+}
+
 /* Hide scrollbars on horizontal swipe strips */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

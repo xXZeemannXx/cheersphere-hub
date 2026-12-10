@@ -4,8 +4,8 @@
   "description": "Book and pay for private coed stunting, tumbling, flyer flexibility, and college prep cheer lessons in New Jersey.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#080e1e",
-  "theme_color": "#1d4ed8",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
   "icons": [
     {
       "src": "/images/cheersphere-logo.png",

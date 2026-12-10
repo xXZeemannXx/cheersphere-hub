@@ -305,13 +305,35 @@ export function PopUpEventClient({
         </h1>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs sm:text-sm text-slate-200">
           <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-            <Calendar className="w-4 h-4 text-sky-300" />
+            <Calendar className="w-4 h-4 text-sky-300 shrink-0" />
             {eventDates.length > 1
               ? `${formatShortTabDate(eventDates[0])} – ${formatShortTabDate(
                   eventDates[eventDates.length - 1]
                 )} (${eventDates.length} days)`
               : formatLongDate(event.date)}
           </span>
+          {(() => {
+            const hostEntry =
+              entries.find((e) => e.coach.id === event.hostCoachId) ||
+              entries[0];
+            if (!hostEntry) return null;
+            const wins = getPopUpCoachWindowsForDate(hostEntry, selectedDate);
+            if (wins.length === 0) return null;
+            return (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
+                <Clock className="w-4 h-4 text-sky-300 shrink-0" />
+                {wins
+                  .map(
+                    (w) =>
+                      `${formatTime12h(w.startTime)} – ${formatTime12h(
+                        w.endTime
+                      )}`
+                  )
+                  .join(" & ")}{" "}
+                ET
+              </span>
+            );
+          })()}
           <a
             href={mapsUrl}
             target="_blank"

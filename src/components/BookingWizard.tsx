@@ -1519,6 +1519,19 @@ export function BookingWizard() {
                       : `${selectedLocation.name}'s`
                     : "the gym's"}{" "}
                   facility waiver at check-in.
+                  {selectedLocation?.waiverUrl && (
+                    <>
+                      {" "}
+                      <a
+                        href={selectedLocation.waiverUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-bold text-brand-700 underline hover:text-brand-900"
+                      >
+                        Open Gym Waiver ↗
+                      </a>
+                    </>
+                  )}
                 </span>
               </label>
             </div>

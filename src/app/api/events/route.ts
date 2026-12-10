@@ -85,6 +85,8 @@ export async function POST(request: NextRequest) {
       customState?: string;
       customZip?: string;
       description?: string;
+      waiverUrl?: string;
+      waiverNote?: string;
       hostCoachId?: string;
       coachIds?: string[];
       defaultStartTime?: string;
@@ -193,7 +195,10 @@ export async function POST(request: NextRequest) {
           lng: coords.lng,
           description: `Pop-up clinic host facility in ${city}, ${st}.`,
           amenities: ["Pop-Up Clinic Facility"],
-          waiverNote: "Arrive 10 minutes early for clinic check-in.",
+          waiverNote:
+            body.waiverNote?.trim() ||
+            "A facility waiver is required to participate. Please arrive 10 minutes early for check-in.",
+          waiverUrl: body.waiverUrl?.trim() || undefined,
           googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
             fullAddress
           )}`,
@@ -283,6 +288,11 @@ export async function POST(request: NextRequest) {
       city: resolvedLoc.city,
       state: resolvedLoc.state,
       description: body.description?.trim() || undefined,
+      waiverNote:
+        body.waiverNote?.trim() ||
+        resolvedLoc.waiverNote ||
+        "A gym facility waiver is required to participate in this clinic.",
+      waiverUrl: body.waiverUrl?.trim() || resolvedLoc.waiverUrl || undefined,
       hostCoachId,
       inviteCode,
       coaches: coachSlots,

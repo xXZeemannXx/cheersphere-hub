@@ -52,6 +52,7 @@ export async function POST(request: NextRequest) {
       state?: string;
       zip?: string;
       waiverNote?: string;
+      waiverUrl?: string;
       coachId?: string;
     };
 
@@ -125,7 +126,8 @@ export async function POST(request: NextRequest) {
       amenities: ["Rented Training Space", "Private Lesson Access"],
       waiverNote:
         body.waiverNote?.trim() ||
-        "Rented gym space — check your confirmation email for entrance & check-in details.",
+        "A gym facility waiver is required prior to participating — check your confirmation email for check-in details.",
+      waiverUrl: body.waiverUrl?.trim() || undefined,
       googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
         fullAddress
       )}`,

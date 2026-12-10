@@ -116,6 +116,7 @@ export function CoachPopUpEventsTab({
   ]);
   const [selectedCoCoachIds, setSelectedCoCoachIds] = useState<string[]>([]);
   const [description, setDescription] = useState("");
+  const [waiverUrl, setWaiverUrl] = useState("");
   const [creating, setCreating] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [createdEventSlug, setCreatedEventSlug] = useState<string | null>(null);
@@ -238,6 +239,7 @@ export function CoachPopUpEventsTab({
           customState: customState.trim(),
           customZip: customZip.trim(),
           description: description.trim(),
+          waiverUrl: waiverUrl.trim() || undefined,
           hostCoachId: activeCoach.id,
           coachIds: selectedCoCoachIds,
           defaultStartTime: validBlocks[0].startTime,
@@ -272,6 +274,7 @@ export function CoachPopUpEventsTab({
       setCustomState("");
       setCustomZip("");
       setDescription("");
+      setWaiverUrl("");
       setSelectedCoCoachIds([]);
       setExcludedCategories([]);
       await loadEvents();
@@ -1901,6 +1904,19 @@ export function CoachPopUpEventsTab({
               </div>
             </div>
           )}
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Gym Waiver Link (Optional)
+            </label>
+            <input
+              type="url"
+              value={waiverUrl}
+              onChange={(e) => setWaiverUrl(e.target.value)}
+              placeholder="e.g., https://waiver.smartwaiver.com/... (parents see a waiver disclaimer either way)"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white"
+            />
+          </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">

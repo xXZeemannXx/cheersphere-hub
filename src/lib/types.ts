@@ -42,6 +42,8 @@ export interface GymLocation {
   description: string;
   amenities: string[];
   waiverNote: string;
+  /** Optional direct URL to the gym's online waiver (e.g. Smartwaiver / iClassPro / PDF) */
+  waiverUrl?: string;
   googleMapsUrl: string;
   coachIds: string[];
 }
@@ -239,6 +241,9 @@ export interface PopUpEvent {
   city: string;
   state: string;
   description?: string;
+  /** Optional waiver disclaimer note & direct waiver URL for this clinic/venue */
+  waiverNote?: string;
+  waiverUrl?: string;
   hostCoachId: string;
   inviteCode: string;
   coaches: PopUpCoachSlot[];

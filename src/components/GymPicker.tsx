@@ -10,6 +10,7 @@ export interface CustomGymDraft {
   state: string;
   zip?: string;
   waiverNote?: string;
+  waiverUrl?: string;
 }
 
 function normText(s: string): string {
@@ -323,15 +324,26 @@ export function GymPicker({
           )}
 
           {showWaiverNote && (
-            <input
-              type="text"
-              placeholder="Arrival / Check-In Note (optional, e.g., Enter side door B)"
-              value={customGym.waiverNote || ""}
-              onChange={(e) =>
-                onChangeCustomGym({ ...customGym, waiverNote: e.target.value })
-              }
-              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-            />
+            <div className="space-y-2">
+              <input
+                type="url"
+                placeholder="Gym Waiver Link (optional, e.g., https://waiver.smartwaiver.com/...)"
+                value={customGym.waiverUrl || ""}
+                onChange={(e) =>
+                  onChangeCustomGym({ ...customGym, waiverUrl: e.target.value })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Waiver / Check-In Note (optional, e.g., Facility waiver required at check-in)"
+                value={customGym.waiverNote || ""}
+                onChange={(e) =>
+                  onChangeCustomGym({ ...customGym, waiverNote: e.target.value })
+                }
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+              />
+            </div>
           )}
 
           {errorMessage && (

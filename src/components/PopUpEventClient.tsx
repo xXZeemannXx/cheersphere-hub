@@ -10,6 +10,7 @@ import {
   Clock,
   ExternalLink,
   MapPin,
+  ShieldCheck,
   UserPlus,
   Users,
   X,
@@ -328,6 +329,29 @@ export function PopUpEventClient({
           <p className="text-sm text-slate-300 leading-relaxed max-w-3xl">
             {event.description}
           </p>
+        )}
+      </div>
+
+      {/* Gym Waiver Disclaimer Bar */}
+      <div className="rounded-2xl bg-amber-50/90 border border-amber-200/90 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-start gap-2.5 text-xs text-amber-950">
+          <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <p className="leading-snug">
+            <strong>Gym Waiver Required:</strong>{" "}
+            {event.waiverNote ||
+              `All participating athletes must have a signed ${event.locationName} facility waiver prior to training.`}
+          </p>
+        </div>
+        {event.waiverUrl && (
+          <a
+            href={event.waiverUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0"
+          >
+            Sign Gym Waiver
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         )}
       </div>
 

@@ -37,7 +37,8 @@ import {
   OfferingType,
   Service,
 } from "@/lib/types";
-import { ServiceCard } from "./ServiceCard";
+import Link from "next/link";
+import { CoachAvatar } from "./CoachAvatar";
 
 const GymMap = dynamic(() => import("./GymMap").then((m) => m.GymMap), {
   ssr: false,
@@ -677,27 +678,125 @@ export function BrowseCatalog() {
         </div>
       </div>
 
-      {/* SECTION 1: NATIVE CHEERSPHERE BOOKABLE LESSONS */}
-      {filteredNative.length > 0 && (
-        <div className="mb-12">
-          <div className="flex items-center gap-2 mb-4">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-              <CalendarCheck className="w-3.5 h-3.5" />
-              Book Directly on CheerSphere ({filteredNative.length})
-            </span>
-            <span className="text-xs text-slate-500 hidden sm:inline">
-              Instant slot confirmation · Pay coach directly
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredNative.map((service) => (
-              <ServiceCard key={service.id} service={service} />
-            ))}
-          </div>
-        </div>
-      )}
+      {/* SECTION 1: NATIVE CHEERSPHERE COACHES (1 COMPACT CARD PER COACH) */}
+      {filteredNative.length > 0 && (() => {
+        const coachGroups: {
+          coach: Coach;
+          services: Service[];
+          lowestPrice: number;
+        }[] = [];
+        const byCoach = new Map<string, (typeof coachGroups)[number]>();
+        for (const svc of filteredNative) {
+          const coach =
+            liveCoaches.find((c) => c.id === svc.coachId) ||
+            getCoachById(svc.coachId);
+          if (!coach) continue;
+          let grp = byCoach.get(coach.id);
+          if (!grp) {
+            grp = {
+              coach,
+              services: [],
+              lowestPrice: getLowestPriceCents(svc),
+            };
+            byCoach.set(coach.id, grp);
+            coachGroups.push(grp);
+          }
+          grp.services.push(svc);
+          const p = getLowestPriceCents(svc);
+          if (p < grp.lowestPrice) grp.lowestPrice = p;
+        }
 
-      {/* SECTION 2: AUTO-IMPORTED EXTERNAL GYM LISTINGS — GROUPED BY GYM */}
+        return (
+          <div className="mb-6 sm:mb-8">
+            <div className="flex items-center justify-between gap-2 mb-2.5 sm:mb-3">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                <CalendarCheck className="w-3.5 h-3.5" />
+                Coaches on CheerSphere ({coachGroups.length})
+              </span>
+              <span className="text-[11px] text-slate-500 hidden sm:inline">
+                Instant booking · Pay coach directly · No booking fees
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
+              {coachGroups.map(({ coach, services: coachSvcs, lowestPrice }) => {
+                const dist = getServiceNearestMiles(
+                  coachSvcs.flatMap((s) => s.locationIds)
+                );
+                return (
+                  <div
+                    key={coach.id}
+                    className="bg-white rounded-2xl border border-slate-200/90 shadow-card hover:border-brand-300 transition-all p-3 sm:p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2.5">
+                      <Link
+                        href={`/coaches/${coach.slug}`}
+                        className="flex items-center gap-2.5 min-w-0 flex-1"
+                      >
+                        <CoachAvatar coach={coach} size="sm" shape="rounded" />
+                        <div className="min-w-0">
+                          <p className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate leading-tight">
+                            {coach.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                            {coach.city}, {coach.state}
+                            {dist !== null ? ` · ${formatDistance(dist)}` : ""}
+                            {` · from $${Math.round(lowestPrice / 100)}`}
+                          </p>
+                        </div>
+                      </Link>
+                      <Link
+                        href={
+                          coach.externalBookingUrl || `/coaches/${coach.slug}`
+                        }
+                        target={coach.externalBookingUrl ? "_blank" : undefined}
+                        rel={
+                          coach.externalBookingUrl
+                            ? "noopener noreferrer"
+                            : undefined
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shrink-0 shadow-xs"
+                      >
+                        Book
+                      </Link>
+                    </div>
+
+                    {/* Compact clickable lesson chips */}
+                    <div className="flex flex-wrap gap-1.5">
+                      {coachSvcs.map((svc) => (
+                        <Link
+                          key={svc.id}
+                          href={
+                            coach.externalBookingUrl ||
+                            `/book?service=${encodeURIComponent(svc.id)}`
+                          }
+                          target={
+                            coach.externalBookingUrl ? "_blank" : undefined
+                          }
+                          rel={
+                            coach.externalBookingUrl
+                              ? "noopener noreferrer"
+                              : undefined
+                          }
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-brand-50 border border-slate-200/90 hover:border-brand-300 text-[11px] font-semibold text-slate-700 hover:text-brand-800 transition-colors"
+                        >
+                          <span className="truncate max-w-[150px]">
+                            {svc.title}
+                          </span>
+                          <span className="text-brand-700 font-bold">
+                            ${Math.round(getLowestPriceCents(svc) / 100)}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* SECTION 2: AUTO-IMPORTED EXTERNAL GYM & TEAM LISTINGS — CONDENSED ROWS */}
       {filteredExternal.length > 0 && (() => {
         const gymGroups: {
           gymName: string;
@@ -724,20 +823,16 @@ export function BrowseCatalog() {
         }
 
         return (
-          <div className="space-y-6">
+          <div className="space-y-3 sm:space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
-                  <Globe className="w-3.5 h-3.5 text-brand-600" />
-                  Gym Portals ({gymGroups.length} gym
-                  {gymGroups.length === 1 ? "" : "s"} · {filteredExternal.length}{" "}
-                  offerings)
-                </span>
-                <span className="text-xs text-slate-500 hidden sm:inline">
-                  Grouped by gym · direct links to each gym&apos;s registration
-                  portal
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+                <Globe className="w-3.5 h-3.5 text-brand-600" />
+                Gyms &amp; Teams ({gymGroups.length} · {filteredExternal.length}{" "}
+                options)
+              </span>
+              <span className="text-[11px] text-slate-500 hidden sm:inline">
+                Direct links to each gym or team&apos;s registration page
+              </span>
             </div>
 
             {gymGroups.map((group) => {
@@ -745,141 +840,111 @@ export function BrowseCatalog() {
               const isExpanded = Boolean(expandedGyms[group.gymName]);
               const visibleItems = isExpanded
                 ? group.items
-                : group.items.slice(0, 3);
+                : group.items.slice(0, 4);
               const hiddenCount = group.items.length - visibleItems.length;
 
               return (
                 <div
                   key={group.gymName}
-                  className="bg-slate-50/70 rounded-3xl border border-slate-200/90 p-5 sm:p-6 space-y-4"
+                  className="bg-slate-50/80 rounded-2xl border border-slate-200/90 p-3 sm:p-4 space-y-2"
                 >
-                  {/* Gym Section Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200/80">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display font-extrabold text-lg sm:text-xl text-slate-900">
+                  {/* Compact Gym / Team Header */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
                           {group.gymName}
                         </h3>
-                        <span className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-brand-200/70 px-2.5 py-0.5 rounded-full">
-                          via {platformDisplayName(group.platform)}
-                        </span>
-                        <span className="text-xs font-semibold text-slate-500">
-                          · {group.items.length} offering
-                          {group.items.length === 1 ? "" : "s"}
+                        <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">
+                          {group.items.length}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                        <span>
                           {group.city}, {group.state}
                         </span>
                         {dist !== null && (
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                            <Navigation className="w-3 h-3" />
-                            {formatDistance(dist)}
+                          <span className="font-semibold text-emerald-700">
+                            · {formatDistance(dist)}
                           </span>
                         )}
                       </p>
                     </div>
-
-                    <a
-                      href="/account?role=gym"
-                      className="text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors self-start sm:self-auto"
-                    >
-                      Own this gym? Claim or edit →
-                    </a>
+                    <span className="text-[10px] font-bold text-brand-700 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-full shrink-0">
+                      {platformDisplayName(group.platform)}
+                    </span>
                   </div>
 
-                  {/* Gym's Offerings Grid */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {/* Ultra-Compact Listing Rows (See 5-6+ at a time on mobile) */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 sm:gap-2">
                     {visibleItems.map((item) => (
                       <div
                         key={item.id}
-                        className="bg-white rounded-2xl border border-slate-200/90 shadow-card hover:shadow-elevated hover:border-brand-300 transition-all flex flex-col overflow-hidden"
+                        className="bg-white rounded-xl border border-slate-200/80 hover:border-brand-300 transition-colors px-3 py-2 flex items-center justify-between gap-2.5"
                       >
-                        <div className="p-4 sm:p-5 flex-1 flex flex-col">
-                          <div className="flex items-center justify-between gap-2 mb-2">
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 whitespace-nowrap">
-                              {item.offeringType}
-                            </span>
-                            {item.coachLabel && (
-                              <span className="text-[11px] font-semibold text-brand-700 truncate">
-                                {item.coachLabel}
-                              </span>
-                            )}
-                          </div>
-
-                          <h4 className="font-display font-bold text-base text-slate-900">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-xs sm:text-sm text-slate-900 truncate leading-snug">
                             {item.title}
-                          </h4>
-
-                          {item.scheduleNote && (
-                            <p className="mt-2 text-xs text-slate-600 leading-relaxed">
-                              {item.scheduleNote}
-                            </p>
-                          )}
-
-                          <div className="mt-3 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                            <span>
-                              {item.durationLabel} · {item.level}
-                            </span>
-                          </div>
+                          </p>
+                          <p className="text-[11px] text-slate-500 truncate">
+                            {item.offeringType}
+                            {item.priceLabel ? ` · ${item.priceLabel}` : ""}
+                            {item.durationLabel
+                              ? ` · ${item.durationLabel}`
+                              : ""}
+                          </p>
                         </div>
-
-                        <div className="px-4 sm:px-5 py-3 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-3">
-                          <div>
-                            <span className="text-[10px] uppercase tracking-wider font-semibold text-slate-400 block">
-                              Provider Price
-                            </span>
-                            <span className="font-display font-extrabold text-base text-slate-900">
-                              {item.priceLabel}
-                            </span>
-                          </div>
-                          <a
-                            href={item.externalUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => {
-                              fetch("/api/analytics", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ type: "referral_click" }),
-                                keepalive: true,
-                              }).catch(() => {});
-                            }}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-brand-700 text-white text-xs font-semibold transition-colors shrink-0"
-                          >
-                            Open {platformDisplayName(item.platform)}
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </a>
-                        </div>
+                        <a
+                          href={item.externalUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => {
+                            fetch("/api/analytics", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ type: "referral_click" }),
+                              keepalive: true,
+                            }).catch(() => {});
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-brand-700 text-white text-[11px] font-semibold transition-colors shrink-0"
+                        >
+                          Open
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
                       </div>
                     ))}
                   </div>
 
                   {/* Show All / Collapse Toggle */}
-                  {group.items.length > 3 && (
-                    <div className="pt-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedGyms((prev) => ({
-                            ...prev,
-                            [group.gymName]: !prev[group.gymName],
-                          }))
-                        }
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shadow-xs transition-colors"
-                      >
-                        {isExpanded
-                          ? `Show fewer offerings at ${group.gymName}`
-                          : `Show all ${group.items.length} offerings at ${group.gymName} (+${hiddenCount} more)`}
-                      </button>
-                    </div>
+                  {group.items.length > 4 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedGyms((prev) => ({
+                          ...prev,
+                          [group.gymName]: !prev[group.gymName],
+                        }))
+                      }
+                      className="w-full py-1.5 rounded-lg bg-white hover:bg-brand-50 border border-slate-200 text-[11px] font-semibold text-brand-700 transition-colors"
+                    >
+                      {isExpanded
+                        ? "Show fewer"
+                        : `Show all ${group.items.length} options (+${hiddenCount} more)`}
+                    </button>
                   )}
                 </div>
               );
             })}
+
+            {/* Single clean footer claim link instead of repeating on every card */}
+            <div className="pt-1 text-center">
+              <a
+                href="/account?role=gym"
+                className="text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors"
+              >
+                Manage a gym or college team? Claim or update your listing →
+              </a>
+            </div>
           </div>
         );
       })()}

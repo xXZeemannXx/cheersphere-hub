@@ -30,6 +30,15 @@ input[type="time"] {
   box-sizing: border-box;
 }
 
+/* Prevent iOS Safari / PWA from auto-zooming when tapping form inputs */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Hide scrollbars on horizontal swipe strips */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

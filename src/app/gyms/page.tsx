@@ -9,32 +9,32 @@ export const metadata = {
 
 export default function GymsPage() {
   return (
-    <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-12">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+    <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-10">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5 sm:mb-8">
         <div className="max-w-2xl">
-          <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+          <p className="hidden sm:block text-xs font-bold uppercase tracking-wider text-brand-600">
             Gyms &amp; Floor Rentals
           </p>
-          <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900 mt-1">
-            Training Facilities &amp; Space Rentals
+          <h1 className="font-display font-extrabold text-2xl sm:text-4xl text-slate-900 sm:mt-1">
+            Gyms &amp; Space Rentals
           </h1>
-          <p className="text-slate-600 mt-2">
+          <p className="hidden sm:block text-slate-600 mt-1.5 text-sm">
             Find cheer gyms near you, browse coaches and auto-synced classes, or
             rent spring floor space for teams and clinics.
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 shrink-0">
           <Link
             href="/browse?type=Gym%20Rental"
-            className="px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm"
+            className="text-center px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shadow-sm whitespace-nowrap"
           >
-            Browse Floor Rentals
+            Browse Rentals
           </Link>
           <Link
             href="/account?role=gym"
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold"
+            className="text-center px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-xs sm:text-sm font-semibold whitespace-nowrap"
           >
-            List Your Gym Space
+            List Your Gym
           </Link>
         </div>
       </div>

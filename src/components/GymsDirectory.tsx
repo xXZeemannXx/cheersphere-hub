@@ -20,7 +20,21 @@ import { GymSource, ImportedListing } from "@/lib/types";
 import { CoachAvatar } from "./CoachAvatar";
 import { Reveal } from "./Reveal";
 
+function isCollegeOrClinicSource(src: GymSource): boolean {
+  if (
+    src.platform === "linktree" ||
+    src.id.startsWith("src_college_") ||
+    src.id.startsWith("src_tour_")
+  ) {
+    return true;
+  }
+  return /\b(cheerleading|college|university|stunt industries|cheerforward|clinic tour)\b/i.test(
+    src.gymName
+  );
+}
+
 export function GymsDirectory() {
+  const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">("gyms");
   const [importedSources, setImportedSources] = useState<GymSource[]>([]);
   const [importedListings, setImportedListings] = useState<ImportedListing[]>(
     []
@@ -36,18 +50,52 @@ export function GymsDirectory() {
       .catch(() => {});
   }, []);
 
-  // Dynamically added gyms (not already in static LOCATIONS)
-  const dynamicGyms = importedSources.filter(
+  // Dynamically added sources (not already in static LOCATIONS)
+  const dynamicSources = importedSources.filter(
     (src) =>
       !LOCATIONS.some((loc) =>
         src.gymName.toLowerCase().includes(loc.name.toLowerCase().slice(0, 10))
       )
   );
+  const dynamicGyms = dynamicSources.filter(
+    (src) => !isCollegeOrClinicSource(src)
+  );
+  const collegeAndClinicSources = dynamicSources.filter((src) =>
+    isCollegeOrClinicSource(src)
+  );
+  const activeDynamicList =
+    directoryTab === "gyms" ? dynamicGyms : collegeAndClinicSources;
 
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Partner & Directory Gyms / Programs */}
-      {dynamicGyms.map((src) => {
+    <div className="space-y-3.5 sm:space-y-5">
+      {/* Clean 2-Tab Switcher: Real Gyms vs College Teams & Traveling Clinics */}
+      <div className="inline-flex p-1 rounded-xl bg-slate-200/75">
+        <button
+          type="button"
+          onClick={() => setDirectoryTab("gyms")}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+            directoryTab === "gyms"
+              ? "bg-white text-brand-700 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          Cheer Gyms &amp; Rentals ({LOCATIONS.length + dynamicGyms.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setDirectoryTab("clinics")}
+          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+            directoryTab === "clinics"
+              ? "bg-white text-brand-700 shadow-xs"
+              : "text-slate-600 hover:text-slate-900"
+          }`}
+        >
+          College Teams &amp; Clinics ({collegeAndClinicSources.length})
+        </button>
+      </div>
+
+      {/* Dynamic Gyms OR College Teams & Clinics */}
+      {activeDynamicList.map((src) => {
         const gymListings = importedListings.filter(
           (l) => l.sourceId === src.id
         );
@@ -68,14 +116,14 @@ export function GymsDirectory() {
               id={src.id}
               className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden"
             >
-              <div className="p-4 sm:p-5">
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="p-3.5 sm:p-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                   <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-display font-extrabold text-lg sm:text-xl text-slate-900">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
                         {src.gymName}
                       </h2>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-brand-50 text-brand-700">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700">
                         {src.city}, {src.state}
                       </span>
                     </div>
@@ -84,39 +132,38 @@ export function GymsDirectory() {
                       target="_blank"
                       rel="noopener noreferrer"
                       title="Open directions in Google Maps"
-                      className="mt-1 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300 hover:decoration-brand-600 transition-colors"
+                      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300"
                     >
-                      <MapPin className="w-3.5 h-3.5 shrink-0" />
+                      <MapPin className="w-3 h-3 shrink-0" />
                       <span className="truncate">{src.address}</span>
                       <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
                     </a>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     {distinctListings.length > 0 && (
                       <Link
                         href={`/browse?location=${src.id}`}
-                        className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold"
+                        className="inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
                       >
-                        Browse {distinctListings.length} Offering
-                        {distinctListings.length === 1 ? "" : "s"}
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        Browse ({distinctListings.length})
+                        <ArrowRight className="w-3 h-3" />
                       </Link>
                     )}
                     <a
                       href={src.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold ${
+                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg text-xs font-semibold ${
                         distinctListings.length === 0
                           ? "bg-brand-600 hover:bg-brand-700 text-white"
                           : "bg-white hover:bg-slate-50 border border-slate-200 text-slate-700"
                       }`}
                     >
                       {distinctListings.length === 0
-                        ? "View Clinics & Portal"
+                        ? "Clinics & Portal"
                         : "Website"}
-                      <ExternalLink className="w-3.5 h-3.5" />
+                      <ExternalLink className="w-3 h-3" />
                     </a>
                   </div>
                 </div>
@@ -152,8 +199,9 @@ export function GymsDirectory() {
         );
       })}
 
-      {/* Founding Partner Gyms */}
-      {LOCATIONS.map((loc, idx) => {
+      {/* Founding Partner Gyms (only shown on Cheer Gyms & Rentals tab) */}
+      {directoryTab === "gyms" &&
+        LOCATIONS.map((loc, idx) => {
         const coaches = loc.coachIds
           .map((id) => getCoachById(id))
           .filter(Boolean);

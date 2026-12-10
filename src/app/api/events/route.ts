@@ -337,6 +337,9 @@ export async function PATCH(request: NextRequest) {
       excludedCategories?: SkillCategory[];
       slotIntervalMinutes?: number;
       description?: string;
+      waiverUrl?: string;
+      waiverNote?: string;
+      applyTimeBlocksToAllCoaches?: PopUpTimeBlock[];
     };
 
     if (!body.id) {
@@ -473,9 +476,42 @@ export async function PATCH(request: NextRequest) {
       );
     } else {
       if (body.title?.trim()) existing.title = body.title.trim();
-      if (body.date?.trim()) existing.date = body.date.trim();
+      if (body.date?.trim()) {
+        existing.date = body.date.trim();
+        if (!Array.isArray(body.dates)) {
+          existing.dates = [body.date.trim()];
+        }
+      }
+      if (Array.isArray(body.dates) && body.dates.length > 0) {
+        const cleanDates = Array.from(
+          new Set(body.dates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))
+        ).sort();
+        if (cleanDates.length > 0) {
+          existing.dates = cleanDates;
+          existing.date = cleanDates[0];
+        }
+      }
       if (typeof body.description === "string") {
         existing.description = body.description.trim() || undefined;
+      }
+      if (typeof body.waiverUrl === "string") {
+        existing.waiverUrl = body.waiverUrl.trim() || undefined;
+      }
+      if (typeof body.waiverNote === "string") {
+        existing.waiverNote = body.waiverNote.trim() || undefined;
+      }
+      if (Array.isArray(body.applyTimeBlocksToAllCoaches)) {
+        const cleanBlocks = body.applyTimeBlocksToAllCoaches.filter(
+          (b) => b?.startTime && b?.endTime && b.endTime > b.startTime
+        );
+        if (cleanBlocks.length > 0) {
+          existing.coaches = existing.coaches.map((c) => ({
+            ...c,
+            startTime: cleanBlocks[0].startTime,
+            endTime: cleanBlocks[0].endTime,
+            timeBlocks: cleanBlocks,
+          }));
+        }
       }
       if (Array.isArray(body.excludedCategories)) {
         existing.excludedCategories =

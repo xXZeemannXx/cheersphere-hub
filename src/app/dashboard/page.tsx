@@ -820,6 +820,39 @@ export default function CoachDashboardPage() {
     }
   }
 
+  // Coach Reschedule / Move Booking state
+  const [reschedulingBookingId, setReschedulingBookingId] = useState<
+    string | null
+  >(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [savingReschedule, setSavingReschedule] = useState(false);
+
+  async function handleRescheduleBooking(bookingId: string) {
+    if (!rescheduleDate || !rescheduleTime) return;
+    setSavingReschedule(true);
+    try {
+      const res = await authFetch(`/api/bookings/${bookingId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reschedule",
+          date: rescheduleDate,
+          startTime: rescheduleTime,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setBookings((prev) =>
+          prev.map((b) => (b.id === bookingId ? data.booking : b))
+        );
+        setReschedulingBookingId(null);
+      }
+    } finally {
+      setSavingReschedule(false);
+    }
+  }
+
   async function handleCancelBooking(id: string) {
     const res = await authFetch(`/api/bookings/${id}`, {
       method: "PATCH",
@@ -1810,8 +1843,8 @@ export default function CoachDashboardPage() {
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {coachBookings.map((b) => (
+                      <div key={b.id}>
                       <div
-                        key={b.id}
                         className="p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/70"
                       >
                         <div className="space-y-1.5 flex-1">
@@ -1928,6 +1961,22 @@ export default function CoachDashboardPage() {
                           {b.status === "confirmed" && (
                             <button
                               type="button"
+                              onClick={() => {
+                                setReschedulingBookingId(
+                                  reschedulingBookingId === b.id ? null : b.id
+                                );
+                                setRescheduleDate(b.date);
+                                setRescheduleTime(b.startTime);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-brand-200 bg-brand-50/70 text-brand-700 hover:bg-brand-100 transition-colors"
+                            >
+                              <Clock className="w-3.5 h-3.5" />
+                              Move Time
+                            </button>
+                          )}
+                          {b.status === "confirmed" && (
+                            <button
+                              type="button"
                               onClick={() => handleCancelBooking(b.id)}
                               className="px-3 py-2 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
                             >
@@ -1936,6 +1985,65 @@ export default function CoachDashboardPage() {
                           )}
                         </div>
                       </div>
+                      {reschedulingBookingId === b.id && (
+                        <div className="px-5 sm:px-6 pb-5 pt-0">
+                          <div className="rounded-xl bg-brand-50/70 border border-brand-200 p-3.5 space-y-2.5">
+                            <p className="text-xs font-bold text-brand-900">
+                              Move {b.athleteName}&apos;s Reservation (frees up old slot automatically)
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  New Date
+                                </label>
+                                <input
+                                  type="date"
+                                  value={rescheduleDate}
+                                  onChange={(e) =>
+                                    setRescheduleDate(e.target.value)
+                                  }
+                                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  New Start Time
+                                </label>
+                                <input
+                                  type="time"
+                                  step={60}
+                                  value={rescheduleTime}
+                                  onChange={(e) =>
+                                    setRescheduleTime(e.target.value)
+                                  }
+                                  className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={savingReschedule}
+                                onClick={() => handleRescheduleBooking(b.id)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
+                              >
+                                <Save className="w-3.5 h-3.5" />
+                                {savingReschedule
+                                  ? "Moving..."
+                                  : "Save New Time"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setReschedulingBookingId(null)}
+                                className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                     ))}
                   </div>
                 )}

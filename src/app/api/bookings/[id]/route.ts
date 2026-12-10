@@ -5,6 +5,7 @@ import {
   dbUpdateBooking,
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
+import { addMinutes } from "@/lib/availability";
 
 export async function GET(
   _request: NextRequest,
@@ -30,7 +31,12 @@ export async function PATCH(
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
 
-  const body = (await request.json()) as { action?: string; note?: string };
+  const body = (await request.json()) as {
+    action?: string;
+    note?: string;
+    date?: string;
+    startTime?: string;
+  };
   if (body.action === "cancel") {
     const updated = await dbUpdateBooking(existing.id, {
       status: "cancelled",
@@ -39,7 +45,11 @@ export async function PATCH(
     return NextResponse.json({ booking: updated });
   }
 
-  if (body.action === "toggle_paid" || body.action === "toggle_flag") {
+  if (
+    body.action === "toggle_paid" ||
+    body.action === "toggle_flag" ||
+    body.action === "reschedule"
+  ) {
     const auth = await verifyRequestUser(request);
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -52,10 +62,28 @@ export async function PATCH(
         bookingCoach.email.trim().toLowerCase() === auth.email);
     if (!ownsBooking) {
       return NextResponse.json(
-        { error: "Forbidden: only the assigned coach or admin can update payment/flag status." },
+        { error: "Forbidden: only the assigned coach or admin can modify this booking." },
         { status: 403 }
       );
     }
+  }
+
+  if (body.action === "reschedule") {
+    const nextDate = body.date?.trim() || existing.date;
+    const nextStart = body.startTime?.trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || !nextStart || !/^\d{2}:\d{2}$/.test(nextStart)) {
+      return NextResponse.json(
+        { error: "Valid date (YYYY-MM-DD) and startTime (HH:mm) are required." },
+        { status: 400 }
+      );
+    }
+    const nextEnd = addMinutes(nextStart, existing.durationMinutes || 60);
+    const updated = await dbUpdateBooking(existing.id, {
+      date: nextDate,
+      startTime: nextStart,
+      endTime: nextEnd,
+    });
+    return NextResponse.json({ booking: updated });
   }
 
   if (body.action === "toggle_paid") {

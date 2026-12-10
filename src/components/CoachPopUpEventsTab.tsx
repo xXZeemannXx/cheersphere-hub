@@ -394,6 +394,56 @@ export function CoachPopUpEventsTab({
     }
   }
 
+  // Full Event Edit State (Host can edit title, date, notes, waiver link & apply new split time blocks to all coaches without breaking the link!)
+  const [editingFullEventId, setEditingFullEventId] = useState<string | null>(
+    null
+  );
+  const [editEvtTitle, setEditEvtTitle] = useState("");
+  const [editEvtDate, setEditEvtDate] = useState("");
+  const [editEvtDesc, setEditEvtDesc] = useState("");
+  const [editEvtWaiverUrl, setEditEvtWaiverUrl] = useState("");
+  const [editEvtBlocks, setEditEvtBlocks] = useState<PopUpTimeBlock[]>([
+    { startTime: "12:30", endTime: "15:30" },
+  ]);
+  const [applyBlocksToAll, setApplyBlocksToAll] = useState(true);
+  const [savingFullEvent, setSavingFullEvent] = useState(false);
+
+  async function handleSaveFullEvent(evtId: string) {
+    setSavingFullEvent(true);
+    try {
+      const validBlocks = editEvtBlocks.filter(
+        (b) => b.startTime && b.endTime && b.endTime > b.startTime
+      );
+      const res = await authFetch("/api/events", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: evtId,
+          action: "update_event",
+          title: editEvtTitle.trim(),
+          date: editEvtDate,
+          description: editEvtDesc.trim(),
+          waiverUrl: editEvtWaiverUrl.trim(),
+          applyTimeBlocksToAllCoaches:
+            applyBlocksToAll && validBlocks.length > 0
+              ? validBlocks
+              : undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.event) {
+          setEvents((prev) =>
+            prev.map((e) => (e.id === evtId ? data.event : e))
+          );
+        }
+        setEditingFullEventId(null);
+      }
+    } finally {
+      setSavingFullEvent(false);
+    }
+  }
+
   async function handleDeleteEvent(eventId: string) {
     await authFetch(`/api/events?id=${encodeURIComponent(eventId)}`, {
       method: "DELETE",
@@ -658,16 +708,235 @@ export function CoachPopUpEventsTab({
                         </div>
 
                         {isHost && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteEvent(evt.id)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 self-start"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Delete
-                          </button>
+                          <div className="flex items-center gap-1.5 self-start shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (editingFullEventId === evt.id) {
+                                  setEditingFullEventId(null);
+                                  return;
+                                }
+                                setEditingFullEventId(evt.id);
+                                setEditEvtTitle(evt.title);
+                                setEditEvtDate(evt.date);
+                                setEditEvtDesc(evt.description || "");
+                                setEditEvtWaiverUrl(evt.waiverUrl || "");
+                                const hostSlot =
+                                  evt.coaches.find(
+                                    (c) => c.coachId === evt.hostCoachId
+                                  ) || evt.coaches[0];
+                                setEditEvtBlocks(
+                                  hostSlot
+                                    ? getPopUpCoachWindowsForDate(
+                                        hostSlot,
+                                        evt.date
+                                      )
+                                    : [{ startTime: "12:30", endTime: "15:30" }]
+                                );
+                                setApplyBlocksToAll(true);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                              Edit Clinic
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteEvent(evt.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete
+                            </button>
+                          </div>
                         )}
                       </div>
+
+                      {/* Full In-Place Clinic Editor (keeps the exact same parent booking link!) */}
+                      {isHost && editingFullEventId === evt.id && (
+                        <div className="rounded-2xl bg-brand-50/70 border border-brand-200 p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-bold text-brand-950">
+                              Edit Clinic Details &amp; Schedule (Parent link stays the same!)
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Clinic Name
+                              </label>
+                              <input
+                                type="text"
+                                value={editEvtTitle}
+                                onChange={(e) => setEditEvtTitle(e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Date
+                              </label>
+                              <input
+                                type="date"
+                                value={editEvtDate}
+                                onChange={(e) => setEditEvtDate(e.target.value)}
+                                className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                              />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Details / Notes for Parents
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={editEvtDesc}
+                              onChange={(e) => setEditEvtDesc(e.target.value)}
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Gym Waiver Link (Optional)
+                            </label>
+                            <input
+                              type="url"
+                              value={editEvtWaiverUrl}
+                              onChange={(e) =>
+                                setEditEvtWaiverUrl(e.target.value)
+                              }
+                              placeholder="https://..."
+                              className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
+                            />
+                          </div>
+
+                          {/* Edit Split Time Blocks / Middle Break for ALL Coaches at Once */}
+                          <div className="space-y-2 pt-1 border-t border-brand-200/70">
+                            <label className="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={applyBlocksToAll}
+                                onChange={(e) =>
+                                  setApplyBlocksToAll(e.target.checked)
+                                }
+                                className="rounded border-brand-400 text-brand-600"
+                              />
+                              Update Time Blocks / Break for ALL Coaches on This Clinic
+                            </label>
+                            {applyBlocksToAll && (
+                              <div className="space-y-2">
+                                {editEvtBlocks.map((blk, bIdx) => (
+                                  <div
+                                    key={bIdx}
+                                    className="rounded-xl bg-white border border-slate-200 p-2.5 space-y-2"
+                                  >
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-[11px] font-bold text-slate-600">
+                                        Session Block {bIdx + 1}
+                                      </span>
+                                      {editEvtBlocks.length > 1 && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEditEvtBlocks((prev) =>
+                                              prev.filter((_, i) => i !== bIdx)
+                                            )
+                                          }
+                                          className="text-[11px] font-bold text-red-600 hover:underline"
+                                        >
+                                          Remove
+                                        </button>
+                                      )}
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                      <div className="min-w-0 overflow-hidden">
+                                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                          Start Time
+                                        </label>
+                                        <input
+                                          type="time"
+                                          step={60}
+                                          value={blk.startTime}
+                                          onChange={(e) =>
+                                            setEditEvtBlocks((prev) =>
+                                              prev.map((item, i) =>
+                                                i === bIdx
+                                                  ? {
+                                                      ...item,
+                                                      startTime: e.target.value,
+                                                    }
+                                                  : item
+                                              )
+                                            )
+                                          }
+                                          className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs"
+                                        />
+                                      </div>
+                                      <div className="min-w-0 overflow-hidden">
+                                        <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                                          End Time
+                                        </label>
+                                        <input
+                                          type="time"
+                                          step={60}
+                                          value={blk.endTime}
+                                          onChange={(e) =>
+                                            setEditEvtBlocks((prev) =>
+                                              prev.map((item, i) =>
+                                                i === bIdx
+                                                  ? {
+                                                      ...item,
+                                                      endTime: e.target.value,
+                                                    }
+                                                  : item
+                                              )
+                                            )
+                                          }
+                                          className="w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs"
+                                        />
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditEvtBlocks((prev) => [
+                                      ...prev,
+                                      { startTime: "17:00", endTime: "20:00" },
+                                    ])
+                                  }
+                                  className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline"
+                                >
+                                  <Plus className="w-3.5 h-3.5" />
+                                  Add Break / Another Time Block
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              disabled={savingFullEvent}
+                              onClick={() => handleSaveFullEvent(evt.id)}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              {savingFullEvent
+                                ? "Saving Changes..."
+                                : "Save Clinic Changes"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingFullEventId(null)}
+                              className="px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Participating Coaches & Hours */}
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">

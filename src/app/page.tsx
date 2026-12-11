@@ -156,13 +156,29 @@ export default function HomePage() {
                 matching.length > 0
                   ? Math.min(...matching.map((s) => getLowestPriceCents(s)))
                   : null;
+              const skillArtMap: Record<string, string> = {
+                Tumbling: "/skills/tumbling.png",
+                "Coed Stunting": "/skills/coed.png",
+                "All-Girl & Group Stunting": "/skills/all-girl.png",
+                "Flyer Training": "/skills/flyer.png",
+                Jumps: "/skills/jumps.png",
+              };
+              const artSrc = skillArtMap[cat.name];
               return (
                 <Reveal key={cat.name} delayMs={idx * 50}>
                   <Link
                     href={`/browse?category=${encodeURIComponent(cat.name)}`}
-                    className="group h-full bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-card hover:shadow-elevated hover:-translate-y-0.5 hover:border-brand-300 transition-all flex flex-col justify-between"
+                    className="group relative overflow-hidden h-full bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/90 shadow-card hover:shadow-elevated hover:-translate-y-0.5 hover:border-brand-300 transition-all flex flex-col justify-between"
                   >
-                    <div>
+                    {artSrc && (
+                      <img
+                        src={artSrc}
+                        alt=""
+                        aria-hidden="true"
+                        className="pointer-events-none select-none absolute -bottom-1 right-1.5 sm:right-2.5 h-20 sm:h-28 w-auto max-w-[46%] object-contain object-bottom opacity-[0.13] group-hover:opacity-[0.22] group-hover:scale-105 transition-all duration-300"
+                      />
+                    )}
+                    <div className="relative z-10">
                       <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                         <span className="text-[11px] sm:text-xs font-semibold text-brand-700 bg-brand-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full">
                           {minPrice ? `From ${formatPrice(minPrice)}` : "Browse category"}
@@ -175,7 +191,7 @@ export default function HomePage() {
                         {cat.tagline}
                       </p>
                     </div>
-                    <div className="mt-3 sm:mt-5 inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-brand-600 group-hover:translate-x-0.5 transition-transform">
+                    <div className="relative z-10 mt-3 sm:mt-5 inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-brand-600 group-hover:translate-x-0.5 transition-transform">
                       Explore
                       <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     </div>

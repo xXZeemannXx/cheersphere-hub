@@ -845,13 +845,13 @@ export function BrowseCatalog() {
                   className="bg-slate-50/80 rounded-2xl border border-slate-200/90 p-3 sm:p-4 space-y-2"
                 >
                   {/* Compact Gym / Team Header */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
                           {group.gymName}
                         </h3>
-                        <span className="text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">
+                        <span className="shrink-0 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">
                           {group.items.length}
                         </span>
                       </div>

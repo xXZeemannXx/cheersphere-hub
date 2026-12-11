@@ -68,9 +68,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(15,23,42,0.05)] pb-[env(safe-area-inset-bottom)] pwa-bottom-safe"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-3px_14px_rgba(15,23,42,0.07)] pb-[env(safe-area-inset-bottom)] pwa-bottom-safe"
     >
-      <div className="grid grid-cols-5 h-12 px-1">
+      <div className="grid grid-cols-5 h-[62px] divide-x divide-slate-200/80">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active =
@@ -83,12 +83,12 @@ export function MobileBottomNav() {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className="flex flex-col items-center justify-center gap-0.5"
+                className="flex flex-col items-center justify-center gap-1 bg-brand-50/40 active:bg-brand-100/70 transition-colors"
               >
-                <span className="px-3 py-1 rounded-full bg-brand-600 text-white shadow-xs flex items-center justify-center active:scale-95 transition-transform">
-                  <Icon className="w-4 h-4" />
+                <span className="px-3.5 py-1.5 rounded-xl bg-brand-600 text-white shadow-xs flex items-center justify-center active:scale-95 transition-transform">
+                  <Icon className="w-[20px] h-[20px]" />
                 </span>
-                <span className="text-[9px] leading-none font-bold text-brand-700">
+                <span className="text-[11px] leading-none font-bold text-brand-700">
                   {tab.label}
                 </span>
               </Link>
@@ -99,14 +99,21 @@ export function MobileBottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? "text-brand-600" : "text-slate-500"
+              className={`relative flex flex-col items-center justify-center gap-1 transition-colors active:bg-slate-100 ${
+                active
+                  ? "bg-brand-50/70 text-brand-700"
+                  : "text-slate-600 hover:bg-slate-50"
               }`}
             >
-              <Icon className={`w-4 h-4 ${active ? "stroke-[2.4]" : ""}`} />
+              {active && (
+                <span className="absolute top-0 inset-x-0 h-0.5 bg-brand-600" />
+              )}
+              <Icon
+                className={`w-[21px] h-[21px] ${active ? "stroke-[2.4]" : "stroke-[1.9]"}`}
+              />
               <span
-                className={`text-[9px] leading-none ${
-                  active ? "font-bold" : "font-medium"
+                className={`text-[11px] leading-none ${
+                  active ? "font-bold" : "font-semibold"
                 }`}
               >
                 {tab.label}

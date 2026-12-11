@@ -1652,16 +1652,16 @@ export default function CoachDashboardPage() {
       {effectiveViewMode === "coach" && (
         <div className="space-y-6 animate-page-flow">
           {/* Coach Identity Bar + Admin Coach Selector + Shareable Bio Link */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex flex-wrap items-center gap-2.5 text-xs font-semibold text-slate-600">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 overflow-hidden">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 text-xs font-semibold text-slate-600 min-w-0 w-full lg:w-auto">
               {isAdmin ? (
                 <>
-                  <span>Viewing Coach Hub as:</span>
+                  <span className="shrink-0">Viewing Coach Hub as:</span>
                   <select
                     aria-label="Select coach to view"
                     value={selectedCoachId}
                     onChange={(e) => setSelectedCoachId(e.target.value)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    className="w-full sm:w-auto max-w-full min-w-0 box-border px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
                   >
                     {coaches.map((c) => (
                       <option key={c.id} value={c.id}>

@@ -24,6 +24,7 @@ async function runSync(sourceId?: string) {
     await dbUpsertGymSource(result.source);
     if (
       src.platform === "linktree" ||
+      (src.platform === "iclasspro" && result.listings.length > 0) ||
       (src.platform === "custom" && result.listings.length > 0)
     ) {
       await dbReplaceListingsForSource(src.id, result.listings);

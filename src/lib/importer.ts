@@ -1686,6 +1686,153 @@ export async function scrapeLinktreeOrCollegeClinics(
 }
 
 /**
+ * Live iClassPro Public API Adapter (https://app.iclasspro.com/api/open/v1/<account>/classes & /camps).
+ * Pulls real-time classes, schedules, instructors & camps for ANY iClassPro gym portal!
+ */
+export async function scrapeIClassProLive(
+  source: GymSource
+): Promise<ImportedListing[]> {
+  const cleanUrl = cleanSourceUrl(source.sourceUrl);
+  const match = cleanUrl.match(/iclasspro\.com\/([a-z0-9_-]+)/i);
+  const account = match?.[1];
+  if (!account) return [];
+
+  const now = new Date().toISOString();
+  const status = source.autoPublish ? "published" : "pending_review";
+  const results: ImportedListing[] = [];
+
+  try {
+    const [classesRes, campsRes] = await Promise.all([
+      fetch(
+        `https://app.iclasspro.com/api/open/v1/${encodeURIComponent(
+          account
+        )}/classes?limit=50`,
+        { signal: AbortSignal.timeout(7000) }
+      ).catch(() => null),
+      fetch(
+        `https://app.iclasspro.com/api/open/v1/${encodeURIComponent(
+          account
+        )}/camps?limit=25`,
+        { signal: AbortSignal.timeout(7000) }
+      ).catch(() => null),
+    ]);
+
+    if (classesRes && classesRes.ok) {
+      const json = (await classesRes.json()) as {
+        data?: {
+          id?: number;
+          name?: string;
+          schedule?: {
+            dayName?: string;
+            startTime?: string;
+            endTime?: string;
+          }[];
+          instructors?: string[];
+          minAgeYear?: number | null;
+          maxAgeYear?: number | null;
+          openings?: number;
+          allowWebRegistration?: number | boolean;
+        }[];
+      };
+      for (const cls of json.data || []) {
+        if (!cls.id || !cls.name) continue;
+        if (cls.allowWebRegistration === 0 || cls.allowWebRegistration === false) {
+          continue;
+        }
+        const schedText = (cls.schedule || [])
+          .map((s) =>
+            [s.dayName, s.startTime && s.endTime ? `${s.startTime}–${s.endTime}` : ""]
+              .filter(Boolean)
+              .join(" ")
+          )
+          .filter(Boolean)
+          .join(" · ");
+        const ageText =
+          cls.minAgeYear != null && cls.maxAgeYear != null
+            ? `Ages ${cls.minAgeYear}–${cls.maxAgeYear}`
+            : "All Ages";
+        const coachText =
+          Array.isArray(cls.instructors) && cls.instructors.length > 0
+            ? cls.instructors.slice(0, 2).join(", ")
+            : undefined;
+        const openingsText =
+          typeof cls.openings === "number" && cls.openings > 0
+            ? `${cls.openings} spots open`
+            : undefined;
+        const offeringType: OfferingType = /clinic|camp|open\s*gym/i.test(
+          cls.name
+        )
+          ? "Clinic & Open Gym"
+          : /private/i.test(cls.name)
+          ? "Private Lesson"
+          : "Class & Team";
+
+        results.push({
+          id: `imp_${source.id}_cls_${cls.id}`,
+          sourceId: source.id,
+          gymName: source.gymName,
+          city: source.city,
+          state: source.state,
+          address: source.address,
+          platform: "iclasspro",
+          title: cls.name.trim(),
+          offeringType,
+          category: inferCategory(cls.name),
+          coachLabel: coachText,
+          durationLabel: schedText ? schedText.split(" · ")[0] : "Weekly Class",
+          priceLabel: openingsText || "See iClassPro",
+          scheduleNote: [schedText, ageText].filter(Boolean).join(" · "),
+          level: ageText,
+          externalUrl: `https://portal.iclasspro.com/${account}/class-details/${cls.id}`,
+          lastSyncedAt: now,
+          status,
+        });
+      }
+    }
+
+    if (campsRes && campsRes.ok) {
+      const json = (await campsRes.json()) as {
+        data?: {
+          id?: number;
+          name?: string;
+          startDate?: string;
+          endDate?: string;
+        }[];
+      };
+      for (const camp of json.data || []) {
+        if (!camp.id || !camp.name) continue;
+        results.push({
+          id: `imp_${source.id}_camp_${camp.id}`,
+          sourceId: source.id,
+          gymName: source.gymName,
+          city: source.city,
+          state: source.state,
+          address: source.address,
+          platform: "iclasspro",
+          title: camp.name.trim(),
+          offeringType: "Clinic & Open Gym",
+          category: inferCategory(camp.name),
+          durationLabel:
+            camp.startDate && camp.endDate && camp.startDate !== camp.endDate
+              ? `${camp.startDate} – ${camp.endDate}`
+              : camp.startDate || "Clinic / Camp",
+          priceLabel: "See iClassPro",
+          scheduleNote: `Live camp/clinic synced from ${source.gymName} iClassPro`,
+          level: "All Levels",
+          externalUrl: `https://portal.iclasspro.com/${account}/camp-details/${camp.id}`,
+          lastSyncedAt: now,
+          status,
+        });
+      }
+    }
+  } catch (err) {
+    console.error("iClassPro live sync error:", err);
+  }
+
+  return results;
+}
+
+/**
  * Syncs a single GymSource object directly (used by both local store and Supabase Postgres nightly cron).
  */
 export async function syncExternalSourceLive(
@@ -1698,6 +1845,29 @@ export async function syncExternalSourceLive(
   summary: string;
 }> {
   const now = new Date().toISOString();
+
+  // Live iClassPro public API sync (pulls all active classes & camps directly!)
+  if (source.platform === "iclasspro") {
+    const freshIClass = await scrapeIClassProLive(source);
+    if (freshIClass.length > 0) {
+      const updatedSource: GymSource = {
+        ...source,
+        sourceUrl: cleanSourceUrl(source.sourceUrl),
+        status: "active",
+        lastSyncedAt: now,
+        listingCount: freshIClass.length,
+        lastSyncSummary: `Auto-synced ${freshIClass.length} live iClassPro class${
+          freshIClass.length === 1 ? "" : "es"
+        } & camps`,
+      };
+      return {
+        source: updatedSource,
+        listings: freshIClass,
+        syncedCount: freshIClass.length,
+        summary: updatedSource.lastSyncSummary,
+      };
+    }
+  }
 
   // Always live-rescrape Linktree sources so new college clinics are caught automatically!
   if (source.platform === "linktree") {

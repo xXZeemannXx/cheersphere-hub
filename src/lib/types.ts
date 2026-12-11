@@ -138,6 +138,7 @@ export interface GymSource {
   lng: number;
   platform: ExternalPlatform;
   sourceUrl: string;
+  extraUrls?: string[];
   autoPublish: boolean;
   status: "active" | "syncing" | "needs_review" | "error";
   lastSyncedAt: string;

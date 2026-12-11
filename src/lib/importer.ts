@@ -2050,8 +2050,46 @@ export async function scrapeIClassProLive(
   return results;
 }
 
+async function scrapeSingleUrlForSource(
+  source: GymSource,
+  rawUrl: string
+): Promise<ImportedListing[]> {
+  const clean = cleanSourceUrl(rawUrl);
+  const plat = detectPlatformFromUrl(clean);
+  const tempSource: GymSource = { ...source, sourceUrl: clean, platform: plat };
+  if (plat === "iclasspro") {
+    return scrapeIClassProLive(tempSource, clean);
+  }
+  if (plat === "linktree") {
+    return scrapeLinktreeOrCollegeClinics(tempSource);
+  }
+  const { listings: plainListings, meta } = await scrapePlainTextGymWebsite(
+    tempSource
+  );
+  let embedded: ImportedListing[] = [];
+  if (meta.embeddedIClassProUrl) {
+    embedded = await scrapeIClassProLive(tempSource, meta.embeddedIClassProUrl);
+  }
+  return [...embedded, ...plainListings];
+}
+
+function dedupeListings(items: ImportedListing[]): ImportedListing[] {
+  const seen = new Set<string>();
+  const out: ImportedListing[] = [];
+  for (const item of items) {
+    const key = `${item.title.trim().toLowerCase()}|${item.externalUrl
+      .trim()
+      .toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 /**
  * Syncs a single GymSource object directly (used by both local store and Supabase Postgres nightly cron).
+ * Supports multi-link gym sources (primary sourceUrl + any extraUrls attached to the same gym).
  */
 export async function syncExternalSourceLive(
   source: GymSource,
@@ -2063,25 +2101,37 @@ export async function syncExternalSourceLive(
   summary: string;
 }> {
   const now = new Date().toISOString();
+  const extraUrls = (source.extraUrls || [])
+    .map((u) => u.trim())
+    .filter((u) => Boolean(u) && u !== source.sourceUrl);
+
+  let extraBatch: ImportedListing[] = [];
+  if (extraUrls.length > 0) {
+    const extraArrays = await Promise.all(
+      extraUrls.map((u) => scrapeSingleUrlForSource(source, u).catch(() => []))
+    );
+    extraBatch = extraArrays.flat();
+  }
 
   // Live iClassPro public API sync (pulls all active classes & camps directly!)
   if (source.platform === "iclasspro") {
     const freshIClass = await scrapeIClassProLive(source);
-    if (freshIClass.length > 0) {
+    const combined = dedupeListings([...freshIClass, ...extraBatch]);
+    if (combined.length > 0) {
       const updatedSource: GymSource = {
         ...source,
         sourceUrl: cleanSourceUrl(source.sourceUrl),
         status: "active",
         lastSyncedAt: now,
-        listingCount: freshIClass.length,
-        lastSyncSummary: `Auto-synced ${freshIClass.length} live iClassPro class${
-          freshIClass.length === 1 ? "" : "es"
-        } & camps`,
+        listingCount: combined.length,
+        lastSyncSummary: `Auto-synced ${combined.length} live listing${
+          combined.length === 1 ? "" : "s"
+        }${extraUrls.length > 0 ? ` across ${extraUrls.length + 1} links` : " from iClassPro"}`,
       };
       return {
         source: updatedSource,
-        listings: freshIClass,
-        syncedCount: freshIClass.length,
+        listings: combined,
+        syncedCount: combined.length,
         summary: updatedSource.lastSyncSummary,
       };
     }
@@ -2090,29 +2140,39 @@ export async function syncExternalSourceLive(
   // Always live-rescrape Linktree sources so new college clinics are caught automatically!
   if (source.platform === "linktree") {
     const freshListings = await scrapeLinktreeOrCollegeClinics(source);
+    const combined = dedupeListings([...freshListings, ...extraBatch]);
     const updatedSource: GymSource = {
       ...source,
       sourceUrl: cleanSourceUrl(source.sourceUrl),
       status: "active",
       lastSyncedAt: now,
-      listingCount: freshListings.length,
-      lastSyncSummary: `Auto-scanned Linktree · ${freshListings.length} clinic/tryout link${
-        freshListings.length === 1 ? "" : "s"
+      listingCount: combined.length,
+      lastSyncSummary: `Auto-scanned Linktree · ${combined.length} clinic/tryout link${
+        combined.length === 1 ? "" : "s"
       } active`,
     };
     return {
       source: updatedSource,
-      listings: freshListings,
-      syncedCount: freshListings.length,
+      listings: combined,
+      syncedCount: combined.length,
       summary: updatedSource.lastSyncSummary,
     };
   }
 
   // Plain-text gym websites (e.g., World Cup All Stars, Wix/Squarespace/WordPress gym pages)
-  if (source.platform === "custom") {
+  if (source.platform === "custom" || extraBatch.length > 0) {
     const { listings: plainListings, meta } =
       await scrapePlainTextGymWebsite(source);
-    if (plainListings.length > 0) {
+    let embedded: ImportedListing[] = [];
+    if (meta.embeddedIClassProUrl) {
+      embedded = await scrapeIClassProLive(source, meta.embeddedIClassProUrl);
+    }
+    const combined = dedupeListings([
+      ...embedded,
+      ...plainListings,
+      ...extraBatch,
+    ]);
+    if (combined.length > 0) {
       const updatedSource: GymSource = {
         ...source,
         city:
@@ -2125,17 +2185,22 @@ export async function syncExternalSourceLive(
           source.address.startsWith("United States") && meta.address
             ? meta.address
             : source.address,
-        status: "active",
+        status:
+          meta.hasImageOrPdfSchedule &&
+          embedded.length === 0 &&
+          extraBatch.length === 0
+            ? "needs_review"
+            : "active",
         lastSyncedAt: now,
-        listingCount: plainListings.length,
-        lastSyncSummary: `Auto-parsed ${plainListings.length} plain-text event${
-          plainListings.length === 1 ? "" : "s"
-        } from ${new URL(source.sourceUrl).hostname}`,
+        listingCount: combined.length,
+        lastSyncSummary: `Auto-synced ${combined.length} listing${
+          combined.length === 1 ? "" : "s"
+        }${extraUrls.length > 0 ? ` across ${extraUrls.length + 1} links` : ` from ${new URL(source.sourceUrl).hostname}`}`,
       };
       return {
         source: updatedSource,
-        listings: plainListings,
-        syncedCount: plainListings.length,
+        listings: combined,
+        syncedCount: combined.length,
         summary: updatedSource.lastSyncSummary,
       };
     }

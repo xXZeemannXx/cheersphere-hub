@@ -4,6 +4,7 @@ import {
   dbDeleteGymSource,
   dbListGymSources,
   dbListImportedListings,
+  dbReplaceListingsForSource,
   dbUpsertGymSource,
   dbUpsertImportedListings,
 } from "@/lib/supabaseDb";
@@ -13,6 +14,7 @@ import {
   detectPlatformFromUrl,
   geocodeLocation,
   listImportedListings,
+  syncExternalSourceLive,
   syncGymSourceById,
   toggleSourceAutoPublish,
   updateListingStatus,
@@ -168,14 +170,136 @@ export async function PATCH(request: NextRequest) {
     }
 
     const body = (await request.json()) as {
+      action?: "update_source" | "update_listing";
       listingId?: string;
       status?: "published" | "pending_review" | "hidden";
+      title?: string;
+      externalUrl?: string;
+      priceLabel?: string;
+      scheduleNote?: string;
       sourceId?: string;
       autoPublish?: boolean;
+      gymName?: string;
+      city?: string;
+      state?: string;
+      address?: string;
+      sourceUrl?: string;
+      extraUrls?: string[];
     };
 
+    // 1. Edit an existing GymSource (name, location, primary URL, or add/remove extra links!) + re-sync
+    if (body.action === "update_source" && body.sourceId) {
+      const allSources = await dbListGymSources();
+      const existing = allSources.find((s) => s.id === body.sourceId);
+      if (!existing) {
+        return NextResponse.json({ error: "Source not found" }, { status: 404 });
+      }
+
+      let nextUrl = (body.sourceUrl ?? existing.sourceUrl).trim();
+      if (nextUrl && !/^https?:\/\//i.test(nextUrl)) {
+        nextUrl = `https://${nextUrl}`;
+      }
+      const nextExtraUrls = Array.isArray(body.extraUrls)
+        ? body.extraUrls
+            .map((u) => u.trim())
+            .filter(Boolean)
+            .map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`))
+            .filter((u) => u !== nextUrl)
+        : existing.extraUrls;
+
+      const nextCity = (body.city ?? existing.city).trim() || existing.city;
+      const nextState =
+        (body.state ?? existing.state).trim().toUpperCase() || existing.state;
+      const nextAddress =
+        (body.address ?? existing.address).trim() ||
+        `${nextCity}, ${nextState}`;
+
+      let lat = existing.lat;
+      let lng = existing.lng;
+      if (nextCity !== existing.city || nextState !== existing.state) {
+        const coords = await geocodeLocation(nextCity, nextState);
+        lat = coords.lat;
+        lng = coords.lng;
+      }
+
+      const editedSource = {
+        ...existing,
+        gymName: (body.gymName ?? existing.gymName).trim() || existing.gymName,
+        city: nextCity,
+        state: nextState,
+        address: nextAddress,
+        lat,
+        lng,
+        sourceUrl: nextUrl || existing.sourceUrl,
+        platform: detectPlatformFromUrl(nextUrl || existing.sourceUrl),
+        extraUrls: nextExtraUrls && nextExtraUrls.length > 0 ? nextExtraUrls : undefined,
+      };
+
+      const allListings = await dbListImportedListings(false);
+      const currentForSource = allListings.filter(
+        (l) => l.sourceId === editedSource.id
+      );
+      const syncResult = await syncExternalSourceLive(
+        editedSource,
+        currentForSource
+      );
+
+      await dbUpsertGymSource(syncResult.source);
+      if (syncResult.listings.length > 0) {
+        await dbReplaceListingsForSource(
+          syncResult.source.id,
+          syncResult.listings
+        );
+      }
+
+      const [sources, listings] = await Promise.all([
+        dbListGymSources(),
+        dbListImportedListings(false),
+      ]);
+      return NextResponse.json({
+        source: syncResult.source,
+        summary: syncResult.summary,
+        sources,
+        listings,
+      });
+    }
+
+    // 2. Edit an individual ImportedListing (title, booking link, price, schedule note)
+    if (body.action === "update_listing" && body.listingId) {
+      const allListings = await dbListImportedListings(false);
+      const existing = allListings.find((l) => l.id === body.listingId);
+      if (!existing) {
+        return NextResponse.json(
+          { error: "Listing not found" },
+          { status: 404 }
+        );
+      }
+      let nextExtUrl = (body.externalUrl ?? existing.externalUrl).trim();
+      if (nextExtUrl && !/^https?:\/\//i.test(nextExtUrl)) {
+        nextExtUrl = `https://${nextExtUrl}`;
+      }
+      const updated = {
+        ...existing,
+        title: (body.title ?? existing.title).trim() || existing.title,
+        externalUrl: nextExtUrl || existing.externalUrl,
+        priceLabel:
+          (body.priceLabel ?? existing.priceLabel).trim() ||
+          existing.priceLabel,
+        scheduleNote:
+          body.scheduleNote !== undefined
+            ? body.scheduleNote.trim()
+            : existing.scheduleNote,
+      };
+      await dbUpsertImportedListings([updated]);
+      return NextResponse.json({ listing: updated });
+    }
+
     if (body.listingId && body.status) {
-      const updated = updateListingStatus(body.listingId, body.status);
+      const allListings = await dbListImportedListings(false);
+      const existing = allListings.find((l) => l.id === body.listingId);
+      const updated = existing
+        ? { ...existing, status: body.status }
+        : updateListingStatus(body.listingId, body.status);
       if (!updated) {
         return NextResponse.json({ error: "Listing not found" }, { status: 404 });
       }

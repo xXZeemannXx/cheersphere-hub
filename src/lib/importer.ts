@@ -1219,12 +1219,113 @@ const PRICE_TEXT_REGEX = /\$(\d{1,4})(?:\.\d{2})?|\b(free)\b/i;
 const STOP_SECTION_REGEX =
   /^(gym\s+info|contact\s+info|hours:?|202\d[-–]202\d\s+gym\s+closures|gym\s+closures|contact\s+us|find\s+us|about\s+|our\s+locations|follow\s+us)/i;
 
+const FEE_NOISE_REGEX =
+  /\b(registration\s+fee|annual\s+fee|membership\s+fee|gym\s+fee|us\s+gym\s+membership|late\s+fee|uniform\s+fee|assessment\s+fee|admin\s+fee|processing\s+fee|insurance\s+fee|annual\s+registration|yearly\s+membership)\b/i;
+
+function extractLessonPrice(text: string): {
+  priceCents?: number;
+  priceLabel?: string;
+} {
+  if (!text || FEE_NOISE_REGEX.test(text)) return {};
+  const m = text.match(PRICE_TEXT_REGEX);
+  if (!m) return {};
+  if (m[2]) return { priceCents: 0, priceLabel: "FREE" };
+  if (m[1]) {
+    const val = Number(m[1]);
+    if (val >= 5 && val <= 1500) {
+      return { priceCents: val * 100, priceLabel: `$${val}` };
+    }
+  }
+  return {};
+}
+
+function isGenericSoftwareOrLoginUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase();
+    const path = u.pathname.toLowerCase().replace(/\/+$/, "");
+    // Generic login or vendor marketing homepages
+    if (/\/(login|signin|sign-in|account\/login|auth)\b/.test(path)) {
+      return true;
+    }
+    if (
+      (host === "iclasspro.com" ||
+        host === "www.iclasspro.com" ||
+        host === "app.iclasspro.com" ||
+        host === "portal.iclasspro.com") &&
+      (path === "" || path === "/login")
+    ) {
+      return true;
+    }
+    if (
+      /(wix\.com|squarespace\.com|wordpress\.com|godaddy\.com)$/i.test(host)
+    ) {
+      return true;
+    }
+    if (
+      /(acuityscheduling\.com|jackrabbitclass\.com|gomotionapp\.com)$/i.test(
+        host
+      ) &&
+      path === ""
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function isPastDateLabel(label: string): boolean {
+  if (!label) return false;
+  const now = new Date();
+  const yesterday = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate() - 1
+  );
+
+  // Explicit ISO YYYY-MM-DD
+  const isoM = label.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/);
+  if (isoM) {
+    const d = new Date(Number(isoM[1]), Number(isoM[2]) - 1, Number(isoM[3]));
+    return d < yesterday;
+  }
+
+  // Explicit MM/DD/YYYY or MM/DD/YY
+  const slashM = label.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/);
+  if (slashM) {
+    const yr =
+      slashM[3].length === 2 ? 2000 + Number(slashM[3]) : Number(slashM[3]);
+    const d = new Date(yr, Number(slashM[1]) - 1, Number(slashM[2]));
+    return d < yesterday;
+  }
+
+  // Month DD, YYYY (explicit year)
+  const monthYearM = label.match(
+    new RegExp(
+      `\\b(${MONTH_PATTERN})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(20\\d{2})\\b`,
+      "i"
+    )
+  );
+  if (monthYearM) {
+    const parsed = Date.parse(`${monthYearM[1]} ${monthYearM[2]}, ${monthYearM[3]}`);
+    if (!Number.isNaN(parsed)) {
+      return new Date(parsed) < yesterday;
+    }
+  }
+
+  return false;
+}
+
 export interface PlainTextPageMeta {
   title?: string;
   city?: string;
   state?: string;
   address?: string;
   portalUrl?: string;
+  embeddedIClassProUrl?: string;
+  hasImageOrPdfSchedule?: boolean;
 }
 
 /**
@@ -1275,7 +1376,14 @@ export async function scrapePlainTextGymWebsite(
         const href = aMatch[1].trim();
         const label = decodeHtmlEntities(aMatch[2].replace(/<[^>]+>/g, " "));
         if (
+          !meta.embeddedIClassProUrl &&
+          /iclasspro\.com\/[a-z0-9_-]+/i.test(href)
+        ) {
+          meta.embeddedIClassProUrl = href;
+        }
+        if (
           !meta.portalUrl &&
+          !isGenericSoftwareOrLoginUrl(href) &&
           (/iclasspro|jackrabbit|acuity|gomotion|app\.iclasspro|portal\./i.test(
             href
           ) ||
@@ -1284,6 +1392,14 @@ export async function scrapePlainTextGymWebsite(
           if (!/facebook|instagram|tiktok|twitter|youtube/i.test(href)) {
             meta.portalUrl = href;
           }
+        }
+        if (
+          /\.pdf(\?|$)/i.test(href) &&
+          /(schedule|class|timetable|tumbl|clinic|private)/i.test(
+            `${href} ${label}`
+          )
+        ) {
+          meta.hasImageOrPdfSchedule = true;
         }
 
         // Pattern C: Traveling Clinic / Wix Bookings / Ticket Tailor / Eventbrite cards
@@ -1306,13 +1422,17 @@ export async function scrapePlainTextGymWebsite(
               )
               .replace(/<[^>]+>/g, " ")
           );
-          const priceM = around.match(/\$(\d{2,4})(?:\.\d{2})?/);
+          const { priceCents: cardPriceCents, priceLabel: cardPriceLabel } =
+            extractLessonPrice(around);
           const dateM = around.match(
             new RegExp(
-              `(${MONTH_PATTERN}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*@\\s*\\d{1,2}(?::\\d{2})?\\s*[-–]\\s*\\d{1,2}(?::\\d{2})?)?)`,
+              `(${MONTH_PATTERN}\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?(?:\\s*,?\\s*20\\d{2})?(?:\\s*@\\s*\\d{1,2}(?::\\d{2})?\\s*[-–]\\s*\\d{1,2}(?::\\d{2})?)?)`,
               "i"
             )
           );
+          if (dateM?.[1] && isPastDateLabel(dateM[1])) {
+            continue;
+          }
 
           // For generic CTA buttons pointing to Ticket Tailor / iClassPro Camps, pull heading from surrounding text
           let resolvedTitle = label;
@@ -1336,8 +1456,8 @@ export async function scrapePlainTextGymWebsite(
             extracted.push({
               title: resolvedTitle,
               dateLabel: dateM?.[1] || "Upcoming Tour Stop",
-              priceLabel: priceM?.[1] ? `$${priceM[1]}` : "See Registration",
-              priceCents: priceM?.[1] ? Number(priceM[1]) * 100 : undefined,
+              priceLabel: cardPriceLabel || "See Registration",
+              priceCents: cardPriceCents,
               url: href,
             });
           }
@@ -1373,6 +1493,16 @@ export async function scrapePlainTextGymWebsite(
         }
       }
 
+      // Detect image-based schedule sections (e.g. "CURRENT CLASS SCHEDULE UPDATED 5/15/25" with no text timetable)
+      const fullPlainText = lines.join("\n");
+      if (
+        /\b(current\s+class\s+schedule|class\s+schedule\s+updated|view\s+schedule\s+below|tumbling\s+schedule)\b/i.test(
+          fullPlainText
+        )
+      ) {
+        meta.hasImageOrPdfSchedule = true;
+      }
+
       // Scan lines for plain-text dated events (like World Cup's "Saturday, December 5th" -> "Winter Wonderland...")
       let inClosureSection = false;
       for (let i = 0; i < lines.length; i++) {
@@ -1390,6 +1520,7 @@ export async function scrapePlainTextGymWebsite(
         // Pattern A: Standalone Date Heading line followed by 1–3 event lines
         if (STANDALONE_DATE_LINE_REGEX.test(line)) {
           const dateLabel = line;
+          if (isPastDateLabel(dateLabel)) continue;
           for (let j = i + 1; j <= Math.min(i + 3, lines.length - 1); j++) {
             const nextLine = lines[j];
             if (
@@ -1413,26 +1544,18 @@ export async function scrapePlainTextGymWebsite(
                 ))
             ) {
               const timeMatch = nextLine.match(TIME_RANGE_REGEX);
-              const priceMatch = nextLine.match(PRICE_TEXT_REGEX);
-              const isFree = Boolean(priceMatch?.[2]);
-              const priceCents = priceMatch?.[1]
-                ? Number(priceMatch[1]) * 100
-                : isFree
-                ? 0
-                : undefined;
-              const priceLabel = isFree
-                ? "FREE"
-                : priceMatch?.[1]
-                ? `$${priceMatch[1]}`
-                : "See Gym Site";
+              const { priceCents, priceLabel } = extractLessonPrice(nextLine);
 
               extracted.push({
                 title: nextLine.replace(/\s*\([^)]*\)\s*$/, "").trim() || nextLine,
                 dateLabel,
                 timeLabel: timeMatch?.[1],
-                priceLabel,
+                priceLabel: priceLabel || "See Gym Site",
                 priceCents,
-                url: meta.portalUrl || cleanUrl,
+                url:
+                  meta.portalUrl && !isGenericSoftwareOrLoginUrl(meta.portalUrl)
+                    ? meta.portalUrl
+                    : cleanUrl,
               });
             }
           }
@@ -1447,27 +1570,63 @@ export async function scrapePlainTextGymWebsite(
           !CLOSURE_NOISE_REGEX.test(inlineMatch[2])
         ) {
           const dateLabel = inlineMatch[1].trim();
+          if (isPastDateLabel(dateLabel)) continue;
           const body = inlineMatch[2].trim();
           const timeMatch = body.match(TIME_RANGE_REGEX);
-          const priceMatch = body.match(PRICE_TEXT_REGEX);
-          const isFree = Boolean(priceMatch?.[2]);
+          const { priceCents, priceLabel } = extractLessonPrice(body);
           extracted.push({
             title: body.replace(/\s*\([^)]*\)\s*$/, "").trim() || body,
             dateLabel,
             timeLabel: timeMatch?.[1],
-            priceLabel: isFree
-              ? "FREE"
-              : priceMatch?.[1]
-              ? `$${priceMatch[1]}`
-              : "See Gym Site",
-            priceCents: priceMatch?.[1]
-              ? Number(priceMatch[1]) * 100
-              : isFree
-              ? 0
-              : undefined,
-            url: meta.portalUrl || cleanUrl,
+            priceLabel: priceLabel || "See Gym Site",
+            priceCents,
+            url:
+              meta.portalUrl && !isGenericSoftwareOrLoginUrl(meta.portalUrl)
+                ? meta.portalUrl
+                : cleanUrl,
           });
         }
+      }
+
+      // Pattern D: Plain-text Private Lessons & Group Classes sections (e.g. World Cup Mahwah / Freehold)
+      // Captures readable offerings even when the weekly timetable itself is an image or PDF!
+      const sectionRules: {
+        headingRegex: RegExp;
+        titlePrefix: string;
+        defaultDateLabel: string;
+      }[] = [
+        {
+          headingRegex: /^private\s+lessons?$/i,
+          titlePrefix: "Private Lessons",
+          defaultDateLabel: "By Appointment · Private Instruction",
+        },
+        {
+          headingRegex: /^(group\s+classes|tumbling\s+classes|cheer\s+classes)$/i,
+          titlePrefix: "Group Cheer & Tumbling Classes",
+          defaultDateLabel: "Weekly Group Classes",
+        },
+      ];
+
+      for (const rule of sectionRules) {
+        const headingIdx = lines.findIndex((l) => rule.headingRegex.test(l.trim()));
+        if (headingIdx === -1) continue;
+        const snippet = lines
+          .slice(headingIdx + 1, headingIdx + 6)
+          .filter((l) => !STOP_SECTION_REGEX.test(l) && !FEE_NOISE_REGEX.test(l))
+          .join(" ");
+        if (snippet.length < 20) continue;
+        const durM = snippet.match(
+          /\b((?:30|45|60|90)[-\s]?(?:minute|min)|1[-\s]?hour)\b/i
+        );
+        const { priceCents, priceLabel } = extractLessonPrice(snippet);
+        extracted.push({
+          title: `${rule.titlePrefix} — ${source.gymName}`,
+          dateLabel: rule.defaultDateLabel,
+          timeLabel: durM?.[1] ? durM[1] : undefined,
+          priceLabel: priceLabel || "See Gym Site",
+          priceCents,
+          url: cleanUrl,
+        });
       }
     }
   } catch {
@@ -1690,32 +1849,86 @@ export async function scrapeLinktreeOrCollegeClinics(
  * Pulls real-time classes, schedules, instructors & camps for ANY iClassPro gym portal!
  */
 export async function scrapeIClassProLive(
-  source: GymSource
+  source: GymSource,
+  overrideUrl?: string
 ): Promise<ImportedListing[]> {
-  const cleanUrl = cleanSourceUrl(source.sourceUrl);
+  const cleanUrl = cleanSourceUrl(overrideUrl || source.sourceUrl);
   const match = cleanUrl.match(/iclasspro\.com\/([a-z0-9_-]+)/i);
   const account = match?.[1];
   if (!account) return [];
 
   const now = new Date().toISOString();
+  const todayIso = now.slice(0, 10);
   const status = source.autoPublish ? "published" : "pending_review";
   const results: ImportedListing[] = [];
 
   try {
-    const [classesRes, campsRes] = await Promise.all([
+    const [locRes, classesRes, campsRes] = await Promise.all([
       fetch(
         `https://app.iclasspro.com/api/open/v1/${encodeURIComponent(
           account
-        )}/classes?limit=50`,
+        )}/locations`,
         { signal: AbortSignal.timeout(7000) }
       ).catch(() => null),
       fetch(
         `https://app.iclasspro.com/api/open/v1/${encodeURIComponent(
           account
-        )}/camps?limit=25`,
+        )}/classes?limit=100`,
+        { signal: AbortSignal.timeout(7000) }
+      ).catch(() => null),
+      fetch(
+        `https://app.iclasspro.com/api/open/v1/${encodeURIComponent(
+          account
+        )}/camps?limit=50`,
         { signal: AbortSignal.timeout(7000) }
       ).catch(() => null),
     ]);
+
+    // Auto-populate exact gym name, street address, city & state from iClassPro's own /locations endpoint!
+    if (locRes && locRes.ok) {
+      const locJson = (await locRes.json()) as {
+        data?: {
+          name?: string;
+          address?: string;
+          city?: string;
+          state?: string;
+          zip?: string;
+        }[];
+      };
+      const primaryLoc = locJson.data?.[0];
+      if (primaryLoc) {
+        const cleanLocName = primaryLoc.name?.trim();
+        const isGenericDerivedName =
+          !source.gymName ||
+          /^(iclasspro|portal|imported gym)/i.test(source.gymName) ||
+          source.gymName.toLowerCase().includes(account.toLowerCase());
+        if (cleanLocName && isGenericDerivedName) {
+          source.gymName = cleanLocName;
+        }
+        if (primaryLoc.city?.trim() && (!source.city || source.city === "United States")) {
+          source.city = primaryLoc.city.trim();
+        }
+        if (primaryLoc.state?.trim() && (!source.state || source.state === "US")) {
+          source.state = primaryLoc.state.trim().toUpperCase();
+        }
+        if (
+          primaryLoc.address?.trim() &&
+          (!source.address ||
+            source.address.startsWith("United States") ||
+            source.address === `${source.city}, ${source.state}`)
+        ) {
+          source.address = [
+            primaryLoc.address.trim(),
+            primaryLoc.city?.trim(),
+            [primaryLoc.state?.trim(), primaryLoc.zip?.trim()]
+              .filter(Boolean)
+              .join(" "),
+          ]
+            .filter(Boolean)
+            .join(", ");
+        }
+      }
+    }
 
     if (classesRes && classesRes.ok) {
       const json = (await classesRes.json()) as {
@@ -1801,6 +2014,11 @@ export async function scrapeIClassProLive(
       };
       for (const camp of json.data || []) {
         if (!camp.id || !camp.name) continue;
+        // Skip past camps/events so old dates never pollute active listings
+        const campCutoff = (camp.endDate || camp.startDate || "").slice(0, 10);
+        if (campCutoff && /^\d{4}-\d{2}-\d{2}$/.test(campCutoff) && campCutoff < todayIso) {
+          continue;
+        }
         results.push({
           id: `imp_${source.id}_camp_${camp.id}`,
           sourceId: source.id,
@@ -1988,6 +2206,54 @@ export async function syncGymSourceById(sourceId: string): Promise<{
     };
   }
 
+  // Live iClassPro Public API adapter (runs on BOTH initial import and re-sync!)
+  if (source.platform === "iclasspro") {
+    const freshIClass = await scrapeIClassProLive(source);
+    const remaining = listings.filter((l) => l.sourceId !== source.id);
+    if (freshIClass.length > 0) {
+      const mergedListings = [...freshIClass, ...remaining];
+      const summary = `Auto-synced ${freshIClass.length} live iClassPro class${
+        freshIClass.length === 1 ? "" : "es"
+      } & camps`;
+      sources[idx] = {
+        ...source,
+        sourceUrl: cleanSourceUrl(source.sourceUrl),
+        status: "active",
+        lastSyncedAt: now,
+        listingCount: freshIClass.length,
+        lastSyncSummary: summary,
+      };
+      writeJson(SOURCES_FILE, sources);
+      writeJson(LISTINGS_FILE, mergedListings);
+      memSources = sources;
+      memListings = mergedListings;
+      return {
+        source: sources[idx],
+        syncedCount: freshIClass.length,
+        summary,
+      };
+    } else {
+      // No public classes currently exposed on this iClassPro portal — flag for review instead of creating a generic "Customer Portal" card
+      const summary =
+        "No public classes listed on iClassPro API — flagged for manual review";
+      sources[idx] = {
+        ...source,
+        sourceUrl: cleanSourceUrl(source.sourceUrl),
+        status: "needs_review",
+        lastSyncedAt: now,
+        listingCount: 0,
+        lastSyncSummary: summary,
+      };
+      writeJson(SOURCES_FILE, sources);
+      memSources = sources;
+      return {
+        source: sources[idx],
+        syncedCount: 0,
+        summary,
+      };
+    }
+  }
+
   const existingForSource = listings.filter((l) => l.sourceId === source.id);
 
   // If this is a newly added source with 0 listings yet, run platform adapter
@@ -2087,32 +2353,44 @@ export async function syncGymSourceById(sourceId: string): Promise<{
         });
       });
     } else {
-      // First try smart plain-text event/clinic parser (catches World Cup All Stars & plain-text gym pages!)
+      // First try smart plain-text event/clinic/private-lesson parser (catches World Cup, Wix, Squarespace, WordPress)
       const { listings: plainListings, meta: plainMeta } =
         await scrapePlainTextGymWebsite(source);
 
-      if (plainListings.length > 0) {
-        if (source.city === "United States" && plainMeta.city) {
-          source.city = plainMeta.city;
-        }
-        if (source.state === "US" && plainMeta.state) {
-          source.state = plainMeta.state;
-        }
-        if (
-          (!source.address || source.address.startsWith("United States")) &&
-          plainMeta.address
-        ) {
-          source.address = plainMeta.address;
-        }
-        importedBatch.push(...plainListings);
+      // If the gym's website embeds a live iClassPro portal link, pull its real-time classes automatically too!
+      let embeddedIClassListings: ImportedListing[] = [];
+      if (plainMeta.embeddedIClassProUrl) {
+        embeddedIClassListings = await scrapeIClassProLive(
+          source,
+          plainMeta.embeddedIClassProUrl
+        );
+      }
+
+      if (source.city === "United States" && plainMeta.city) {
+        source.city = plainMeta.city;
+      }
+      if (source.state === "US" && plainMeta.state) {
+        source.state = plainMeta.state;
+      }
+      if (
+        (!source.address || source.address.startsWith("United States")) &&
+        plainMeta.address
+      ) {
+        source.address = plainMeta.address;
+      }
+
+      if (embeddedIClassListings.length > 0 || plainListings.length > 0) {
+        importedBatch.push(...embeddedIClassListings, ...plainListings);
       } else {
-        // Fallback: generic live public HTML hub card
+        // Fallback: clean gym hub card — NEVER use "Customer Portal" or scrape random gym/membership fees as lesson prices!
         let extractedTitle =
-          plainMeta.title || `${source.gymName} Cheer Training & Classes`;
-        let extractedPriceLabel = `See pricing on ${platformLabel(source.platform)}`;
-        let extractedPriceCents: number | undefined = undefined;
-        let extractedDuration = "60 min";
-        let note = `Auto-imported via ${platformLabel(source.platform)} adapter`;
+          plainMeta.title && !/customer\s+portal/i.test(plainMeta.title)
+            ? plainMeta.title
+            : `${source.gymName} Cheer Classes & Training`;
+        let extractedDuration = "See Gym Schedule";
+        let note = plainMeta.hasImageOrPdfSchedule
+          ? "⚠️ Schedule is in an image/PDF — flagged for manual review"
+          : `Linked from ${new URL(source.sourceUrl).hostname}`;
 
         try {
           const controller = new AbortController();
@@ -2130,22 +2408,19 @@ export async function syncGymSourceById(sourceId: string): Promise<{
             const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
             if (titleMatch?.[1]) {
               const clean = titleMatch[1].replace(/\s+/g, " ").trim().slice(0, 72);
-              if (clean.length > 4) extractedTitle = clean;
+              if (clean.length > 4 && !/customer\s+portal|login|sign\s*in/i.test(clean)) {
+                extractedTitle = clean;
+              }
             }
-            const priceMatch = html.match(/\$(\d{2,3})(?:\.\d{2})?/);
-            if (priceMatch?.[1]) {
-              extractedPriceCents = Number(priceMatch[1]) * 100;
-              extractedPriceLabel = `From $${priceMatch[1]}`;
-            }
-            const durMatch = html.match(/\b(30|45|60|90|120)\s*(?:min|minutes)\b/i);
-            if (durMatch?.[1]) {
-              extractedDuration = `${durMatch[1]} min`;
-            }
-            note = `Fetched live from ${new URL(source.sourceUrl).hostname}`;
           }
         } catch {
           note = `Queued from ${platformLabel(source.platform)} URL`;
         }
+
+        const safeUrl =
+          plainMeta.portalUrl && !isGenericSoftwareOrLoginUrl(plainMeta.portalUrl)
+            ? plainMeta.portalUrl
+            : source.sourceUrl;
 
         importedBatch.push({
           id: `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -2159,14 +2434,22 @@ export async function syncGymSourceById(sourceId: string): Promise<{
           offeringType: inferOfferingType(extractedTitle),
           category: inferCategory(extractedTitle),
           durationLabel: extractedDuration,
-          priceCents: extractedPriceCents,
-          priceLabel: extractedPriceLabel,
+          priceLabel: `See ${platformLabel(source.platform)}`,
           scheduleNote: note,
           level: "All Levels",
-          externalUrl: plainMeta.portalUrl || source.sourceUrl,
+          externalUrl: safeUrl,
           lastSyncedAt: now,
-          status: source.autoPublish ? "published" : "pending_review",
+          // Flag unreadable image/PDF schedules for review instead of silently auto-publishing
+          status: plainMeta.hasImageOrPdfSchedule
+            ? "pending_review"
+            : source.autoPublish
+            ? "published"
+            : "pending_review",
         });
+      }
+
+      if (plainMeta.hasImageOrPdfSchedule && embeddedIClassListings.length === 0) {
+        source.status = "needs_review";
       }
     }
 
@@ -2174,14 +2457,17 @@ export async function syncGymSourceById(sourceId: string): Promise<{
     memListings = listings;
     writeJson(LISTINGS_FILE, listings);
 
+    const needsReviewFlag = source.status === "needs_review";
     const summary = `Imported ${importedBatch.length} ${
       importedBatch.length === 1 ? "listing" : "listings"
-    } from ${platformLabel(source.platform)} (${
-      source.autoPublish ? "auto-published" : "queued for review"
-    })`;
+    } from ${platformLabel(source.platform)}${
+      needsReviewFlag
+        ? " · ⚠️ Image/PDF schedule detected — flagged for review"
+        : ` (${source.autoPublish ? "auto-published" : "queued for review"})`
+    }`;
     sources[idx] = {
       ...source,
-      status: "active",
+      status: needsReviewFlag ? "needs_review" : "active",
       lastSyncedAt: now,
       listingCount: importedBatch.length,
       lastSyncSummary: summary,

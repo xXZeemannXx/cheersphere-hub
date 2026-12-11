@@ -139,7 +139,7 @@ export interface GymSource {
   platform: ExternalPlatform;
   sourceUrl: string;
   autoPublish: boolean;
-  status: "active" | "syncing" | "error";
+  status: "active" | "syncing" | "needs_review" | "error";
   lastSyncedAt: string;
   listingCount: number;
   lastSyncSummary: string;

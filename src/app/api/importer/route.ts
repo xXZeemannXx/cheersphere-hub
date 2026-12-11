@@ -118,11 +118,13 @@ export async function POST(request: NextRequest) {
     });
 
     const syncResult = await syncGymSourceById(source.id);
-    // Re-geocode if plain-text scraper auto-detected the real City & State!
+    // Re-geocode whenever iClassPro /locations or plain-text scraper auto-detected the real City & State!
     if (
-      parsedCity === "United States" &&
       syncResult.source.city &&
-      syncResult.source.city !== "United States"
+      syncResult.source.city !== "United States" &&
+      (parsedCity === "United States" ||
+        syncResult.source.city !== parsedCity ||
+        syncResult.source.state !== parsedState)
     ) {
       const refinedCoords = await geocodeLocation(
         syncResult.source.city,

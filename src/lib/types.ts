@@ -255,6 +255,7 @@ export type BookingStatus = "confirmed" | "cancelled";
 export interface Booking {
   id: string;
   confirmationCode: string;
+  eventId?: string;
   serviceId: string;
   serviceTitle: string;
   optionId: string;

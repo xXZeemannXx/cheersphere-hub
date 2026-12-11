@@ -358,6 +358,7 @@ export async function POST(request: NextRequest) {
       const confirmedBooking: Booking = {
         id: bookingId,
         confirmationCode,
+        eventId: popupEvent?.id,
         serviceId: service.id,
         serviceTitle: service.title,
         optionId: option.id,

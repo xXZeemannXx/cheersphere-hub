@@ -14,12 +14,15 @@ import {
   MapPin,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
   UserPlus,
+  Users,
 } from "lucide-react";
 import {
+  Booking,
   Coach,
   GymLocation,
   PopUpCoachCustomOffer,
@@ -141,6 +144,20 @@ export function CoachPopUpEventsTab({
   const [savingSlot, setSavingSlot] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  // Per-event scheduled attendees (Clinic Roster across all participating coaches)
+  const [rosterByEvent, setRosterByEvent] = useState<Record<string, Booking[]>>(
+    {}
+  );
+  const [rosterLoadingByEvent, setRosterLoadingByEvent] = useState<
+    Record<string, boolean>
+  >({});
+  const [openRosterEventIds, setOpenRosterEventIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [rosterCoachFilter, setRosterCoachFilter] = useState<
+    Record<string, string>
+  >({});
+
   const computedSelectedDates =
     dateMode === "single"
       ? date
@@ -150,6 +167,26 @@ export function CoachPopUpEventsTab({
           new Set([...expandDateRange(date, endDate), ...extraDates])
         ).sort();
 
+  async function loadRosterForEvent(eventId: string) {
+    setRosterLoadingByEvent((prev) => ({ ...prev, [eventId]: true }));
+    try {
+      const res = await authFetch(
+        `/api/bookings?eventId=${encodeURIComponent(eventId)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        setRosterByEvent((prev) => ({
+          ...prev,
+          [eventId]: Array.isArray(data.bookings) ? data.bookings : [],
+        }));
+      }
+    } catch {
+      // ignore
+    } finally {
+      setRosterLoadingByEvent((prev) => ({ ...prev, [eventId]: false }));
+    }
+  }
+
   async function loadEvents() {
     setLoading(true);
     try {
@@ -158,7 +195,12 @@ export function CoachPopUpEventsTab({
       );
       if (res.ok) {
         const data = await res.json();
-        setEvents(data.events || []);
+        const loaded: PopUpEvent[] = data.events || [];
+        setEvents(loaded);
+        // Load authorized attendee rosters for each clinic in parallel
+        Promise.all(loaded.map((ev) => loadRosterForEvent(ev.id))).catch(
+          () => {}
+        );
       }
     } finally {
       setLoading(false);
@@ -940,28 +982,88 @@ export function CoachPopUpEventsTab({
 
                       {/* Participating Coaches & Hours */}
                       <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Coaches &amp; Clinic Hours ({evt.coaches.length})
-                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Coaches &amp; Clinic Hours ({evt.coaches.length})
+                          </p>
+                          {(() => {
+                            const activeCount = (rosterByEvent[evt.id] || []).filter(
+                              (b) => b.status !== "cancelled"
+                            ).length;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenRosterEventIds((prev) => ({
+                                    ...prev,
+                                    [evt.id]: !prev[evt.id],
+                                  }));
+                                  if (!rosterByEvent[evt.id]) {
+                                    loadRosterForEvent(evt.id);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shadow-xs transition-colors"
+                              >
+                                <Users className="w-3 h-3" />
+                                {activeCount} Scheduled
+                                {openRosterEventIds[evt.id] ? (
+                                  <ChevronUp className="w-3 h-3" />
+                                ) : (
+                                  <ChevronDown className="w-3 h-3" />
+                                )}
+                              </button>
+                            );
+                          })()}
+                        </div>
                         <div className="space-y-1.5">
                           {evt.coaches.map((slot) => {
                             const cObj = allCoaches.find(
                               (c) => c.id === slot.coachId
                             );
                             const isMe = slot.coachId === activeCoach.id;
+                            const coachBookedCount = (
+                              rosterByEvent[evt.id] || []
+                            ).filter(
+                              (b) =>
+                                b.coachId === slot.coachId &&
+                                b.status !== "cancelled"
+                            ).length;
                             return (
                               <div
                                 key={slot.coachId}
                                 className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200/70"
                               >
-                                <span className="font-bold text-slate-900">
-                                  {cObj?.name || slot.coachId}
-                                  {isMe && (
-                                    <span className="ml-1.5 text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
-                                      You
-                                    </span>
-                                  )}
-                                </span>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-bold text-slate-900">
+                                    {cObj?.name || slot.coachId}
+                                    {isMe && (
+                                      <span className="ml-1.5 text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
+                                        You
+                                      </span>
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setRosterCoachFilter((prev) => ({
+                                        ...prev,
+                                        [evt.id]: slot.coachId,
+                                      }));
+                                      setOpenRosterEventIds((prev) => ({
+                                        ...prev,
+                                        [evt.id]: true,
+                                      }));
+                                    }}
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
+                                      coachBookedCount > 0
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                        : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                                    }`}
+                                    title="View scheduled athletes for this coach"
+                                  >
+                                    {coachBookedCount} booked
+                                  </button>
+                                </div>
                                 <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
                                   <Clock className="w-3.5 h-3.5 text-brand-500 shrink-0" />
                                   {getPopUpCoachWindowsForDate(slot, evt.date)
@@ -977,6 +1079,199 @@ export function CoachPopUpEventsTab({
                             );
                           })}
                         </div>
+
+                        {/* Expandable Clinic Roster — see everyone scheduled across all coaches */}
+                        {openRosterEventIds[evt.id] && (() => {
+                          const allEventBookings = rosterByEvent[evt.id] || [];
+                          const activeFilter =
+                            rosterCoachFilter[evt.id] || "all";
+                          const visibleBookings =
+                            activeFilter === "all"
+                              ? allEventBookings
+                              : allEventBookings.filter(
+                                  (b) => b.coachId === activeFilter
+                                );
+                          const activeVisibleCount = visibleBookings.filter(
+                            (b) => b.status !== "cancelled"
+                          ).length;
+                          const isMultiDay = evtDates.length > 1;
+                          return (
+                            <div className="mt-2.5 rounded-xl bg-white border border-brand-200/90 p-3 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-xs font-bold text-slate-900 inline-flex items-center gap-1.5">
+                                  <Users className="w-3.5 h-3.5 text-brand-600" />
+                                  Clinic Roster ({activeVisibleCount})
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={() => loadRosterForEvent(evt.id)}
+                                  disabled={Boolean(rosterLoadingByEvent[evt.id])}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
+                                >
+                                  <RefreshCw
+                                    className={`w-3 h-3 ${
+                                      rosterLoadingByEvent[evt.id]
+                                        ? "animate-spin"
+                                        : ""
+                                    }`}
+                                  />
+                                  Refresh
+                                </button>
+                              </div>
+
+                              {/* Coach Filter Pills */}
+                              {evt.coaches.length > 1 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setRosterCoachFilter((prev) => ({
+                                        ...prev,
+                                        [evt.id]: "all",
+                                      }))
+                                    }
+                                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                                      activeFilter === "all"
+                                        ? "bg-brand-600 text-white border-brand-600"
+                                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                                    }`}
+                                  >
+                                    All Coaches (
+                                    {
+                                      allEventBookings.filter(
+                                        (b) => b.status !== "cancelled"
+                                      ).length
+                                    }
+                                    )
+                                  </button>
+                                  {evt.coaches.map((slot) => {
+                                    const cObj = allCoaches.find(
+                                      (c) => c.id === slot.coachId
+                                    );
+                                    const firstName =
+                                      (cObj?.name || slot.coachId).split(" ")[0];
+                                    const cnt = allEventBookings.filter(
+                                      (b) =>
+                                        b.coachId === slot.coachId &&
+                                        b.status !== "cancelled"
+                                    ).length;
+                                    return (
+                                      <button
+                                        key={slot.coachId}
+                                        type="button"
+                                        onClick={() =>
+                                          setRosterCoachFilter((prev) => ({
+                                            ...prev,
+                                            [evt.id]: slot.coachId,
+                                          }))
+                                        }
+                                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                                          activeFilter === slot.coachId
+                                            ? "bg-brand-600 text-white border-brand-600"
+                                            : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                                        }`}
+                                      >
+                                        {firstName} ({cnt})
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {rosterLoadingByEvent[evt.id] &&
+                              allEventBookings.length === 0 ? (
+                                <p className="text-xs text-slate-500 py-2">
+                                  Loading scheduled athletes...
+                                </p>
+                              ) : visibleBookings.length === 0 ? (
+                                <p className="text-xs text-slate-500 py-2">
+                                  No athletes scheduled yet
+                                  {activeFilter !== "all"
+                                    ? " for this coach"
+                                    : ""}
+                                  . Share the Parent Booking Link below to fill
+                                  spots!
+                                </p>
+                              ) : (
+                                <div className="divide-y divide-slate-100 border border-slate-100 rounded-lg overflow-hidden">
+                                  {visibleBookings.map((b) => {
+                                    const isCancelled =
+                                      b.status === "cancelled";
+                                    const coachFirst = b.coachName.split(" ")[0];
+                                    return (
+                                      <div
+                                        key={b.id}
+                                        className={`px-2.5 py-2 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 ${
+                                          isCancelled
+                                            ? "bg-slate-50/80 opacity-60"
+                                            : "bg-white"
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="font-bold text-brand-700 shrink-0">
+                                              {isMultiDay
+                                                ? `${formatShortDate(b.date)} · `
+                                                : ""}
+                                              {formatTime12h(b.startTime)}–
+                                              {formatTime12h(b.endTime)}
+                                            </span>
+                                            <span
+                                              className={`font-bold text-slate-900 ${
+                                                isCancelled ? "line-through" : ""
+                                              }`}
+                                            >
+                                              {b.athleteName}
+                                            </span>
+                                            <span className="text-[11px] text-slate-500">
+                                              (Age {b.athleteAge} ·{" "}
+                                              {b.athleteLevel})
+                                            </span>
+                                          </div>
+                                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-slate-600">
+                                            <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-800 font-semibold">
+                                              Coach {coachFirst}
+                                            </span>
+                                            <span>
+                                              {b.serviceTitle} (
+                                              {b.durationMinutes}m)
+                                            </span>
+                                            {b.contactEmail && (
+                                              <span className="text-slate-500">
+                                                · {b.contactEmail}
+                                                {b.contactPhone
+                                                  ? ` · ${b.contactPhone}`
+                                                  : ""}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <span className="font-bold text-slate-900">
+                                            {formatPrice(b.priceCents)}
+                                          </span>
+                                          {isCancelled ? (
+                                            <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold">
+                                              Cancelled
+                                            </span>
+                                          ) : b.paidDirectly ? (
+                                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                                              Paid
+                                            </span>
+                                          ) : (
+                                            <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                              Pay at Lesson
+                                            </span>
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
 
                         {/* Inline Edit My Hours */}
                         {mySlot && !isEditingMe && (

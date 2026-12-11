@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import {
   Calendar,
   CheckCircle2,
   Clock,
   Download,
+  Lock,
   Mail,
   MapPin,
+  Search,
   User,
   Wallet,
   XCircle,
@@ -18,6 +20,7 @@ import {
 import { Booking } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
 import { formatTime12h } from "@/lib/availability";
+import { authFetch } from "@/lib/authFetch";
 
 function buildIcsContent(booking: Booking): string {
   const dateCompact = booking.date.replace(/-/g, "");
@@ -39,21 +42,74 @@ function buildIcsContent(booking: Booking): string {
   ].join("\r\n");
 }
 
-export default function BookingConfirmationPage() {
+function BookingConfirmationInner() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const [booking, setBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [unlockCode, setUnlockCode] = useState(
+    () => searchParams.get("code") || ""
+  );
+  const [unlockEmail, setUnlockEmail] = useState(
+    () => searchParams.get("email") || ""
+  );
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
+  async function loadBooking(codeVal: string, emailVal: string) {
+    const qs = new URLSearchParams();
+    if (codeVal.trim()) qs.set("code", codeVal.trim());
+    if (emailVal.trim()) qs.set("email", emailVal.trim());
+    const url = `/api/bookings/${params.id}${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const res = await authFetch(url);
+    if (res.status === 401 || res.status === 403) {
+      setAccessDenied(true);
+      setBooking(null);
+      return false;
+    }
+    if (!res.ok) {
+      setAccessDenied(false);
+      setBooking(null);
+      return false;
+    }
+    const data = await res.json();
+    setBooking(data?.booking || null);
+    setAccessDenied(false);
+    return Boolean(data?.booking);
+  }
+
   useEffect(() => {
-    fetch(`/api/bookings/${params.id}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        setBooking(data?.booking || null);
-        setLoading(false);
-      })
-      .catch(() => setLoading(false));
+    const initialCode = searchParams.get("code") || "";
+    const initialEmail = searchParams.get("email") || "";
+    loadBooking(initialCode, initialEmail)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.id]);
+
+  async function handleUnlock(e: React.FormEvent) {
+    e.preventDefault();
+    if (!unlockCode.trim() || !unlockEmail.trim()) {
+      setUnlockError("Enter both your confirmation code and booking email.");
+      return;
+    }
+    setUnlockError(null);
+    setUnlocking(true);
+    try {
+      const ok = await loadBooking(unlockCode, unlockEmail);
+      if (!ok) {
+        setUnlockError(
+          "That confirmation code and email do not match this reservation."
+        );
+      }
+    } catch {
+      setUnlockError("Could not verify reservation right now.");
+    } finally {
+      setUnlocking(false);
+    }
+  }
 
   function handleDownloadCalendar() {
     if (!booking) return;
@@ -72,10 +128,14 @@ export default function BookingConfirmationPage() {
     if (!booking || cancelling) return;
     setCancelling(true);
     try {
-      const res = await fetch(`/api/bookings/${booking.id}`, {
+      const res = await authFetch(`/api/bookings/${booking.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "cancel" }),
+        body: JSON.stringify({
+          action: "cancel",
+          code: unlockCode.trim() || booking.confirmationCode,
+          email: unlockEmail.trim() || booking.contactEmail,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.booking) {
@@ -90,6 +150,85 @@ export default function BookingConfirmationPage() {
     return (
       <div className="max-w-3xl mx-auto px-4 py-20 text-center text-sm text-slate-500">
         Loading your reservation...
+      </div>
+    );
+  }
+
+  if (accessDenied) {
+    return (
+      <div className="max-w-md mx-auto px-6 py-16">
+        <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8">
+          <div className="w-11 h-11 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mb-4">
+            <Lock className="w-5 h-5" />
+          </div>
+          <h1 className="font-display font-extrabold text-2xl text-slate-900">
+            Verify Your Reservation
+          </h1>
+          <p className="text-sm text-slate-600 mt-1.5">
+            To protect family privacy, enter your confirmation code and booking
+            email — or sign in to your CheerSphere account.
+          </p>
+
+          <form onSubmit={handleUnlock} className="mt-5 space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Confirmation Code
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={unlockCode}
+                  onChange={(e) => setUnlockCode(e.target.value)}
+                  placeholder="e.g. CS-8421"
+                  required
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm font-mono uppercase"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Booking Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  value={unlockEmail}
+                  onChange={(e) => setUnlockEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  required
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                />
+              </div>
+            </div>
+
+            {unlockError && (
+              <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                {unlockError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={unlocking}
+              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
+            >
+              {unlocking ? "Verifying..." : "View Reservation"}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+
+          <p className="text-xs text-slate-500 mt-5 text-center">
+            Already have an account?{" "}
+            <Link
+              href="/account"
+              className="text-brand-600 font-semibold hover:underline"
+            >
+              Sign in here
+            </Link>
+          </p>
+        </div>
       </div>
     );
   }
@@ -331,5 +470,19 @@ export default function BookingConfirmationPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function BookingConfirmationPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="max-w-3xl mx-auto px-4 py-20 text-center text-sm text-slate-500">
+          Loading your reservation...
+        </div>
+      }
+    >
+      <BookingConfirmationInner />
+    </Suspense>
   );
 }

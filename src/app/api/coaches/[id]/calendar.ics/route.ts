@@ -48,15 +48,12 @@ export async function GET(
       ? "Paid Directly"
       : `Due at Lesson (${formatPrice(b.priceCents)})`;
 
+    const firstNameOnly = b.athleteName.trim().split(/\s+/)[0] || "Athlete";
     const descParts = [
       `Confirmation: ${b.confirmationCode}`,
-      `Athlete: ${b.athleteName} (Age ${b.athleteAge} · ${b.athleteLevel})`,
-      `Contact: ${b.contactEmail} · ${b.contactPhone}`,
+      `Athlete: ${firstNameOnly} (${b.athleteLevel})`,
       `Payment: ${payLabel}`,
-      b.notes ? `Goal: ${b.notes}` : "",
-      b.priorUnpaidFlags && b.priorUnpaidFlags > 0
-        ? `HEADS-UP: ${b.priorUnpaidFlags} prior unpaid/no-show flag(s) on file.`
-        : "",
+      "View full family contact details inside Coach Hub -> Bookings.",
     ].filter(Boolean);
 
     lines.push(
@@ -65,7 +62,7 @@ export async function GET(
       `DTSTAMP:${nowStamp}`,
       `DTSTART;TZID=America/New_York:${dateCompact}T${startCompact}`,
       `DTEND;TZID=America/New_York:${dateCompact}T${endCompact}`,
-      `SUMMARY:${escapeIcsText(`${b.serviceTitle} — ${b.athleteName}`)}`,
+      `SUMMARY:${escapeIcsText(`${b.serviceTitle} — ${firstNameOnly}`)}`,
       `LOCATION:${escapeIcsText(`${b.locationName}, ${b.locationAddress}`)}`,
       `DESCRIPTION:${escapeIcsText(descParts.join("\n"))}`,
       "END:VEVENT"

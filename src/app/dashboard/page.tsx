@@ -255,7 +255,7 @@ export default function CoachDashboardPage() {
     setLoading(true);
     try {
       const [bRes, iRes, jRes, cRes, lRes, aRes, eRes] = await Promise.all([
-        fetch("/api/bookings"),
+        authFetch("/api/bookings"),
         fetch("/api/importer"),
         fetch("/api/join"),
         fetch("/api/coaches"),
@@ -264,7 +264,7 @@ export default function CoachDashboardPage() {
         fetch("/api/events"),
       ]);
       const [bData, iData, jData, cData, lData, aData, eData] = await Promise.all([
-        bRes.json(),
+        bRes.ok ? bRes.json() : { bookings: [] },
         iRes.json(),
         jRes.json(),
         cRes.json(),
@@ -368,6 +368,16 @@ export default function CoachDashboardPage() {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       resolveSession(session?.user ?? null);
+      if (session?.user) {
+        authFetch("/api/bookings")
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (Array.isArray(d?.bookings)) setBookings(d.bookings);
+          })
+          .catch(() => {});
+      } else {
+        setBookings([]);
+      }
     });
 
     return () => {

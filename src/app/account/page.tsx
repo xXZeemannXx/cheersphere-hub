@@ -21,6 +21,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
+import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
@@ -167,7 +168,7 @@ function AccountPortalInner() {
       setMyBookings([]);
       return;
     }
-    fetch(`/api/bookings?email=${encodeURIComponent(account.email)}`)
+    authFetch("/api/bookings")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (Array.isArray(data?.bookings)) {

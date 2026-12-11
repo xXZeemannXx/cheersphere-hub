@@ -140,7 +140,9 @@ export function PopUpEventClient({
         setRegError(data.error || "Could not complete registration.");
         return;
       }
-      if (data.bookingId) {
+      if (data.redirectUrl) {
+        router.push(data.redirectUrl);
+      } else if (data.bookingId) {
         router.push(`/booking/${data.bookingId}`);
       }
     } catch {

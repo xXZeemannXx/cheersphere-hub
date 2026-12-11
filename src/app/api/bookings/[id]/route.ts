@@ -7,8 +7,51 @@ import {
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
 
+async function checkBookingAccess(
+  request: NextRequest,
+  booking: { coachId: string; contactEmail: string; confirmationCode: string },
+  providedCode?: string | null,
+  providedEmail?: string | null
+): Promise<{
+  allowed: boolean;
+  isCoachOrAdmin: boolean;
+}> {
+  const auth = await verifyRequestUser(request);
+  if (auth.ok) {
+    const bookingCoach = await dbGetCoachById(booking.coachId);
+    const isCoachOrAdmin =
+      auth.isAdmin ||
+      auth.linkedCoachId === booking.coachId ||
+      Boolean(
+        bookingCoach &&
+          bookingCoach.email.trim().toLowerCase() === auth.email.toLowerCase()
+      );
+    const isBookingParent =
+      auth.email.toLowerCase() === booking.contactEmail.trim().toLowerCase();
+    if (isCoachOrAdmin || isBookingParent) {
+      return { allowed: true, isCoachOrAdmin };
+    }
+  }
+
+  // Allow guest parent access ONLY when BOTH confirmationCode AND contactEmail match
+  const codeOk =
+    Boolean(providedCode) &&
+    providedCode!.trim().toUpperCase() ===
+      booking.confirmationCode.trim().toUpperCase();
+  const emailOk =
+    Boolean(providedEmail) &&
+    providedEmail!.trim().toLowerCase() ===
+      booking.contactEmail.trim().toLowerCase();
+
+  if (codeOk && emailOk) {
+    return { allowed: true, isCoachOrAdmin: false };
+  }
+
+  return { allowed: false, isCoachOrAdmin: false };
+}
+
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
@@ -16,6 +59,24 @@ export async function GET(
 
   if (!booking) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+
+  const { searchParams } = new URL(request.url);
+  const access = await checkBookingAccess(
+    request,
+    booking,
+    searchParams.get("code"),
+    searchParams.get("email")
+  );
+
+  if (!access.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Forbidden: sign in with the booking email or provide your confirmation code and email.",
+      },
+      { status: 403 }
+    );
   }
 
   return NextResponse.json({ booking });
@@ -36,8 +97,27 @@ export async function PATCH(
     note?: string;
     date?: string;
     startTime?: string;
+    code?: string;
+    email?: string;
   };
+
+  const access = await checkBookingAccess(
+    request,
+    existing,
+    body.code,
+    body.email
+  );
+
   if (body.action === "cancel") {
+    if (!access.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Forbidden: only the booking family, assigned coach, or admin can cancel this reservation.",
+        },
+        { status: 403 }
+      );
+    }
     const updated = await dbUpdateBooking(existing.id, {
       status: "cancelled",
       paymentStatus: "cancelled",
@@ -50,19 +130,12 @@ export async function PATCH(
     body.action === "toggle_flag" ||
     body.action === "reschedule"
   ) {
-    const auth = await verifyRequestUser(request);
-    if (!auth.ok) {
-      return NextResponse.json({ error: auth.error }, { status: auth.status });
-    }
-    const bookingCoach = await dbGetCoachById(existing.coachId);
-    const ownsBooking =
-      auth.isAdmin ||
-      auth.linkedCoachId === existing.coachId ||
-      (bookingCoach &&
-        bookingCoach.email.trim().toLowerCase() === auth.email);
-    if (!ownsBooking) {
+    if (!access.isCoachOrAdmin) {
       return NextResponse.json(
-        { error: "Forbidden: only the assigned coach or admin can modify this booking." },
+        {
+          error:
+            "Forbidden: only the assigned coach or admin can modify this booking.",
+        },
         { status: 403 }
       );
     }
@@ -71,7 +144,11 @@ export async function PATCH(
   if (body.action === "reschedule") {
     const nextDate = body.date?.trim() || existing.date;
     const nextStart = body.startTime?.trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate) || !nextStart || !/^\d{2}:\d{2}$/.test(nextStart)) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(nextDate) ||
+      !nextStart ||
+      !/^\d{2}:\d{2}$/.test(nextStart)
+    ) {
       return NextResponse.json(
         { error: "Valid date (YYYY-MM-DD) and startTime (HH:mm) are required." },
         { status: 400 }

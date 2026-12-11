@@ -3,32 +3,45 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Search, ArrowRight, ShieldCheck } from "lucide-react";
+import { Search, Mail, ArrowRight, ShieldCheck } from "lucide-react";
 
 export default function ManageBookingsPage() {
   const router = useRouter();
   const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
   async function handleLookup(e: React.FormEvent) {
     e.preventDefault();
-    if (!code.trim()) return;
+    const trimmedCode = code.trim();
+    const trimmedEmail = email.trim();
+    if (!trimmedCode || !trimmedEmail) {
+      setError("Please enter both your confirmation code and booking email.");
+      return;
+    }
     setError(null);
     setSearching(true);
     try {
       const res = await fetch(
-        `/api/bookings?code=${encodeURIComponent(code.trim())}`
+        `/api/bookings?code=${encodeURIComponent(
+          trimmedCode
+        )}&email=${encodeURIComponent(trimmedEmail)}`
       );
       const data = await res.json();
       if (!res.ok || !data.booking) {
         setError(
-          data.error || "No booking found with that confirmation code."
+          data.error ||
+            "No booking found matching that confirmation code and email."
         );
         setSearching(false);
         return;
       }
-      router.push(`/booking/${data.booking.id}`);
+      router.push(
+        `/booking/${data.booking.id}?code=${encodeURIComponent(
+          trimmedCode
+        )}&email=${encodeURIComponent(trimmedEmail)}`
+      );
     } catch {
       setError("Could not look up booking right now.");
       setSearching(false);
@@ -45,9 +58,9 @@ export default function ManageBookingsPage() {
           Manage Your Booking
         </h1>
         <p className="text-sm text-slate-600 mt-2">
-          Enter your CheerSphere confirmation code to view your reservation
-          details, download a calendar invite, or cancel up to 24 hours before
-          your lesson.
+          Enter your CheerSphere confirmation code and the email address used
+          when booking to view your reservation, download a calendar invite, or
+          cancel up to 24 hours before your lesson.
         </p>
 
         <form onSubmit={handleLookup} className="mt-6 space-y-4">
@@ -62,7 +75,25 @@ export default function ManageBookingsPage() {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="e.g. CS-8421"
+                required
                 className="w-full h-12 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm font-mono uppercase"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Booking Email Address
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                required
+                className="w-full h-12 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
               />
             </div>
           </div>
@@ -86,16 +117,18 @@ export default function ManageBookingsPage() {
         <div className="mt-6 pt-6 border-t border-slate-100 flex items-start gap-2.5 text-xs text-slate-500">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <div>
-            Want to test lookup? Try sample code{" "}
-            <button
-              type="button"
-              onClick={() => setCode("CS-8421")}
-              className="font-mono font-bold text-brand-600 hover:underline"
+            Have a CheerSphere account?{" "}
+            <Link
+              href="/account"
+              className="text-brand-600 font-semibold hover:underline"
             >
-              CS-8421
-            </button>{" "}
+              Sign in to view all your bookings
+            </Link>{" "}
             or{" "}
-            <Link href="/book" className="text-brand-600 font-semibold hover:underline">
+            <Link
+              href="/book"
+              className="text-brand-600 font-semibold hover:underline"
+            >
               book a new session
             </Link>
             .

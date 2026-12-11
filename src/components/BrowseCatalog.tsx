@@ -103,7 +103,7 @@ export function BrowseCatalog() {
 
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
   const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
-  const [liveBookings, setLiveBookings] = useState<Booking[]>([]);
+  const [liveBookings] = useState<Booking[]>([]);
   const [importedSources, setImportedSources] = useState<GymSource[]>([]);
   const [importedListings, setImportedListings] = useState<ImportedListing[]>(
     []
@@ -115,9 +115,8 @@ export function BrowseCatalog() {
       fetch("/api/importer?published=1").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/services").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/bookings").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([impData, cData, sData, bData]) => {
+      .then(([impData, cData, sData]) => {
         if (impData) {
           setImportedSources(impData.sources || []);
           setImportedListings(impData.listings || []);
@@ -127,9 +126,6 @@ export function BrowseCatalog() {
         }
         if (Array.isArray(sData?.services) && sData.services.length > 0) {
           setLiveServices(sData.services);
-        }
-        if (Array.isArray(bData?.bookings)) {
-          setLiveBookings(bData.bookings);
         }
         setLoadingImported(false);
       })

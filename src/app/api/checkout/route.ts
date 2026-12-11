@@ -407,7 +407,9 @@ export async function POST(request: NextRequest) {
       booking: primaryBooking,
       bookings: createdBookings,
       skippedDates,
-      redirectUrl: `/booking/${primaryBooking.id}`,
+      redirectUrl: `/booking/${primaryBooking.id}?code=${encodeURIComponent(
+        primaryBooking.confirmationCode
+      )}&email=${encodeURIComponent(primaryBooking.contactEmail)}`,
     });
   } catch (err) {
     console.error("Reservation error:", err);

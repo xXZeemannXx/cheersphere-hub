@@ -233,6 +233,10 @@ export default function CoachDashboardPage() {
   );
   const [showCalGuide, setShowCalGuide] = useState(false);
   const [showExportCalGuide, setShowExportCalGuide] = useState(false);
+  const [subscribedCalendars, setSubscribedCalendars] = useState<{
+    apple?: boolean;
+    google?: boolean;
+  }>({});
 
   // Coach Custom Lesson & Pricing Builder State
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
@@ -424,6 +428,14 @@ export default function CoachDashboardPage() {
       leadTimeHours: activeCoach.leadTimeHours ?? 12,
     });
     setExternalIcsInput(activeCoach.externalCalendarIcsUrl || "");
+    try {
+      const raw = window.localStorage.getItem(
+        `cheersphere_cal_sub_${activeCoach.id}`
+      );
+      setSubscribedCalendars(raw ? JSON.parse(raw) : {});
+    } catch {
+      setSubscribedCalendars({});
+    }
     const firstCoachGym = activeCoach.locationIds?.[0] || LOCATIONS[0].id;
     setNewRuleLocationId(firstCoachGym);
     setProfileSavedMsg(null);
@@ -915,14 +927,31 @@ export default function CoachDashboardPage() {
     }
   }
 
+  function markCalendarSubscribed(type: "apple" | "google") {
+    setSubscribedCalendars((prev) => {
+      const next = { ...prev, [type]: true };
+      try {
+        window.localStorage.setItem(
+          `cheersphere_cal_sub_${activeCoach.id}`,
+          JSON.stringify(next)
+        );
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
+
   function handleCopyCalendarFeed() {
     const feedUrl = `${window.location.origin}/api/coaches/${activeCoach.slug}/calendar.ics`;
     navigator.clipboard?.writeText(feedUrl).catch(() => {});
+    markCalendarSubscribed("google");
     setCopiedFeed(true);
     setTimeout(() => setCopiedFeed(false), 2400);
   }
 
   function handleSubscribeAppleCalendar() {
+    markCalendarSubscribed("apple");
     const hostPath = `${window.location.host}/api/coaches/${activeCoach.slug}/calendar.ics`;
     window.location.href = `webcal://${hostPath}`;
   }
@@ -2826,11 +2855,24 @@ export default function CoachDashboardPage() {
                 {/* 1. Export CheerSphere Bookings to Phone Calendar */}
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <Link2 className="w-4 h-4 text-brand-600" />
                       <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
                         1. Show CheerSphere Lessons on Your Phone
                       </h2>
+                      {(subscribedCalendars.apple || subscribedCalendars.google) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Connected (
+                          {[
+                            subscribedCalendars.apple ? "Apple" : "",
+                            subscribedCalendars.google ? "Google" : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" & ")}
+                          )
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -2897,11 +2939,17 @@ export default function CoachDashboardPage() {
                   className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <CalendarOff className="w-4 h-4 text-indigo-600" />
                       <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
                         2. Auto-Block Busy Times from Google Calendar
                       </h2>
+                      {activeCoach.externalCalendarIcsUrl && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Connected
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"

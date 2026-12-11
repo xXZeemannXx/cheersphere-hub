@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
-import { getLiveCoachById } from "@/lib/coachStore";
-import { listBookings } from "@/lib/store";
+import { dbListBookings, dbListCoaches } from "@/lib/supabaseDb";
 import { formatPrice } from "@/lib/data";
+
+export const dynamic = "force-dynamic";
 
 function escapeIcsText(text: string): string {
   return text
@@ -16,14 +17,19 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const coach = getLiveCoachById(id);
+  const allCoaches = await dbListCoaches();
+  const coach = allCoaches.find((c) => c.id === id || c.slug === id);
   if (!coach) {
     return NextResponse.json({ error: "Coach not found" }, { status: 404 });
   }
 
-  const confirmedBookings = listBookings().filter(
-    (b) => b.coachId === coach.id && b.status === "confirmed"
-  );
+  const allBookings = await dbListBookings();
+  const confirmedBookings = allBookings
+    .filter((b) => b.coachId === coach.id && b.status === "confirmed")
+    .sort((a, b) => {
+      const d = a.date.localeCompare(b.date);
+      return d !== 0 ? d : a.startTime.localeCompare(b.startTime);
+    });
 
   const nowStamp = new Date()
     .toISOString()
@@ -38,6 +44,25 @@ export async function GET(
     "METHOD:PUBLISH",
     `X-WR-CALNAME:${escapeIcsText(`CheerSphere · ${coach.name}`)}`,
     "X-WR-TIMEZONE:America/New_York",
+    "REFRESH-INTERVAL;VALUE=DURATION:PT15M",
+    "X-PUBLISHED-TTL:PT15M",
+    "BEGIN:VTIMEZONE",
+    "TZID:America/New_York",
+    "BEGIN:DAYLIGHT",
+    "TZOFFSETFROM:-0500",
+    "TZOFFSETTO:-0400",
+    "TZNAME:EDT",
+    "DTSTART:19700308T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU",
+    "END:DAYLIGHT",
+    "BEGIN:STANDARD",
+    "TZOFFSETFROM:-0400",
+    "TZOFFSETTO:-0500",
+    "TZNAME:EST",
+    "DTSTART:19701101T020000",
+    "RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU",
+    "END:STANDARD",
+    "END:VTIMEZONE",
   ];
 
   for (const b of confirmedBookings) {

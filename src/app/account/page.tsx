@@ -51,10 +51,11 @@ const STORAGE_KEY = "cheersphere_account_v1";
 function AccountPortalInner() {
   const searchParams = useSearchParams();
   const initialRole = (searchParams.get("role") as AccountRole) || "parent";
+  const initialMode = searchParams.get("mode") === "login" ? "login" : "signup";
 
   const [authChecking, setAuthChecking] = useState(true);
   const [account, setAccount] = useState<LocalAccount | null>(null);
-  const [mode, setMode] = useState<"signup" | "login" | "forgot">("signup");
+  const [mode, setMode] = useState<"signup" | "login" | "forgot">(initialMode);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [updatingPassword, setUpdatingPassword] = useState(false);
@@ -68,6 +69,9 @@ function AccountPortalInner() {
   const [password, setPassword] = useState("");
   const [city, setCity] = useState("");
   const [extra, setExtra] = useState("");
+  useEffect(() => {
+    setExtra("");
+  }, [role]);
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);

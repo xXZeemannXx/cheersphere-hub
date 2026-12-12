@@ -116,17 +116,16 @@ export async function POST(request: NextRequest) {
         body.headline?.trim() || "Private Cheerleading & Skill Progression Coach",
       bio:
         body.bio?.trim() ||
-        "Certified private cheer coach offering tailored 1-on-1 training.",
+        "Private cheer coach offering tailored 1-on-1 training.",
       specialties: body.specialties || ["Tumbling", "Stunting"],
-      certifications: body.certifications || ["USASF / SafeSport Certified"],
+      certifications: body.certifications || [],
       paymentMethods: body.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"],
       paymentInstructions:
-        body.paymentInstructions ||
-        `Venmo ${body.instagram || "@" + slugBase} · Zelle ${resolvedEmail} · Cash at lesson`,
+        body.paymentInstructions?.trim() || "Pay coach directly at lesson.",
       instagram: body.instagram?.trim() || undefined,
       externalBookingUrl: body.externalBookingUrl?.trim() || undefined,
       email: resolvedEmail,
-      rating: 5.0,
+      rating: 0,
       reviewCount: 0,
       leadTimeHours: 12,
       cancellationPolicy:

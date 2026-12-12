@@ -2078,7 +2078,15 @@ export default function CoachDashboardPage() {
                           {b.status === "confirmed" && (
                             <button
                               type="button"
-                              onClick={() => handleCancelBooking(b.id)}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Cancel ${b.athleteName}'s lesson on ${b.date}? This will release the slot back to your calendar.`
+                                  )
+                                ) {
+                                  handleCancelBooking(b.id);
+                                }
+                              }}
                               className="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50"
                             >
                               Cancel
@@ -2138,7 +2146,7 @@ export default function CoachDashboardPage() {
                                 onClick={() => setReschedulingBookingId(null)}
                                 className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
                               >
-                                Cancel
+                                Discard
                               </button>
                             </div>
                           </div>

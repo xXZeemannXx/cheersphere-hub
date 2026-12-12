@@ -773,7 +773,18 @@ export function PopUpEventClient({
 
       {/* Quick 1-Step Registration Modal for Small-Group & General Admission */}
       {quickRegTarget && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-brand-950/60 backdrop-blur-sm p-3 sm:p-6">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Register for ${event.title}`}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              setQuickRegTarget(null);
+              setRegError(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-brand-950/60 backdrop-blur-sm p-3 sm:p-6"
+        >
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -798,11 +809,12 @@ export function PopUpEventClient({
               </div>
               <button
                 type="button"
+                aria-label="Close registration"
                 onClick={() => {
                   setQuickRegTarget(null);
                   setRegError(null);
                 }}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shrink-0"
+                className="w-10 h-10 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>

@@ -365,8 +365,14 @@ function BookingConfirmationInner() {
                 </p>
                 <p className="font-display font-extrabold text-lg text-slate-900 mt-0.5">
                   {formatPrice(booking.priceCents)}{" "}
-                  <span className="text-xs font-semibold text-emerald-600">
-                    ({isCancelled ? "Cancelled" : "Due at Lesson"})
+                  <span className="text-xs font-semibold text-emerald-700">
+                    (
+                    {isCancelled
+                      ? "Cancelled"
+                      : booking.paidDirectly
+                      ? "Paid Directly ✓"
+                      : "Due at Lesson"}
+                    )
                   </span>
                 </p>
                 <p className="text-xs text-slate-500">
@@ -408,28 +414,16 @@ function BookingConfirmationInner() {
           </div>
 
           {!isCancelled && booking.emailNotificationPreview && (
-            <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-4 text-xs space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-bold text-brand-900 inline-flex items-center gap-1.5">
-                  <Mail className="w-4 h-4 text-brand-600" />
-                  Email Notifications{" "}
-                  {booking.emailNotificationPreview.deliveredVia === "resend_live"
-                    ? "Sent"
-                    : "Ready (Preview Mode)"}
-                </p>
-                <span className="px-2 py-0.5 rounded-full bg-white text-brand-700 border border-brand-200 font-semibold text-[10px]">
-                  {booking.emailNotificationPreview.deliveredVia === "resend_live"
-                    ? "Live via Resend"
-                    : "Add RESEND_API_KEY for live email"}
-                </span>
-              </div>
-              <p className="text-slate-700">
-                <strong>Parent Confirmation ({booking.contactEmail}):</strong>{" "}
-                {booking.emailNotificationPreview.parentSubject}
+            <div className="rounded-2xl border border-brand-100 bg-brand-50/50 p-4 text-xs space-y-1">
+              <p className="font-bold text-brand-900 inline-flex items-center gap-1.5">
+                <Mail className="w-4 h-4 text-brand-600" />
+                {booking.emailNotificationPreview.deliveredVia === "resend_live"
+                  ? `Confirmation email sent to ${booking.contactEmail}`
+                  : "Save your confirmation code above for your records"}
               </p>
-              <p className="text-slate-700">
-                <strong>Coach Alert ({booking.coachName}):</strong>{" "}
-                {booking.emailNotificationPreview.coachSubject}
+              <p className="text-slate-600">
+                Use code <strong className="font-mono">{booking.confirmationCode}</strong> and{" "}
+                <strong>{booking.contactEmail}</strong> on Manage Booking anytime to view or cancel.
               </p>
             </div>
           )}

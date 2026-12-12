@@ -189,6 +189,16 @@ export default function ImporterPage() {
   }
 
   async function handleRemoveSource(src: GymSource) {
+    const depCount = listings.filter((l) => l.sourceId === src.id).length;
+    if (
+      !window.confirm(
+        `Remove "${src.gymName}" and its ${depCount} imported listing${
+          depCount === 1 ? "" : "s"
+        }?`
+      )
+    ) {
+      return;
+    }
     setFeedback(null);
     const res = await authFetch(
       `/api/importer?sourceId=${encodeURIComponent(src.id)}`,

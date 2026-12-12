@@ -1474,25 +1474,34 @@ export function BookingWizard() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="booking-athlete-age"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
                     Athlete Age *
                   </label>
                   <input
+                    id="booking-athlete-age"
                     type="number"
                     inputMode="numeric"
-                    min={5}
-                    max={30}
+                    min={4}
+                    max={99}
                     required
+                    placeholder="Age"
                     value={athleteAge}
                     onChange={(e) => setAthleteAge(e.target.value)}
                     className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="booking-skill-level"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
                     Skill Level
                   </label>
                   <select
+                    id="booking-skill-level"
                     value={athleteLevel}
                     onChange={(e) => setAthleteLevel(e.target.value)}
                     className="appearance-none w-full h-11 px-3 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"

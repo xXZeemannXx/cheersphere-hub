@@ -26,6 +26,7 @@ const NAV_LINKS = [
 const MOBILE_NAV_LINKS = [
   { href: "/", label: "Home", icon: Home },
   ...NAV_LINKS,
+  { href: "/bookings", label: "Manage Booking", icon: CalendarCheck },
 ];
 
 export function Navbar() {
@@ -35,6 +36,15 @@ export function Navbar() {
     null
   );
   const [isCoachOrAdmin, setIsCoachOrAdmin] = useState(false);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileOpen(false);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -208,7 +218,7 @@ export function Navbar() {
             ? "cubic-bezier(0.34, 1.32, 0.64, 1)"
             : "cubic-bezier(0.4, 0, 0.2, 1)",
         }}
-        className={`md:hidden fixed inset-x-3 top-[56px] z-50 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-3 space-y-1 transition-all duration-300 origin-top-right ${
+        className={`md:hidden fixed inset-x-3 top-[56px] max-h-[calc(100vh-4.5rem)] overflow-y-auto z-50 rounded-3xl bg-white border border-slate-200/90 shadow-2xl p-3 space-y-1 transition-all duration-300 origin-top-right ${
           mobileOpen
             ? "opacity-100 scale-100 translate-y-0 translate-x-0 pointer-events-auto"
             : "opacity-0 scale-[0.88] -translate-y-4 translate-x-2 pointer-events-none"

@@ -61,7 +61,7 @@ export default async function CoachesPage() {
           const lowest =
             services.length > 0
               ? Math.min(...services.map((s) => getLowestPriceCents(s)))
-              : 7500;
+              : null;
           const isFounder = coach.id === PINNED_FOUNDER_COACH_ID;
           const hasExternalLink = Boolean(coach.externalBookingUrl?.trim());
           const firstName = coach.name.split(" ")[0];
@@ -84,10 +84,16 @@ export default async function CoachesPage() {
                         <h2 className="font-display font-extrabold text-base text-slate-900 truncate">
                           {coach.name}
                         </h2>
-                        <span className="inline-flex items-center gap-0.5 text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full shrink-0">
-                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                          {coach.rating.toFixed(1)}
-                        </span>
+                        {coach.reviewCount > 0 ? (
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded-full shrink-0">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            {coach.rating.toFixed(1)} ({coach.reviewCount})
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full shrink-0">
+                            New coach
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] font-semibold text-brand-600 truncate">
                         {isFounder ? "Founder · " : ""}
@@ -104,7 +110,7 @@ export default async function CoachesPage() {
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     <div className="text-xs font-extrabold text-slate-900">
-                      From {formatPrice(lowest)}
+                      {lowest !== null ? `From ${formatPrice(lowest)}` : "No lessons listed"}
                       <span className="text-[10px] font-medium text-slate-500 ml-1">
                         · {coach.specialties.slice(0, 2).join(", ")}
                       </span>
@@ -219,7 +225,7 @@ export default async function CoachesPage() {
                         Private Lessons
                       </p>
                       <p className="font-display font-extrabold text-2xl text-slate-900 mt-0.5">
-                        From {formatPrice(lowest)}
+                        {lowest !== null ? `From ${formatPrice(lowest)}` : "No lessons listed"}
                       </p>
                       <ul className="mt-2.5 space-y-1 text-xs text-slate-600">
                         {services.slice(0, 3).map((s) => (

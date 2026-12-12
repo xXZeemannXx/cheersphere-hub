@@ -370,8 +370,12 @@ export default async function CoachProfilePage({
                 {coach.cancellationPolicy}
               </p>
               <p>
-                <strong className="text-slate-900">Payment:</strong> Paid
-                securely online via Stripe at checkout for instant confirmation.
+                <strong className="text-slate-900">Payment:</strong> Pay{" "}
+                {coach.name.split(" ")[0]} directly via{" "}
+                {(coach.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"]).join(
+                  ", "
+                )}{" "}
+                — no online booking fees.
               </p>
             </div>
           </div>

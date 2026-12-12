@@ -119,7 +119,7 @@ export default function ManageBookingsPage() {
           <div>
             Have a CheerSphere account?{" "}
             <Link
-              href="/account"
+              href="/account?mode=login"
               className="text-brand-600 font-semibold hover:underline"
             >
               Sign in to view all your bookings

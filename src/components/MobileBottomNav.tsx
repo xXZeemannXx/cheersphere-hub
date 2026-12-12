@@ -68,9 +68,9 @@ export function MobileBottomNav() {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-3px_14px_rgba(15,23,42,0.07)] pb-[env(safe-area-inset-bottom)] pwa-bottom-safe"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-3px_14px_rgba(15,23,42,0.07)]"
     >
-      <div className="grid grid-cols-5 h-[62px] divide-x divide-slate-200/80">
+      <div className="grid grid-cols-5 divide-x divide-slate-200/80">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active =
@@ -83,7 +83,7 @@ export function MobileBottomNav() {
               <Link
                 key={tab.href}
                 href={tab.href}
-                className="flex flex-col items-center justify-center gap-1 bg-brand-50/40 active:bg-brand-100/70 transition-colors"
+                className="flex flex-col items-center justify-start gap-1 pt-2 pb-[max(env(safe-area-inset-bottom),10px)] pwa-tile-safe bg-brand-50/40 active:bg-brand-100/70 transition-colors"
               >
                 <span className="px-3.5 py-1.5 rounded-xl bg-brand-600 text-white shadow-xs flex items-center justify-center active:scale-95 transition-transform">
                   <Icon className="w-[20px] h-[20px]" />
@@ -99,9 +99,9 @@ export function MobileBottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`relative flex flex-col items-center justify-center gap-1 transition-colors active:bg-slate-100 ${
+              className={`relative flex flex-col items-center justify-start gap-1.5 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] pwa-tile-safe transition-colors active:bg-slate-100 ${
                 active
-                  ? "bg-brand-50/70 text-brand-700"
+                  ? "bg-brand-50/75 text-brand-700"
                   : "text-slate-600 hover:bg-slate-50"
               }`}
             >

@@ -59,7 +59,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900 antialiased pb-12 md:pb-0">
+      <body className="min-h-screen flex flex-col bg-slate-50 text-slate-900 antialiased pb-20 md:pb-0">
         <Navbar />
         <main className="flex-1">
           <PageTransition>{children}</PageTransition>

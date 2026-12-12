@@ -259,26 +259,29 @@ export async function dbGetBookingById(
 }
 
 export async function dbCreateBooking(booking: Booking): Promise<Booking> {
-  createLocalBooking(booking);
   const admin = getSupabaseServerAdmin();
-  if (!admin) return booking;
-
-  try {
-    await admin.from("bookings").upsert(
-      {
-        id: booking.id,
-        confirmation_code: booking.confirmationCode,
-        coach_id: booking.coachId,
-        contact_email: booking.contactEmail,
-        status: booking.status,
-        data: booking,
-        created_at: booking.createdAt,
-      },
-      { onConflict: "id" }
-    );
-  } catch (err) {
-    console.error("Supabase dbCreateBooking fallback:", err);
+  if (!admin) {
+    createLocalBooking(booking);
+    return booking;
   }
+
+  const { error } = await admin.from("bookings").upsert(
+    {
+      id: booking.id,
+      confirmation_code: booking.confirmationCode,
+      coach_id: booking.coachId,
+      contact_email: booking.contactEmail,
+      status: booking.status,
+      data: booking,
+      created_at: booking.createdAt,
+    },
+    { onConflict: "id" }
+  );
+  if (error) {
+    console.error("Supabase dbCreateBooking error:", error);
+    throw new Error(`Failed to persist booking: ${error.message}`);
+  }
+  createLocalBooking(booking);
   return booking;
 }
 

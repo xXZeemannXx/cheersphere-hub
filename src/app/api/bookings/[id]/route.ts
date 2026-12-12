@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   dbGetBookingById,
   dbGetCoachById,
+  dbListBookings,
   dbUpdateBooking,
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
@@ -155,6 +156,31 @@ export async function PATCH(
       );
     }
     const nextEnd = addMinutes(nextStart, existing.durationMinutes || 60);
+    const toMins = (hhmm: string) => {
+      const [h, m] = hhmm.split(":").map(Number);
+      return (h || 0) * 60 + (m || 0);
+    };
+    const nextStartMin = toMins(nextStart);
+    const nextEndMin = toMins(nextEnd);
+    const allBookings = await dbListBookings();
+    const conflict = allBookings.find(
+      (b) =>
+        b.id !== existing.id &&
+        b.status !== "cancelled" &&
+        b.coachId === existing.coachId &&
+        b.date === nextDate &&
+        nextStartMin < toMins(b.endTime) &&
+        nextEndMin > toMins(b.startTime)
+    );
+    if (conflict) {
+      return NextResponse.json(
+        {
+          error: `Time conflict: ${conflict.athleteName} is already booked ${conflict.startTime}–${conflict.endTime} on ${nextDate}.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const updated = await dbUpdateBooking(existing.id, {
       date: nextDate,
       startTime: nextStart,

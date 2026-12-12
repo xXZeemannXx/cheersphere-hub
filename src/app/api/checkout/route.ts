@@ -248,6 +248,34 @@ export async function POST(request: NextRequest) {
     let resolvedEndTime = addMinutes(body.startTime, option.durationMinutes);
 
     if (popupEvent && popupFormat === "general_admission") {
+      const hostSlot =
+        popupCoachSlot || popupEvent.coaches[0] || { startTime: "10:00", endTime: "13:00" };
+      const win = getPopUpCoachWindowForDate(hostSlot, popupBookingDate);
+      resolvedStartTime = win.startTime;
+      resolvedEndTime = win.endTime;
+
+      // Reject expired clinics (past date in America/New_York)
+      const nowEtDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/New_York",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date());
+      if (popupBookingDate < nowEtDate) {
+        return NextResponse.json(
+          { error: "This clinic date has already passed and is no longer open for registration." },
+          { status: 400 }
+        );
+      }
+
+      // Derive true clinic duration from the actual window instead of hardcoded 180 min
+      const [sh, sm] = win.startTime.split(":").map(Number);
+      const [eh, em] = win.endTime.split(":").map(Number);
+      const computedDuration = (eh * 60 + em) - (sh * 60 + sm);
+      if (computedDuration > 0) {
+        option = { ...option, durationMinutes: computedDuration };
+      }
+
       const totalCapacity = Math.max(1, popupEvent.maxAthletesPerSlot || 30);
       const gaServiceId = `popup_${popupEvent.id}`;
       const bookedCount = existingBookings.filter(
@@ -262,11 +290,6 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         );
       }
-      const hostSlot =
-        popupCoachSlot || popupEvent.coaches[0] || { startTime: "10:00", endTime: "13:00" };
-      const win = getPopUpCoachWindowForDate(hostSlot, popupBookingDate);
-      resolvedStartTime = win.startTime;
-      resolvedEndTime = win.endTime;
       openDates.push(popupBookingDate);
     } else {
       const slotCapacity =
@@ -389,6 +412,9 @@ export async function POST(request: NextRequest) {
         createdAt: new Date().toISOString(),
       };
 
+      // Persist reservation BEFORE sending confirmation emails
+      await dbCreateBooking(confirmedBooking);
+
       // Send one clear confirmation email (with full weekly series dates listed) for the primary booking
       if (i === 0) {
         confirmedBooking.emailNotificationPreview = await sendBookingEmails(
@@ -397,7 +423,6 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await dbCreateBooking(confirmedBooking);
       createdBookings.push(confirmedBooking);
     }
 

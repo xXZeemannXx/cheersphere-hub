@@ -386,22 +386,32 @@ export function BookingWizard() {
   }, [selectedDate, repeatWeeks]);
 
   const [athleteName, setAthleteName] = useState("");
-  const [athleteAge, setAthleteAge] = useState("14");
+  const [athleteAge, setAthleteAge] = useState("");
   const [athleteLevel, setAthleteLevel] = useState("Level 3–4");
   const [parentName, setParentName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [notes, setNotes] = useState("");
-  const [guardianAttested, setGuardianAttested] = useState(true);
+  const [guardianAttested, setGuardianAttested] = useState(false);
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
+
+  // Reset facility waiver acknowledgement whenever the selected gym changes
+  useEffect(() => {
+    setWaiverAcknowledged(false);
+  }, [locationId]);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [availabilityError, setAvailabilityError] = useState<string | null>(
+    null
+  );
+  const [availRetryTick, setAvailRetryTick] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoadingSlots(true);
+      setAvailabilityError(null);
       try {
         const params = new URLSearchParams({
           coachId: coach.id,
@@ -411,6 +421,9 @@ export function BookingWizard() {
         if (selectedDate) params.set("date", selectedDate);
         if (eventIdParam) params.set("eventId", eventIdParam);
         const res = await fetch(`/api/availability?${params.toString()}`);
+        if (!res.ok) {
+          throw new Error("Availability service unavailable");
+        }
         const data = await res.json();
         if (cancelled) return;
 
@@ -421,7 +434,12 @@ export function BookingWizard() {
         setSlots(data.slots || []);
         setSelectedSlot(null);
       } catch {
-        if (!cancelled) setSlots([]);
+        if (!cancelled) {
+          setSlots([]);
+          setAvailabilityError(
+            "We couldn't check open times right now. Please try again."
+          );
+        }
       } finally {
         if (!cancelled) setLoadingSlots(false);
       }
@@ -430,9 +448,16 @@ export function BookingWizard() {
     return () => {
       cancelled = true;
     };
-  }, [coach.id, locationId, selectedOption.durationMinutes, selectedDate]);
+  }, [
+    coach.id,
+    locationId,
+    selectedOption.durationMinutes,
+    selectedDate,
+    eventIdParam,
+    availRetryTick,
+  ]);
 
-  const isMinor = Number(athleteAge) < 18;
+  const isMinor = athleteAge.trim() === "" ? true : Number(athleteAge) < 18;
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -446,6 +471,12 @@ export function BookingWizard() {
 
     if (!athleteName.trim() || !contactEmail.trim() || !contactPhone.trim()) {
       setErrorMsg("Please fill in athlete name, email, and phone number.");
+      return;
+    }
+
+    const parsedAge = Number(athleteAge);
+    if (!athleteAge.trim() || Number.isNaN(parsedAge) || parsedAge < 4 || parsedAge > 99) {
+      setErrorMsg("Please enter the athlete's age (4–99).");
       return;
     }
 
@@ -1167,9 +1198,11 @@ export function BookingWizard() {
               );
             })()}
 
-            {(service.locationIds.length > 1 || service.options.length > 1) && (
+            {((!eventIdParam && availableLocationIds.length > 1) ||
+              service.options.length > 1) && (
               <div className="flex flex-wrap gap-2 pb-2 border-b border-slate-100">
-                {availableLocationIds.length > 1 &&
+                {!eventIdParam &&
+                  availableLocationIds.length > 1 &&
                   availableLocationIds.map((locId) => {
                     const loc = liveLocations.find((l) => l.id === locId);
                     if (!loc) return null;
@@ -1218,7 +1251,21 @@ export function BookingWizard() {
               <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3">
                 Available Dates at {selectedLocation?.shortName}
               </label>
-              {upcomingDates.length === 0 && !loadingSlots ? (
+              {availabilityError ? (
+                <div
+                  role="alert"
+                  className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs sm:text-sm text-amber-900 flex items-center justify-between gap-3"
+                >
+                  <span>{availabilityError}</span>
+                  <button
+                    type="button"
+                    onClick={() => setAvailRetryTick((t) => t + 1)}
+                    className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0"
+                  >
+                    Try Again
+                  </button>
+                </div>
+              ) : upcomingDates.length === 0 && !loadingSlots ? (
                 <div className="p-6 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-600">
                   No open dates found in the next 3 weeks at this facility. Try
                   selecting another gym location above.
@@ -1547,7 +1594,10 @@ export function BookingWizard() {
                   <input
                     type="checkbox"
                     checked={guardianAttested}
-                    onChange={(e) => setGuardianAttested(e.target.checked)}
+                    onChange={(e) => {
+                      setGuardianAttested(e.target.checked);
+                      if (e.target.checked) setErrorMsg(null);
+                    }}
                     className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                   />
                   <span className="text-xs text-slate-600 leading-relaxed">
@@ -1562,7 +1612,10 @@ export function BookingWizard() {
                 <input
                   type="checkbox"
                   checked={waiverAcknowledged}
-                  onChange={(e) => setWaiverAcknowledged(e.target.checked)}
+                  onChange={(e) => {
+                    setWaiverAcknowledged(e.target.checked);
+                    if (e.target.checked) setErrorMsg(null);
+                  }}
                   className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                 />
                 <span className="text-xs text-slate-600 leading-relaxed">
@@ -1593,6 +1646,15 @@ export function BookingWizard() {
                 </span>
               </label>
             </div>
+
+            {errorMsg && (
+              <div
+                role="alert"
+                className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+              >
+                {errorMsg}
+              </div>
+            )}
 
             <div className="pt-2 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
               <button

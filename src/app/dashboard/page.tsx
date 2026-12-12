@@ -438,6 +438,10 @@ export default function CoachDashboardPage() {
     }
     const firstCoachGym = activeCoach.locationIds?.[0] || LOCATIONS[0].id;
     setNewRuleLocationId(firstCoachGym);
+    // Clear any unsaved schedule/lesson edit drafts so edits never follow an admin to another coach
+    setEditingRuleIdx(null);
+    setEditingLessonId(null);
+    setScheduleErrorMsg(null);
     setProfileSavedMsg(null);
     setScheduleSavedMsg(null);
     setExternalIcsSavedMsg(null);

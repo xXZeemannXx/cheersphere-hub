@@ -508,9 +508,18 @@ export async function PATCH(request: NextRequest) {
     } else {
       if (body.title?.trim()) existing.title = body.title.trim();
       if (body.date?.trim()) {
-        existing.date = body.date.trim();
+        const nextPrimaryDate = body.date.trim();
+        const prevDates = Array.isArray(existing.dates) ? existing.dates : [];
+        existing.date = nextPrimaryDate;
         if (!Array.isArray(body.dates)) {
-          existing.dates = [body.date.trim()];
+          if (prevDates.length > 1) {
+            // Preserve multi-day dates when editing title/details without explicitly replacing the dates array
+            existing.dates = Array.from(
+              new Set([nextPrimaryDate, ...prevDates.slice(1)])
+            ).sort();
+          } else {
+            existing.dates = [nextPrimaryDate];
+          }
         }
       }
       if (Array.isArray(body.dates) && body.dates.length > 0) {

@@ -96,13 +96,13 @@ export function PopUpEventClient({
     label: string;
   } | null>(null);
   const [athleteName, setAthleteName] = useState("");
-  const [athleteAge, setAthleteAge] = useState("13");
+  const [athleteAge, setAthleteAge] = useState("");
   const [athleteLevel, setAthleteLevel] = useState("Level 3");
   const [parentName, setParentName] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [notes, setNotes] = useState("");
-  const [guardianAttested, setGuardianAttested] = useState(true);
+  const [guardianAttested, setGuardianAttested] = useState(false);
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
   const [submittingReg, setSubmittingReg] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
@@ -111,6 +111,19 @@ export function PopUpEventClient({
     e.preventDefault();
     if (!quickRegTarget) return;
     setRegError(null);
+    const parsedAge = Number(athleteAge);
+    if (!athleteAge.trim() || Number.isNaN(parsedAge) || parsedAge < 4 || parsedAge > 99) {
+      setRegError("Please enter the athlete's age (4–99).");
+      return;
+    }
+    if (parsedAge < 18 && !guardianAttested) {
+      setRegError("Parent or legal guardian consent is required for athletes under 18.");
+      return;
+    }
+    if (!waiverAcknowledged) {
+      setRegError("Please acknowledge the gym waiver and cancellation policy.");
+      return;
+    }
     setSubmittingReg(true);
     try {
       const res = await fetch("/api/checkout", {
@@ -125,7 +138,7 @@ export function PopUpEventClient({
           startTime: quickRegTarget.startTime,
           eventId: event.id,
           athleteName: athleteName.trim(),
-          athleteAge: Number(athleteAge) || 13,
+          athleteAge: parsedAge,
           athleteLevel,
           parentName: parentName.trim() || undefined,
           contactEmail: contactEmail.trim(),
@@ -155,6 +168,10 @@ export function PopUpEventClient({
   const [slotsByCoach, setSlotsByCoach] = useState<Record<string, SlotItem[]>>(
     {}
   );
+  const [availErrorByCoach, setAvailErrorByCoach] = useState<
+    Record<string, boolean>
+  >({});
+  const [availRetryTick, setAvailRetryTick] = useState(0);
   const [selectedServiceByCoach, setSelectedServiceByCoach] = useState<
     Record<string, string>
   >(() => {
@@ -176,6 +193,7 @@ export function PopUpEventClient({
           ? event.slotDurationMinutes || 60
           : svc?.options?.[0]?.durationMinutes || 60;
 
+      setAvailErrorByCoach((prev) => ({ ...prev, [entry.coach.id]: false }));
       fetch(
         `/api/availability?coachId=${encodeURIComponent(
           entry.coach.id
@@ -185,7 +203,10 @@ export function PopUpEventClient({
           selectedDate
         )}&eventId=${encodeURIComponent(event.id)}`
       )
-        .then((r) => (r.ok ? r.json() : null))
+        .then((r) => {
+          if (!r.ok) throw new Error("Availability unavailable");
+          return r.json();
+        })
         .then((data) => {
           if (Array.isArray(data?.slots)) {
             setSlotsByCoach((prev) => ({
@@ -194,7 +215,9 @@ export function PopUpEventClient({
             }));
           }
         })
-        .catch(() => {});
+        .catch(() => {
+          setAvailErrorByCoach((prev) => ({ ...prev, [entry.coach.id]: true }));
+        });
     });
   }, [
     entries,
@@ -204,6 +227,7 @@ export function PopUpEventClient({
     eventFormat,
     selectedDate,
     selectedServiceByCoach,
+    availRetryTick,
   ]);
 
   async function handleJoinAsCoCoach() {
@@ -417,28 +441,52 @@ export function PopUpEventClient({
             const gaSlot = hostEntry
               ? slotsByCoach[hostEntry.coach.id]?.[0]
               : undefined;
+            const gaAvailFailed = hostEntry
+              ? Boolean(availErrorByCoach[hostEntry.coach.id])
+              : false;
             const win = hostEntry
               ? getPopUpCoachWindowForDate(hostEntry, selectedDate)
               : { startTime: "10:00", endTime: "13:00" };
             const totalSpots =
               gaSlot?.spotsTotal ?? event.maxAthletesPerSlot ?? 30;
-            const spotsLeft = gaSlot?.spotsRemaining ?? totalSpots;
-            const pctFilled = Math.min(
-              100,
-              Math.round(((totalSpots - spotsLeft) / Math.max(1, totalSpots)) * 100)
-            );
+            const spotsLeft = gaAvailFailed
+              ? 0
+              : gaSlot?.spotsRemaining ?? totalSpots;
+            const pctFilled = gaAvailFailed
+              ? 0
+              : Math.min(
+                  100,
+                  Math.round(
+                    ((totalSpots - spotsLeft) / Math.max(1, totalSpots)) * 100
+                  )
+                );
             const priceCents = event.priceCents || 7500;
 
             return (
               <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
-                      <Users className="w-3.5 h-3.5" />
-                      {spotsLeft > 0
-                        ? `${spotsLeft} of ${totalSpots} spots left`
-                        : "Clinic Full"}
-                    </span>
+                    {gaAvailFailed ? (
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+                          Unable to check spots right now
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAvailRetryTick((t) => t + 1)}
+                          className="text-xs font-bold text-brand-700 hover:underline"
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold">
+                        <Users className="w-3.5 h-3.5" />
+                        {spotsLeft > 0
+                          ? `${spotsLeft} of ${totalSpots} spots left`
+                          : "Clinic Full"}
+                      </span>
+                    )}
                     <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
                       General Admission · {formatShortTabDate(selectedDate)}
                     </h2>

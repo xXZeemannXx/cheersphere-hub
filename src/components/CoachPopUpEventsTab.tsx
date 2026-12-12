@@ -1777,6 +1777,7 @@ export function CoachPopUpEventsTab({
                     key={opt.id}
                     type="button"
                     onClick={() => {
+                      if (opt.id === eventFormat) return;
                       setEventFormat(opt.id);
                       if (opt.id === "small_group_slots") {
                         setMaxAthletesPerSlot("4");

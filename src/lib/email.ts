@@ -78,7 +78,7 @@ export async function sendBookingEmails(
   `;
 
   try {
-    await Promise.all([
+    const [parentRes, coachRes] = await Promise.all([
       fetch("https://api.resend.com/emails", {
         method: "POST",
         headers: {
@@ -106,6 +106,18 @@ export async function sendBookingEmails(
         }),
       }),
     ]);
+
+    if (!parentRes.ok || !coachRes.ok) {
+      console.error("Resend rejected email:", {
+        parentStatus: parentRes.status,
+        coachStatus: coachRes.status,
+      });
+      return {
+        parentSubject,
+        coachSubject,
+        deliveredVia: "preview_mode",
+      };
+    }
 
     return {
       parentSubject,

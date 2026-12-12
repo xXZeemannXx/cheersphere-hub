@@ -27,12 +27,15 @@ export async function GET() {
 
   const admin = getSupabaseServerAdmin();
   if (!admin) {
-    return NextResponse.json({
-      ok: false,
-      hasUrl: Boolean(url),
-      anonKeyType: classifySupabaseKey(anonKey),
-      serviceKeyType: classifySupabaseKey(serviceKey),
-    });
+    return NextResponse.json(
+      {
+        ok: false,
+        hasUrl: Boolean(url),
+        anonKeyType: classifySupabaseKey(anonKey),
+        serviceKeyType: classifySupabaseKey(serviceKey),
+      },
+      { status: 503 }
+    );
   }
 
   const tables: Record<
@@ -46,11 +49,15 @@ export async function GET() {
       : { ok: true, count: res.data?.length ?? 0 };
   }
 
-  return NextResponse.json({
-    ok: Object.values(tables).every((t) => t.ok),
-    hasUrl: Boolean(url),
-    anonKeyType: classifySupabaseKey(anonKey),
-    serviceKeyType: classifySupabaseKey(serviceKey),
-    tables,
-  });
+  const allOk = Object.values(tables).every((t) => t.ok);
+  return NextResponse.json(
+    {
+      ok: allOk,
+      hasUrl: Boolean(url),
+      anonKeyType: classifySupabaseKey(anonKey),
+      serviceKeyType: classifySupabaseKey(serviceKey),
+      tables,
+    },
+    { status: allOk ? 200 : 503 }
+  );
 }

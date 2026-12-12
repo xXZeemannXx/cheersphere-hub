@@ -93,11 +93,27 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       if (!start) continue;
 
       if (start.allDay) {
-        blocks.push({ date: start.date, startMin: 0, endMin: 24 * 60 });
+        // Expand multi-day all-day ranges (RFC 5545 DTEND is exclusive)
+        const [sy, sm, sd] = start.date.split("-").map(Number);
+        const cur = new Date(Date.UTC(sy, sm - 1, sd));
+        let endUtc: Date | null = null;
+        if (end?.allDay && end.date > start.date) {
+          const [ey, em, ed] = end.date.split("-").map(Number);
+          endUtc = new Date(Date.UTC(ey, em - 1, ed));
+        }
+        let guard = 0;
+        do {
+          const iso = `${cur.getUTCFullYear()}-${String(
+            cur.getUTCMonth() + 1
+          ).padStart(2, "0")}-${String(cur.getUTCDate()).padStart(2, "0")}`;
+          blocks.push({ date: iso, startMin: 0, endMin: 24 * 60 });
+          cur.setUTCDate(cur.getUTCDate() + 1);
+          guard += 1;
+        } while (endUtc && cur < endUtc && guard < 31);
       } else {
         const endMin =
           end && end.date === start.date
-            ? Math.max(end.minutes, start.minutes + 30)
+            ? Math.max(end.minutes, start.minutes + 15)
             : Math.min(24 * 60, start.minutes + 60);
         blocks.push({
           date: start.date,

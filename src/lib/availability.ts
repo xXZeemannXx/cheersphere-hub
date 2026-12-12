@@ -217,10 +217,28 @@ export function getAvailableSlots(params: {
 
   const externalBusyToday = externalBusyBlocks.filter((b) => b.date === date);
 
-  const now = new Date();
-  const leadTimeCutoff = new Date(
-    now.getTime() + coach.leadTimeHours * 60 * 60 * 1000
+  // Compute current wall-clock time in America/New_York so lead-time cutoffs are accurate on UTC servers
+  const etParts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(new Date());
+  const getEt = (t: string) =>
+    Number(etParts.find((p) => p.type === t)?.value || "0");
+  const nowEtEpochMin = Math.floor(
+    Date.UTC(
+      getEt("year"),
+      getEt("month") - 1,
+      getEt("day"),
+      getEt("hour") % 24,
+      getEt("minute")
+    ) / 60000
   );
+  const leadCutoffEpochMin = nowEtEpochMin + coach.leadTimeHours * 60;
 
   const slots: AvailableSlot[] = [];
 
@@ -250,8 +268,10 @@ export function getAvailableSlots(params: {
         .padStart(2, "0")}`;
       const endTime = addMinutes(startTime, durationMinutes);
 
-      const slotStartDate = new Date(year, month - 1, day, h, m);
-      const meetsLeadTime = slotStartDate >= leadTimeCutoff;
+      const slotEpochMin = Math.floor(
+        Date.UTC(year, month - 1, day, h, m) / 60000
+      );
+      const meetsLeadTime = slotEpochMin >= leadCutoffEpochMin;
 
       const overlappingCount = activeBookings.filter((b) => {
         const bStart = toMinutes(b.startTime);

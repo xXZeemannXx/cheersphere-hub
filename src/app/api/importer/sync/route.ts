@@ -20,14 +20,42 @@ async function runSync(sourceId?: string) {
   const synced = [];
   for (const src of targets) {
     const existingForSource = allListings.filter((l) => l.sourceId === src.id);
+    const hiddenKeys = new Set(
+      existingForSource
+        .filter((l) => l.status === "hidden")
+        .flatMap((l) => [
+          l.id,
+          `${l.title.trim().toLowerCase()}|${l.externalUrl.trim().toLowerCase()}`,
+        ])
+    );
     const result = await syncExternalSourceLive(src, existingForSource);
+    const missingAddress =
+      !result.source.city ||
+      result.source.city.trim().toLowerCase() === "united states" ||
+      !result.source.state ||
+      result.source.state.trim().toUpperCase() === "US";
+    if (missingAddress) {
+      result.source.status = "needs_review";
+    }
+    const preservedListings = result.listings.map((l) => {
+      const key = `${l.title.trim().toLowerCase()}|${l.externalUrl
+        .trim()
+        .toLowerCase()}`;
+      if (hiddenKeys.has(l.id) || hiddenKeys.has(key)) {
+        return { ...l, status: "hidden" as const };
+      }
+      if (missingAddress) {
+        return { ...l, status: "pending_review" as const };
+      }
+      return l;
+    });
     await dbUpsertGymSource(result.source);
     if (
       src.platform === "linktree" ||
-      (src.platform === "iclasspro" && result.listings.length > 0) ||
-      (src.platform === "custom" && result.listings.length > 0)
+      (src.platform === "iclasspro" && preservedListings.length > 0) ||
+      (src.platform === "custom" && preservedListings.length > 0)
     ) {
-      await dbReplaceListingsForSource(src.id, result.listings);
+      await dbReplaceListingsForSource(src.id, preservedListings);
     }
     synced.push({
       source: result.source,

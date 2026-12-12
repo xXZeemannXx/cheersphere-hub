@@ -858,6 +858,9 @@ export default function CoachDashboardPage() {
   const [reschedulingBookingId, setReschedulingBookingId] = useState<
     string | null
   >(null);
+  const [codeHelpBookingId, setCodeHelpBookingId] = useState<string | null>(
+    null
+  );
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
   const [savingReschedule, setSavingReschedule] = useState(false);
@@ -1979,13 +1982,40 @@ export default function CoachDashboardPage() {
                             <span className="truncate">
                               {b.contactEmail} · {b.contactPhone}
                             </span>
-                            <span
-                              className="font-mono text-[10px] text-slate-400"
-                              title="Parent Confirmation Code"
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCodeHelpBookingId(
+                                  codeHelpBookingId === b.id ? null : b.id
+                                )
+                              }
+                              className="inline-flex items-center gap-0.5 font-mono text-[10px] text-slate-400 hover:text-brand-600 transition-colors"
+                              aria-label="What is this confirmation code?"
+                              title="Tap to see what this code means"
                             >
                               #{b.confirmationCode}
-                            </span>
+                              <HelpCircle className="w-3 h-3" />
+                            </button>
                           </div>
+
+                          {codeHelpBookingId === b.id && (
+                            <div className="mt-1 rounded-lg bg-brand-50/80 border border-brand-200 px-2.5 py-1.5 text-[11px] text-brand-950 flex items-start justify-between gap-2">
+                              <span>
+                                <strong>Confirmation Code (#{b.confirmationCode}):</strong>{" "}
+                                Unique booking reference sent to the parent.
+                                Parents use this code + their email on{" "}
+                                <strong>Manage Booking</strong> to view, add to
+                                calendar, or cancel their lesson.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => setCodeHelpBookingId(null)}
+                                className="text-[10px] font-bold text-brand-700 hover:underline shrink-0"
+                              >
+                                Got it
+                              </button>
+                            </div>
+                          )}
 
                           {b.notes && (
                             <p className="text-[11px] text-slate-500 italic leading-tight">

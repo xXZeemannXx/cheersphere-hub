@@ -1,7 +1,7 @@
 # CheerSphere Hub — Project Guide & Agent Rules
 
 ## 1. High-Impact Project Map
-- **Active Repo Root:** `/Users/sorriv/.gemini/antigravity/scratch/cheersphere-hub` (do not touch `../cheersphere` v1).
+- **Active Repo Root:** `/Users/sorriv/.gemini/antigravity/scratch/cheersphere-hub`
 - **Production Domain:** `https://www.cheersphere.net` (PWA-enabled, iOS standalone safe-area aware).
 - **Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Supabase (Auth + Postgres), Lucide Icons.
 - **Node/npm Path (macOS):** Prefix commands with `PATH=/usr/local/bin:$PATH /usr/local/bin/npm`.

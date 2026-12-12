@@ -190,7 +190,7 @@ export function CoachPopUpEventsTab({
   async function loadEvents() {
     setLoading(true);
     try {
-      const res = await fetch(
+      const res = await authFetch(
         `/api/events?coachId=${encodeURIComponent(activeCoach.id)}`
       );
       if (res.ok) {

@@ -71,6 +71,8 @@ export default async function PopUpEventPage({
     })
     .filter((e): e is NonNullable<typeof e> => Boolean(e));
 
+  const publicEvent = { ...event, inviteCode: "" };
+
   return (
     <Suspense
       fallback={
@@ -79,7 +81,7 @@ export default async function PopUpEventPage({
         </div>
       }
     >
-      <PopUpEventClient event={event} entries={entries} />
+      <PopUpEventClient event={publicEvent} entries={entries} />
     </Suspense>
   );
 }

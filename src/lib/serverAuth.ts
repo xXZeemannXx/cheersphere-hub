@@ -26,6 +26,13 @@ export async function verifyRequestUser(
 ): Promise<VerifiedAuthResult | FailedAuthResult> {
   const admin = getSupabaseServerAdmin();
   if (!admin) {
+    if (process.env.NODE_ENV === "production") {
+      return {
+        ok: false,
+        status: 401,
+        error: "Server authentication is not configured.",
+      };
+    }
     return {
       ok: true,
       userId: "local-dev",
@@ -61,9 +68,13 @@ export async function verifyRequestUser(
   const isAdmin = isOwnerAdminEmail(email);
   const linkedCoachId = getLinkedCoachIdForEmail(email);
 
+  // Never grant "admin" from self-service user_metadata or self-writable profiles.role
+  const rawMetaRole = user.user_metadata?.role;
   let role: "admin" | "coach" | "gym" | "parent" = isAdmin
     ? "admin"
-    : ((user.user_metadata?.role as "coach" | "gym" | "parent") || "parent");
+    : rawMetaRole === "coach" || rawMetaRole === "gym" || rawMetaRole === "parent"
+    ? rawMetaRole
+    : "parent";
 
   if (!isAdmin) {
     try {
@@ -73,7 +84,6 @@ export async function verifyRequestUser(
         .eq("id", user.id)
         .maybeSingle();
       if (
-        prof?.role === "admin" ||
         prof?.role === "coach" ||
         prof?.role === "gym" ||
         prof?.role === "parent"
@@ -81,7 +91,7 @@ export async function verifyRequestUser(
         role = prof.role;
       }
     } catch {
-      // Keep metadata role
+      // Keep non-privileged role
     }
   }
 
@@ -90,7 +100,7 @@ export async function verifyRequestUser(
     userId: user.id,
     email,
     role,
-    isAdmin: isAdmin || role === "admin",
+    isAdmin,
     linkedCoachId,
   };
 }

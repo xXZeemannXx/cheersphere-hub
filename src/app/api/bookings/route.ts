@@ -97,8 +97,10 @@ export async function GET(request: NextRequest) {
 
     const matchedBookings = allBookings
       .filter((b) => {
-        if (b.eventId === popupEvent.id) return true;
-        // Fallback match for clinic bookings created before eventId was persisted
+        if (b.eventId) {
+          return b.eventId === popupEvent.id;
+        }
+        // Fallback match ONLY for legacy clinic bookings created before eventId was persisted
         const dateMatches = eventDates.has(b.date);
         const coachMatches = eventCoachIds.has(b.coachId);
         const locMatches =

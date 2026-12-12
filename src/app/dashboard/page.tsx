@@ -261,17 +261,17 @@ export default function CoachDashboardPage() {
       const [bRes, iRes, jRes, cRes, lRes, aRes, eRes] = await Promise.all([
         authFetch("/api/bookings"),
         fetch("/api/importer"),
-        fetch("/api/join"),
-        fetch("/api/coaches"),
+        authFetch("/api/join"),
+        authFetch("/api/coaches"),
         fetch("/api/locations"),
         fetch("/api/analytics"),
-        fetch("/api/events"),
+        authFetch("/api/events"),
       ]);
       const [bData, iData, jData, cData, lData, aData, eData] = await Promise.all([
         bRes.ok ? bRes.json() : { bookings: [] },
         iRes.json(),
-        jRes.json(),
-        cRes.json(),
+        jRes.ok ? jRes.json() : { submissions: [] },
+        cRes.ok ? cRes.json() : { coaches: [] },
         lRes.json(),
         aRes.json(),
         eRes.ok ? eRes.json() : { events: [] },
@@ -301,8 +301,8 @@ export default function CoachDashboardPage() {
 
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      // Local dev without Supabase env vars — allow preview access
-      setAuthRole("admin");
+      // Allow preview access ONLY in local development; never in production builds
+      setAuthRole(process.env.NODE_ENV === "production" ? "guest" : "admin");
       setAuthChecked(true);
       return;
     }

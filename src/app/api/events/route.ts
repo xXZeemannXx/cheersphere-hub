@@ -30,17 +30,46 @@ function slugify(text: string): string {
     .slice(0, 42);
 }
 
+function sanitizeEventForCaller(
+  event: PopUpEvent,
+  auth: Awaited<ReturnType<typeof verifyRequestUser>>,
+  matchedCoachId: string | null
+): PopUpEvent {
+  const canSeeInvite =
+    auth.ok &&
+    (auth.isAdmin ||
+      (matchedCoachId && event.hostCoachId === matchedCoachId));
+  if (canSeeInvite) return event;
+  return { ...event, inviteCode: "" };
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const slug = searchParams.get("slug") || searchParams.get("id");
   const coachId = searchParams.get("coachId");
+
+  const hasAuthHeader = Boolean(request.headers.get("authorization"));
+  const auth = hasAuthHeader
+    ? await verifyRequestUser(request)
+    : ({ ok: false, status: 401, error: "" } as const);
+
+  let matchedCoachId: string | null = auth.ok ? auth.linkedCoachId : null;
+  if (auth.ok && !matchedCoachId) {
+    const allCoaches = await dbListCoaches();
+    matchedCoachId =
+      allCoaches.find(
+        (c) => c.email.trim().toLowerCase() === auth.email.toLowerCase()
+      )?.id || null;
+  }
 
   if (slug) {
     const event = await dbGetPopUpEvent(slug);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
-    return NextResponse.json({ event });
+    return NextResponse.json({
+      event: sanitizeEventForCaller(event, auth, matchedCoachId),
+    });
   }
 
   let events = await dbListPopUpEvents();
@@ -51,7 +80,9 @@ export async function GET(request: NextRequest) {
         e.coaches.some((c) => c.coachId === coachId)
     );
   }
-  return NextResponse.json({ events });
+  return NextResponse.json({
+    events: events.map((e) => sanitizeEventForCaller(e, auth, matchedCoachId)),
+  });
 }
 
 export async function POST(request: NextRequest) {

@@ -8,17 +8,41 @@ import {
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { Coach } from "@/lib/types";
 
+function sanitizeCoachForCaller(
+  coach: Coach,
+  auth: Awaited<ReturnType<typeof verifyRequestUser>>
+): Coach {
+  const canSeePrivateSecrets =
+    auth.ok &&
+    (auth.isAdmin ||
+      auth.linkedCoachId === coach.id ||
+      (coach.email &&
+        coach.email.trim().toLowerCase() === auth.email.toLowerCase()));
+  if (canSeePrivateSecrets) return coach;
+  const { externalCalendarIcsUrl: _omit, ...publicCoach } = coach;
+  void _omit;
+  return publicCoach;
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
+  const hasAuthHeader = Boolean(request.headers.get("authorization"));
+  const auth = hasAuthHeader
+    ? await verifyRequestUser(request)
+    : ({ ok: false, status: 401, error: "" } as const);
+
   if (id) {
     const coach = await dbGetCoachById(id);
     if (!coach) {
       return NextResponse.json({ error: "Coach not found" }, { status: 404 });
     }
-    return NextResponse.json({ coach });
+    return NextResponse.json({ coach: sanitizeCoachForCaller(coach, auth) });
   }
-  return NextResponse.json({ coaches: await dbListCoaches() });
+  const coaches = await dbListCoaches();
+  return NextResponse.json({
+    coaches: coaches.map((c) => sanitizeCoachForCaller(c, auth)),
+  });
 }
 
 export async function POST(request: NextRequest) {

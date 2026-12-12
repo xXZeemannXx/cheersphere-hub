@@ -98,7 +98,7 @@ export default function ImporterPage() {
     loadData();
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
-      setIsAdmin(true);
+      setIsAdmin(process.env.NODE_ENV !== "production");
       setAuthChecked(true);
       return;
     }

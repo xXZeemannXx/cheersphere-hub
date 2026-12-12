@@ -48,8 +48,26 @@ async function runSync(sourceId?: string) {
  * Triggered automatically every night at 3:00 AM ET (8:00 AM UTC) via Vercel Cron (vercel.json)
  * to catch newly posted college cheer clinics on Linktrees & keep gym portals fresh.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    const authHeader = request.headers.get("authorization") || "";
+    const isCronAuthorized =
+      Boolean(cronSecret) && authHeader === `Bearer ${cronSecret}`;
+
+    if (!isCronAuthorized) {
+      const auth = await verifyRequestUser(request);
+      if (!auth.ok) {
+        return NextResponse.json({ error: auth.error }, { status: auth.status });
+      }
+      if (!auth.isAdmin) {
+        return NextResponse.json(
+          { error: "Admin or Cron authorization required." },
+          { status: 403 }
+        );
+      }
+    }
+
     const data = await runSync();
     return NextResponse.json(data);
   } catch (err) {

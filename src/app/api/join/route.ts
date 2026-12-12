@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbAddSubmission, dbListSubmissions } from "@/lib/supabaseDb";
+import { verifyRequestUser } from "@/lib/serverAuth";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const auth = await verifyRequestUser(request);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+  if (!auth.isAdmin) {
+    return NextResponse.json(
+      { error: "Admin access required to view submissions." },
+      { status: 403 }
+    );
+  }
   return NextResponse.json({ submissions: await dbListSubmissions() });
 }
 

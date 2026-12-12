@@ -540,7 +540,11 @@ export default function ImporterPage() {
                           )}
                           {src.status === "needs_review" ? (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                              Needs Review
+                              {!src.city ||
+                              src.city === "United States" ||
+                              src.state === "US"
+                                ? "Missing Address · Held"
+                                : "Needs Review"}
                             </span>
                           ) : (
                             <span className="text-[11px] text-emerald-700 font-semibold inline-flex items-center gap-1">
@@ -582,22 +586,32 @@ export default function ImporterPage() {
                             <ChevronDown className="w-3.5 h-3.5" />
                           )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            editingSourceId === src.id
-                              ? setEditingSourceId(null)
-                              : startEditingSource(src)
-                          }
-                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
-                            editingSourceId === src.id
-                              ? "bg-brand-600 text-white border-brand-600"
-                              : "bg-white border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700"
-                          }`}
-                        >
-                          <Pencil className="w-3 h-3" />
-                          Edit / + Link
-                        </button>
+                        {(() => {
+                          const missingAddr =
+                            !src.city ||
+                            src.city === "United States" ||
+                            src.state === "US";
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                editingSourceId === src.id
+                                  ? setEditingSourceId(null)
+                                  : startEditingSource(src)
+                              }
+                              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                                editingSourceId === src.id
+                                  ? "bg-brand-600 text-white border-brand-600"
+                                  : missingAddr
+                                  ? "bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100"
+                                  : "bg-white border-slate-200 text-slate-700 hover:border-brand-300 hover:text-brand-700"
+                              }`}
+                            >
+                              <Pencil className="w-3 h-3" />
+                              {missingAddr ? "Add Address" : "Edit / + Link"}
+                            </button>
+                          );
+                        })()}
                         <a
                           href={src.sourceUrl}
                           target="_blank"
@@ -848,6 +862,8 @@ export default function ImporterPage() {
                                     >
                                       {item.status === "published"
                                         ? "Live"
+                                        : item.status === "pending_review"
+                                        ? "Pending Review"
                                         : "Hidden"}
                                     </span>
                                     <span className="text-xs font-semibold text-slate-900">

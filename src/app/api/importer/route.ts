@@ -20,6 +20,12 @@ import {
   updateListingStatus,
 } from "@/lib/importer";
 
+function hasMissingAddress(src: { city?: string; state?: string }): boolean {
+  const c = (src.city || "").trim().toLowerCase();
+  const s = (src.state || "").trim().toUpperCase();
+  return !c || c === "united states" || !s || s === "US";
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const onlyPublished = searchParams.get("published") === "1";
@@ -135,11 +141,27 @@ export async function POST(request: NextRequest) {
       syncResult.source.lat = refinedCoords.lat;
       syncResult.source.lng = refinedCoords.lng;
     }
-    await dbUpsertGymSource(syncResult.source);
+
     const allLocalListings = listImportedListings(false);
-    await dbUpsertImportedListings(
-      allLocalListings.filter((l) => l.sourceId === source.id)
+    let sourceListings = allLocalListings.filter(
+      (l) => l.sourceId === source.id
     );
+
+    // If the importer couldn't detect a real city/address, flag for review & hold listings from publishing!
+    if (hasMissingAddress(syncResult.source)) {
+      syncResult.source.status = "needs_review";
+      if (!syncResult.source.lastSyncSummary.includes("Missing address")) {
+        syncResult.source.lastSyncSummary = `${syncResult.source.lastSyncSummary} · ⚠️ Missing address — flagged for review (held from publishing)`;
+        syncResult.summary = syncResult.source.lastSyncSummary;
+      }
+      sourceListings = sourceListings.map((l) => ({
+        ...l,
+        status: "pending_review" as const,
+      }));
+    }
+
+    await dbUpsertGymSource(syncResult.source);
+    await dbUpsertImportedListings(sourceListings);
 
     return NextResponse.json({
       source: syncResult.source,
@@ -244,12 +266,35 @@ export async function PATCH(request: NextRequest) {
         currentForSource
       );
 
-      await dbUpsertGymSource(syncResult.source);
-      if (syncResult.listings.length > 0) {
-        await dbReplaceListingsForSource(
-          syncResult.source.id,
-          syncResult.listings
+      const stillMissingAddress = hasMissingAddress(syncResult.source);
+      let finalListings = syncResult.listings.map((l) => ({
+        ...l,
+        gymName: syncResult.source.gymName,
+        city: syncResult.source.city,
+        state: syncResult.source.state,
+        address: syncResult.source.address,
+      }));
+
+      if (stillMissingAddress) {
+        syncResult.source.status = "needs_review";
+        if (!syncResult.source.lastSyncSummary.includes("Missing address")) {
+          syncResult.source.lastSyncSummary = `${syncResult.source.lastSyncSummary} · ⚠️ Missing address — flagged for review (held from publishing)`;
+          syncResult.summary = syncResult.source.lastSyncSummary;
+        }
+        finalListings = finalListings.map((l) => ({
+          ...l,
+          status: "pending_review" as const,
+        }));
+      } else if (syncResult.source.autoPublish !== false) {
+        // Real address provided — promote any held pending_review listings to published!
+        finalListings = finalListings.map((l) =>
+          l.status === "pending_review" ? { ...l, status: "published" as const } : l
         );
+      }
+
+      await dbUpsertGymSource(syncResult.source);
+      if (finalListings.length > 0) {
+        await dbReplaceListingsForSource(syncResult.source.id, finalListings);
       }
 
       const [sources, listings] = await Promise.all([

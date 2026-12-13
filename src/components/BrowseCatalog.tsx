@@ -73,7 +73,19 @@ function platformDisplayName(platform: ImportedListing["platform"]): string {
   }
 }
 
-export function BrowseCatalog() {
+interface BrowseCatalogProps {
+  initialCoaches?: Coach[];
+  initialServices?: Service[];
+  initialSources?: GymSource[];
+  initialListings?: ImportedListing[];
+}
+
+export function BrowseCatalog({
+  initialCoaches,
+  initialServices,
+  initialSources,
+  initialListings,
+}: BrowseCatalogProps = {}) {
   const searchParams = useSearchParams();
   const listingsRef = useRef<HTMLDivElement>(null);
 
@@ -101,16 +113,24 @@ export function BrowseCatalog() {
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
-  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
-  const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
-  const [liveBookings] = useState<Booking[]>([]);
-  const [importedSources, setImportedSources] = useState<GymSource[]>([]);
-  const [importedListings, setImportedListings] = useState<ImportedListing[]>(
-    []
+  const hasInitialData = Boolean(initialListings);
+  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(
+    initialCoaches && initialCoaches.length > 0 ? initialCoaches : COACHES
   );
-  const [loadingImported, setLoadingImported] = useState(true);
+  const [liveServices, setLiveServices] = useState<Service[]>(
+    initialServices && initialServices.length > 0 ? initialServices : SERVICES
+  );
+  const [liveBookings] = useState<Booking[]>([]);
+  const [importedSources, setImportedSources] = useState<GymSource[]>(
+    initialSources || []
+  );
+  const [importedListings, setImportedListings] = useState<ImportedListing[]>(
+    initialListings || []
+  );
+  const [loadingImported, setLoadingImported] = useState(!hasInitialData);
 
   useEffect(() => {
+    if (hasInitialData) return;
     Promise.all([
       fetch("/api/importer?published=1").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
@@ -130,7 +150,7 @@ export function BrowseCatalog() {
         setLoadingImported(false);
       })
       .catch(() => setLoadingImported(false));
-  }, []);
+  }, [hasInitialData]);
 
   // Merge static partner gyms with any newly auto-imported gym portals so dropdown & map update live!
   const allLocations = useMemo<GymLocation[]>(() => {

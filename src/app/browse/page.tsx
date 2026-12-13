@@ -1,13 +1,34 @@
 import { Suspense } from "react";
 import { BrowseCatalog } from "@/components/BrowseCatalog";
+import {
+  dbListAllServices,
+  dbListCoaches,
+  dbListGymSources,
+  dbListImportedListings,
+} from "@/lib/supabaseDb";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Browse Private Cheer Lessons | CheerSphere",
+  title: "Explore Cheer Lessons, Classes & Gyms | CheerSphere",
   description:
-    "Filter private coed stunting, tumbling, flyer flexibility, and conditioning lessons by coach or New Jersey gym.",
+    "Filter private coed stunting, tumbling, flyer flexibility, and conditioning lessons by coach or gym.",
 };
 
-export default function BrowsePage() {
+export default async function BrowsePage() {
+  const [rawCoaches, services, sources, listings] = await Promise.all([
+    dbListCoaches(),
+    dbListAllServices(),
+    dbListGymSources(),
+    dbListImportedListings(true),
+  ]);
+
+  // Strip private calendar URLs before passing to client component
+  const coaches = rawCoaches.map(({ externalCalendarIcsUrl: _omit, ...c }) => {
+    void _omit;
+    return c;
+  });
+
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-10">
       <div className="mb-3 sm:mb-6">
@@ -24,14 +45,13 @@ export default function BrowsePage() {
         </p>
       </div>
 
-      <Suspense
-        fallback={
-          <div className="py-12 text-center text-sm text-slate-500">
-            Loading private lessons...
-          </div>
-        }
-      >
-        <BrowseCatalog />
+      <Suspense fallback={null}>
+        <BrowseCatalog
+          initialCoaches={coaches}
+          initialServices={services}
+          initialSources={sources}
+          initialListings={listings}
+        />
       </Suspense>
     </div>
   );

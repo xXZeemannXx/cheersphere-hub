@@ -25,11 +25,11 @@ jobs:
 
       - name: Install Dependencies & Run TypeScript Check
         run: |
-          npm ci --ignore-scripts
+          npm ci
           npx tsc --noEmit --incremental false
 
       - name: Install Vercel CLI
-        run: npm install --global vercel@39
+        run: npm install --global vercel@latest
 
       - name: Pull Vercel Environment Information
         run: vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}

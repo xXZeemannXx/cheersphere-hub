@@ -570,6 +570,24 @@ export async function dbListPopUpEvents(): Promise<PopUpEvent[]> {
 
   const merged = new Map<string, PopUpEvent>();
 
+  // 1. Canonical `popup_events` table (highest priority)
+  try {
+    const { data, error } = await admin
+      .from("popup_events")
+      .select("id, data");
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        const evt = row.data as PopUpEvent;
+        if (evt?.id && evt?.slug && !merged.has(evt.id)) {
+          merged.set(evt.id, evt);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Supabase dbListPopUpEvents (popup_events) error:", err);
+  }
+
+  // 2. Seamless legacy read fallback for clinics created before `popup_events` existed
   for (const table of ["locations", "app_analytics", "gym_sources"] as const) {
     try {
       const { data, error } = await admin
@@ -612,57 +630,60 @@ export async function dbUpsertPopUpEvent(
   const admin = getSupabaseServerAdmin();
   if (!admin) return event;
 
-  const updatedAt = new Date().toISOString();
-
-  // Persist to `locations` first (guaranteed to exist in every CheerSphere Supabase DB,
-  // filtered out of dbListLocations via POPUP_EVENT_KEY_PREFIX), with fallback to app_analytics/gym_sources.
-  try {
-    const { error } = await admin.from("locations").upsert(
-      {
-        id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
-        slug: `${POPUP_EVENT_KEY_PREFIX}${event.slug}`,
-        data: event,
-        updated_at: updatedAt,
-      },
-      { onConflict: "id" }
-    );
-    if (!error) {
-      return event;
-    }
-    console.error("Supabase dbUpsertPopUpEvent (locations) error:", error.message);
-  } catch (err) {
-    console.error("Supabase dbUpsertPopUpEvent (locations) threw:", err);
-  }
-
-  const row = {
-    id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
-    data: event,
-    updated_at: updatedAt,
-  };
-
-  for (const table of ["app_analytics", "gym_sources"] as const) {
-    try {
-      const { error } = await admin
+  // 1. Write to canonical `popup_events` table first
+  const { error: canonicalErr } = await admin.from("popup_events").upsert(
+    {
+      id: event.id,
+      slug: event.slug,
+      host_coach_id: event.hostCoachId,
+      data: event,
+    },
+    { onConflict: "id" }
+  );
+  if (!canonicalErr) {
+    // Clean up any legacy copy in fallback tables so `popup_events` is the single source of truth
+    for (const table of ["locations", "app_analytics", "gym_sources"] as const) {
+      await admin
         .from(table)
-        .upsert(row, { onConflict: "id" });
-      if (!error) {
-        return event;
-      }
-      console.error(
-        `Supabase dbUpsertPopUpEvent (${table}) returned error:`,
-        error.message
-      );
-    } catch (err) {
-      console.error(`Supabase dbUpsertPopUpEvent (${table}) threw:`, err);
+        .delete()
+        .eq("id", `${POPUP_EVENT_KEY_PREFIX}${event.id}`)
+        .then(() => {}, () => {});
     }
+    return event;
   }
-  return event;
+
+  console.error(
+    "Supabase dbUpsertPopUpEvent (popup_events) error:",
+    canonicalErr.message
+  );
+
+  // 2. Fallback if running against an older DB without `popup_events`
+  const updatedAt = new Date().toISOString();
+  const { error: locErr } = await admin.from("locations").upsert(
+    {
+      id: `${POPUP_EVENT_KEY_PREFIX}${event.id}`,
+      slug: `${POPUP_EVENT_KEY_PREFIX}${event.slug}`,
+      data: event,
+      updated_at: updatedAt,
+    },
+    { onConflict: "id" }
+  );
+  if (!locErr) return event;
+
+  throw new Error(
+    `Failed to persist pop-up event: ${canonicalErr.message || locErr.message}`
+  );
 }
 
 export async function dbDeletePopUpEvent(id: string): Promise<void> {
   deleteLocalPopUpEvent(id);
   const admin = getSupabaseServerAdmin();
   if (!admin) return;
+  try {
+    await admin.from("popup_events").delete().eq("id", id);
+  } catch (err) {
+    console.error("Supabase dbDeletePopUpEvent (popup_events) error:", err);
+  }
   for (const table of ["locations", "app_analytics", "gym_sources"] as const) {
     try {
       await admin

@@ -72,6 +72,7 @@ export function GymsDirectory() {
       <div className="inline-flex p-1 rounded-xl bg-slate-200/75">
         <button
           type="button"
+          aria-pressed={directoryTab === "gyms"}
           onClick={() => setDirectoryTab("gyms")}
           className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
             directoryTab === "gyms"
@@ -83,6 +84,7 @@ export function GymsDirectory() {
         </button>
         <button
           type="button"
+          aria-pressed={directoryTab === "clinics"}
           onClick={() => setDirectoryTab("clinics")}
           className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
             directoryTab === "clinics"

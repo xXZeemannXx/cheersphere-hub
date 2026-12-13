@@ -575,7 +575,7 @@ export default function CoachDashboardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: activeCoach.id,
-          photoUrl: profileForm.photoUrl.trim() || undefined,
+          photoUrl: profileForm.photoUrl.trim(),
           headline: profileForm.headline.trim(),
           bio: profileForm.bio.trim(),
           city: profileForm.city.trim(),

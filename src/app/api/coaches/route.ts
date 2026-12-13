@@ -125,6 +125,7 @@ export async function POST(request: NextRequest) {
       instagram: body.instagram?.trim() || undefined,
       externalBookingUrl: body.externalBookingUrl?.trim() || undefined,
       email: resolvedEmail,
+      ownerUserId: auth.userId !== "local-dev" ? auth.userId : undefined,
       rating: 0,
       reviewCount: 0,
       leadTimeHours: 12,
@@ -190,7 +191,9 @@ export async function PATCH(request: NextRequest) {
     const ownsCoach =
       auth.isAdmin ||
       auth.linkedCoachId === targetCoach.id ||
-      targetCoach.email.trim().toLowerCase() === auth.email;
+      (targetCoach.ownerUserId
+        ? targetCoach.ownerUserId === auth.userId
+        : targetCoach.email.trim().toLowerCase() === auth.email);
     if (!ownsCoach) {
       return NextResponse.json(
         { error: "Forbidden: you can only edit your own coach profile." },
@@ -198,7 +201,13 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const updated = await dbUpdateCoach(targetCoach.id, resolvedPatch);
+    // Explicitly support clearing photoUrl by sending ""
+    const sanitizedPatch: Partial<Coach> = { ...resolvedPatch };
+    if (sanitizedPatch.photoUrl === "") {
+      sanitizedPatch.photoUrl = undefined;
+    }
+
+    const updated = await dbUpdateCoach(targetCoach.id, sanitizedPatch);
     return NextResponse.json({ coach: updated });
   } catch {
     return NextResponse.json(

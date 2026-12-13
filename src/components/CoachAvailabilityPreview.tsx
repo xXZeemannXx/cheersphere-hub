@@ -177,7 +177,9 @@ export function CoachAvailabilityPreview({
                     coachId
                   )}&location=${encodeURIComponent(
                     locationId
-                  )}&date=${encodeURIComponent(selectedDate)}`}
+                  )}&date=${encodeURIComponent(
+                    selectedDate
+                  )}&time=${encodeURIComponent(slot.startTime)}`}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-400 text-xs font-semibold text-slate-800 hover:text-brand-700 transition-colors"
                 >
                   <Clock className="w-3 h-3 text-brand-500" />

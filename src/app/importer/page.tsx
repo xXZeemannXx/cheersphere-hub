@@ -510,21 +510,37 @@ export default function ImporterPage() {
           <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center text-sm text-slate-500">
             Loading sources...
           </div>
-        ) : (
-          <div className="space-y-3">
-            {sources
-              .filter((src) => {
-                const q = sourceSearch.trim().toLowerCase();
-                if (!q) return true;
-                const srcListings = listings.filter((l) => l.sourceId === src.id);
-                return (
-                  src.gymName.toLowerCase().includes(q) ||
-                  src.city.toLowerCase().includes(q) ||
-                  src.sourceUrl.toLowerCase().includes(q) ||
-                  srcListings.some((l) => l.title.toLowerCase().includes(q))
-                );
-              })
-              .map((src) => {
+        ) : (() => {
+          const filteredSources = sources.filter((src) => {
+            const q = sourceSearch.trim().toLowerCase();
+            if (!q) return true;
+            const srcListings = listings.filter((l) => l.sourceId === src.id);
+            return (
+              src.gymName.toLowerCase().includes(q) ||
+              src.city.toLowerCase().includes(q) ||
+              src.sourceUrl.toLowerCase().includes(q) ||
+              srcListings.some((l) => l.title.toLowerCase().includes(q))
+            );
+          });
+          if (filteredSources.length === 0) {
+            return (
+              <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">
+                <p className="text-sm font-semibold text-slate-700">
+                  0 of {sources.length} sources match &ldquo;{sourceSearch}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSourceSearch("")}
+                  className="px-3.5 py-1.5 rounded-xl bg-brand-600 text-white text-xs font-bold hover:bg-brand-700"
+                >
+                  Clear search
+                </button>
+              </div>
+            );
+          }
+          return (
+            <div className="space-y-3">
+              {filteredSources.map((src) => {
                 const srcListings = listings.filter((l) => l.sourceId === src.id);
                 const liveCount = srcListings.filter(
                   (l) => l.status === "published"
@@ -1012,8 +1028,9 @@ export default function ImporterPage() {
                   </div>
                 );
               })}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

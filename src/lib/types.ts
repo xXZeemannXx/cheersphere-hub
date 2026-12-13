@@ -91,6 +91,7 @@ export interface Coach {
   paymentInstructions?: string;
   instagram?: string;
   email: string;
+  ownerUserId?: string;
   rating: number;
   reviewCount: number;
   leadTimeHours: number;
@@ -257,6 +258,9 @@ export interface Booking {
   id: string;
   confirmationCode: string;
   eventId?: string;
+  seriesId?: string;
+  seriesDates?: string[];
+  skippedSeriesDates?: string[];
   serviceId: string;
   serviceTitle: string;
   optionId: string;

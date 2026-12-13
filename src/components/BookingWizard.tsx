@@ -169,10 +169,37 @@ export function BookingWizard() {
             }
           }
         }
-        setLiveServices([...customEventServices, ...baseServices]);
+        const allLoaded = [...customEventServices, ...baseServices];
+        setLiveServices(allLoaded);
+
+        // Resolve deep-linked ?service= or ?coach= against live catalog (never silently substitute another coach's lesson!)
+        const reqService = searchParams.get("service");
+        const reqOption = searchParams.get("option");
+        const reqCoach = searchParams.get("coach");
+        if (reqService) {
+          const matchedSvc = allLoaded.find(
+            (s) => s.id === reqService || s.slug === reqService
+          );
+          if (matchedSvc) {
+            setServiceId(matchedSvc.id);
+            const matchedOpt = reqOption
+              ? matchedSvc.options.find((o) => o.id === reqOption)
+              : null;
+            setOptionId(matchedOpt?.id || matchedSvc.options[0]?.id || "");
+            if (!searchParams.get("location") && matchedSvc.locationIds[0]) {
+              setLocationId(matchedSvc.locationIds[0]);
+            }
+          }
+        } else if (reqCoach) {
+          const coachSvc = allLoaded.find((s) => s.coachId === reqCoach);
+          if (coachSvc) {
+            setServiceId(coachSvc.id);
+            setOptionId(coachSvc.options[0]?.id || "");
+          }
+        }
       })
       .catch(() => {});
-  }, [eventIdParam]);
+  }, [eventIdParam, searchParams]);
 
   const filteredServices = useMemo(() => {
     const q = lessonSearch.trim().toLowerCase();
@@ -432,7 +459,13 @@ export function BookingWizard() {
           setSelectedDate(data.selectedDate);
         }
         setSlots(data.slots || []);
-        setSelectedSlot(null);
+        const reqTime = searchParams.get("time");
+        const preselected = reqTime
+          ? (data.slots || []).find(
+              (s: AvailableSlot) => s.startTime === reqTime && s.available
+            ) || null
+          : null;
+        setSelectedSlot(preselected);
       } catch {
         if (!cancelled) {
           setSlots([]);

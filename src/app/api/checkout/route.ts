@@ -359,13 +359,34 @@ export async function POST(request: NextRequest) {
 
     const createdBookings: Booking[] = [];
     const nowTs = Date.now();
+    const seriesId = isSeries
+      ? `ser_${nowTs}_${Math.random().toString(36).slice(2, 6)}`
+      : undefined;
+    const existingCodes = new Set(
+      existingBookings.map((b) => b.confirmationCode.toUpperCase())
+    );
+    const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    function generateUniqueCode(): string {
+      for (let attempt = 0; attempt < 20; attempt++) {
+        let suffix = "";
+        for (let c = 0; c < 6; c++) {
+          suffix += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
+        }
+        const candidate = `CS-${suffix}`;
+        if (!existingCodes.has(candidate)) {
+          existingCodes.add(candidate);
+          return candidate;
+        }
+      }
+      return `CS-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    }
 
     for (let i = 0; i < openDates.length; i++) {
       const targetDate = openDates[i];
       const bookingId = `bk_${nowTs}_${i}_${Math.random()
         .toString(36)
         .slice(2, 6)}`;
-      const confirmationCode = `CS-${Math.floor(1000 + Math.random() * 9000)}`;
+      const confirmationCode = generateUniqueCode();
 
       const combinedNotes = [
         body.notes?.trim() || "",
@@ -382,6 +403,10 @@ export async function POST(request: NextRequest) {
         id: bookingId,
         confirmationCode,
         eventId: popupEvent?.id,
+        seriesId,
+        seriesDates: isSeries ? openDates : undefined,
+        skippedSeriesDates:
+          isSeries && skippedDates.length > 0 ? skippedDates : undefined,
         serviceId: service.id,
         serviceTitle: service.title,
         optionId: option.id,

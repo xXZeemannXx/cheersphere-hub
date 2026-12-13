@@ -76,6 +76,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
   let dtStartRaw = "";
   let dtEndRaw = "";
   let status = "";
+  let rruleRaw = "";
 
   for (const line of lines) {
     if (line === "BEGIN:VEVENT") {
@@ -83,6 +84,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       dtStartRaw = "";
       dtEndRaw = "";
       status = "";
+      rruleRaw = "";
       continue;
     }
     if (line === "END:VEVENT") {
@@ -120,6 +122,28 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
           startMin: start.minutes,
           endMin,
         });
+
+        // Bounded weekly recurrence expansion (RRULE:FREQ=WEEKLY) for the next 60 days
+        if (rruleRaw && /FREQ=WEEKLY/i.test(rruleRaw)) {
+          const intervalM = rruleRaw.match(/INTERVAL=(\d+)/i);
+          const countM = rruleRaw.match(/COUNT=(\d+)/i);
+          const untilM = rruleRaw.match(/UNTIL=(\d{8})/i);
+          const intervalWeeks = Math.max(1, Number(intervalM?.[1] || 1));
+          const maxOccurrences = Math.min(12, countM ? Number(countM[1]) : 10);
+          const untilIso = untilM
+            ? `${untilM[1].slice(0, 4)}-${untilM[1].slice(4, 6)}-${untilM[1].slice(6, 8)}`
+            : null;
+          const [sy, sm, sd] = start.date.split("-").map(Number);
+          const cur = new Date(Date.UTC(sy, sm - 1, sd));
+          for (let occ = 1; occ < maxOccurrences; occ++) {
+            cur.setUTCDate(cur.getUTCDate() + intervalWeeks * 7);
+            const iso = `${cur.getUTCFullYear()}-${String(
+              cur.getUTCMonth() + 1
+            ).padStart(2, "0")}-${String(cur.getUTCDate()).padStart(2, "0")}`;
+            if (untilIso && iso > untilIso) break;
+            blocks.push({ date: iso, startMin: start.minutes, endMin });
+          }
+        }
       }
       continue;
     }
@@ -133,6 +157,8 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       if (idx !== -1) dtEndRaw = line.slice(idx + 1);
     } else if (line.startsWith("STATUS:")) {
       status = line.slice(7).trim();
+    } else if (line.startsWith("RRULE:")) {
+      rruleRaw = line.slice(6).trim();
     }
   }
 

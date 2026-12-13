@@ -277,12 +277,19 @@ export function BrowseCatalog({
         const coach =
           liveCoaches.find((c) => c.id === service.coachId) ||
           getCoachById(service.coachId);
+        const venueTokens = (service.locationIds || [])
+          .map((locId) => allLocations.find((l) => l.id === locId))
+          .filter(Boolean)
+          .map((l) => `${l!.name} ${l!.city} ${l!.state} ${l!.address}`);
         const haystack = [
           service.title,
           service.category,
           service.shortDescription,
           service.level,
           coach?.name || "",
+          coach?.city || "",
+          coach?.state || "",
+          ...venueTokens,
         ]
           .join(" ")
           .toLowerCase();

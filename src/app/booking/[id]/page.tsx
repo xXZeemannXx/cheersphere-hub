@@ -23,21 +23,30 @@ import { formatTime12h } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 
 function buildIcsContent(booking: Booking): string {
-  const dateCompact = booking.date.replace(/-/g, "");
+  const datesToExport =
+    Array.isArray(booking.seriesDates) && booking.seriesDates.length > 1
+      ? booking.seriesDates
+      : [booking.date];
   const startCompact = booking.startTime.replace(":", "") + "00";
   const endCompact = booking.endTime.replace(":", "") + "00";
+  const events = datesToExport.flatMap((d, idx) => {
+    const dateCompact = d.replace(/-/g, "");
+    return [
+      "BEGIN:VEVENT",
+      `UID:${booking.id}${idx > 0 ? `-${idx}` : ""}@cheersphere.net`,
+      `DTSTART;TZID=America/New_York:${dateCompact}T${startCompact}`,
+      `DTEND;TZID=America/New_York:${dateCompact}T${endCompact}`,
+      `SUMMARY:CheerSphere: ${booking.serviceTitle} with ${booking.coachName}`,
+      `LOCATION:${booking.locationName}, ${booking.locationAddress}`,
+      `DESCRIPTION:Confirmation ${booking.confirmationCode} for ${booking.athleteName}. Pay coach directly.`,
+      "END:VEVENT",
+    ];
+  });
   return [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
     "PRODID:-//CheerSphere//Booking//EN",
-    "BEGIN:VEVENT",
-    `UID:${booking.id}@cheersphere.net`,
-    `DTSTART;TZID=America/New_York:${dateCompact}T${startCompact}`,
-    `DTEND;TZID=America/New_York:${dateCompact}T${endCompact}`,
-    `SUMMARY:CheerSphere: ${booking.serviceTitle} with ${booking.coachName}`,
-    `LOCATION:${booking.locationName}, ${booking.locationAddress}`,
-    `DESCRIPTION:Confirmation ${booking.confirmationCode} for ${booking.athleteName}. Pay coach directly.`,
-    "END:VEVENT",
+    ...events,
     "END:VCALENDAR",
   ].join("\r\n");
 }
@@ -388,6 +397,26 @@ function BookingConfirmationInner() {
               </div>
             </div>
           </div>
+
+          {!isCancelled &&
+            Array.isArray(booking.seriesDates) &&
+            booking.seriesDates.length > 1 && (
+              <div className="rounded-2xl bg-brand-50/70 border border-brand-200 px-4 py-3 text-xs text-brand-950 space-y-1">
+                <p className="font-bold">
+                  Weekly Recurring Series ({booking.seriesDates.length} dates booked)
+                </p>
+                <p>
+                  <strong>Dates:</strong> {booking.seriesDates.join(" · ")}
+                </p>
+                {booking.skippedSeriesDates &&
+                  booking.skippedSeriesDates.length > 0 && (
+                    <p className="text-amber-900">
+                      <strong>Skipped (unavailable):</strong>{" "}
+                      {booking.skippedSeriesDates.join(", ")}
+                    </p>
+                  )}
+              </div>
+            )}
 
           <div className="rounded-2xl bg-slate-50 p-5 text-sm space-y-1.5">
             <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">

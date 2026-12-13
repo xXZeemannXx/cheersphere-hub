@@ -379,25 +379,35 @@ function AccountPortalInner() {
     setSavingRental(true);
     setRentalSaved(null);
     try {
-      const res = await fetch("/api/importer", {
+      const res = await fetch("/api/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          gymName: account.gymName || account.name,
-          city: account.city,
+          type: "gym",
+          name: account.gymName || account.name,
+          email: account.email,
+          city: account.city || "United States",
           state: "US",
-          sourceUrl:
+          gymOrUrl:
             rentalUrl.trim() ||
             account.portalUrl ||
-            "https://cheersphere-hub.vercel.app/gyms",
-          autoPublish: true,
+            "https://www.cheersphere.net/gyms",
+          details: `Floor Rental Submission: ${rentalTitle.trim()} · ${rentalDuration} · $${rentalPrice}`,
         }),
       });
       if (res.ok) {
         setRentalSaved(
-          `Listed "${rentalTitle}" (${rentalDuration} · $${rentalPrice}) — live in Gym Rentals!`
+          `Submitted "${rentalTitle}" (${rentalDuration} · $${rentalPrice}) for quick admin review — it will appear in Gym Rentals once approved.`
+        );
+      } else {
+        setRentalSaved(
+          "Could not submit rental listing right now. Please try again."
         );
       }
+    } catch {
+      setRentalSaved(
+        "Network error submitting rental listing. Please try again."
+      );
     } finally {
       setSavingRental(false);
     }

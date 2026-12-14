@@ -1332,6 +1332,138 @@ export interface PlainTextPageMeta {
  * Extracts gym name, city/state/address, and dated plain-text events/clinics/open gyms
  * from standard gym websites (Wix, Squarespace, WordPress, World Cup All Stars, etc.).
  */
+const US_STATE_CODES = new Set([
+  "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
+  "KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ",
+  "NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT",
+  "VA","WA","WV","WI","WY","DC",
+]);
+
+export function extractAddressFromHtml(
+  html: string,
+  precomputedLines?: string[]
+): { city?: string; state?: string; address?: string } {
+  // 1. JSON-LD PostalAddress (most reliable on Wix/Squarespace/WordPress/Shopify sites)
+  const ldMatches = html.matchAll(
+    /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  );
+  for (const m of ldMatches) {
+    try {
+      const raw = m[1].trim();
+      const parsed = JSON.parse(raw);
+      const stack: unknown[] = Array.isArray(parsed) ? [...parsed] : [parsed];
+      while (stack.length > 0) {
+        const node = stack.pop();
+        if (!node || typeof node !== "object") continue;
+        const obj = node as Record<string, unknown>;
+        const locality =
+          typeof obj.addressLocality === "string"
+            ? obj.addressLocality.trim()
+            : "";
+        const region =
+          typeof obj.addressRegion === "string"
+            ? obj.addressRegion.trim().toUpperCase()
+            : "";
+        if (locality && US_STATE_CODES.has(region)) {
+          const street =
+            typeof obj.streetAddress === "string"
+              ? obj.streetAddress.trim()
+              : "";
+          const zip =
+            typeof obj.postalCode === "string" ? obj.postalCode.trim() : "";
+          const full = [street, locality, `${region}${zip ? ` ${zip}` : ""}`]
+            .filter(Boolean)
+            .join(", ");
+          return { city: locality, state: region, address: full };
+        }
+        for (const v of Object.values(obj)) {
+          if (v && typeof v === "object") {
+            if (Array.isArray(v)) stack.push(...v);
+            else stack.push(v);
+          }
+        }
+      }
+    } catch {
+      // ignore invalid JSON-LD
+    }
+  }
+
+  // 2. Plain-text lines (inline full street address OR inline "City, ST 12345")
+  const lines =
+    precomputedLines ||
+    html
+      .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, "\n")
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr|\/section)[^>]*>/gi, "\n")
+      .replace(/<[^>]+>/g, " ")
+      .split(/\r?\n/)
+      .map((l) => decodeHtmlEntities(l))
+      .filter((l) => l.length >= 3 && l.length <= 260);
+
+  const inlineFullAddrRegex =
+    /\b(\d{1,6}\s+[A-Za-z0-9.#\-\s]{3,50}),\s*([A-Za-z][A-Za-z.\s]{1,26}),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b/;
+  for (const line of lines) {
+    const m = line.match(inlineFullAddrRegex);
+    if (m && US_STATE_CODES.has(m[3])) {
+      const city = m[2].trim();
+      const state = m[3].trim();
+      const street = m[1].trim();
+      return { city, state, address: `${street}, ${city}, ${state} ${m[4]}` };
+    }
+  }
+
+  const inlineCityStateZipRegex =
+    /\b([A-Z][a-zA-Z.\s]{1,24}),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?\b/;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(inlineCityStateZipRegex);
+    if (m && US_STATE_CODES.has(m[2])) {
+      const city = m[1].trim();
+      const state = m[2].trim();
+      const prevLine = i > 0 ? lines[i - 1] : "";
+      if (/^\d{1,6}\s+[A-Za-z0-9.#\-\s]+/.test(prevLine) && prevLine.length < 70) {
+        return { city, state, address: `${prevLine}, ${city}, ${state} ${m[3]}` };
+      }
+      return { city, state, address: `${city}, ${state} ${m[3]}` };
+    }
+  }
+
+  return {};
+}
+
+export async function discoverAddressForUrl(
+  rawUrl: string
+): Promise<{ city?: string; state?: string; address?: string }> {
+  const cleanUrl = cleanSourceUrl(rawUrl);
+  const candidates = [cleanUrl];
+  try {
+    const u = new URL(cleanUrl);
+    if (u.pathname && u.pathname !== "/") {
+      candidates.push(`${u.origin}/`);
+    }
+  } catch {
+    // ignore invalid URL
+  }
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(5000),
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml",
+        },
+      });
+      if (!res.ok) continue;
+      const html = await res.text();
+      const found = extractAddressFromHtml(html);
+      if (found.city && found.state) return found;
+    } catch {
+      // continue to next candidate
+    }
+  }
+  return {};
+}
+
 export async function scrapePlainTextGymWebsite(
   source: GymSource
 ): Promise<{ listings: ImportedListing[]; meta: PlainTextPageMeta }> {
@@ -1475,23 +1607,11 @@ export async function scrapePlainTextGymWebsite(
         .map((l) => decodeHtmlEntities(l))
         .filter((l) => l.length >= 3 && l.length <= 220);
 
-      // Try to detect "City, ST 12345" and preceding street line for auto-addressing
-      const cityStateZipRegex =
-        /^([A-Za-z][A-Za-z.\s]{1,28}),\s*([A-Z]{2})\s+(\d{5})(?:-\d{4})?$/;
-      for (let i = 0; i < lines.length; i++) {
-        const m = lines[i].match(cityStateZipRegex);
-        if (m) {
-          meta.city = m[1].trim();
-          meta.state = m[2].trim();
-          const prevLine = i > 0 ? lines[i - 1] : "";
-          if (/^\d{1,6}\s+[A-Za-z0-9.\s]+/.test(prevLine) && prevLine.length < 70) {
-            meta.address = `${prevLine}, ${m[1].trim()}, ${m[2].trim()} ${m[3]}`;
-          } else {
-            meta.address = `${m[1].trim()}, ${m[2].trim()} ${m[3]}`;
-          }
-          break;
-        }
-      }
+      // Smart multi-strategy address extraction (JSON-LD PostalAddress + inline street/city/state/ZIP)
+      const detectedAddr = extractAddressFromHtml(html, lines);
+      if (detectedAddr.city) meta.city = detectedAddr.city;
+      if (detectedAddr.state) meta.state = detectedAddr.state;
+      if (detectedAddr.address) meta.address = detectedAddr.address;
 
       // Detect image-based schedule sections (e.g. "CURRENT CLASS SCHEDULE UPDATED 5/15/25" with no text timetable)
       const fullPlainText = lines.join("\n");

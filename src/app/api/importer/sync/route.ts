@@ -6,7 +6,11 @@ import {
   dbReplaceListingsForSource,
   dbUpsertGymSource,
 } from "@/lib/supabaseDb";
-import { syncExternalSourceLive } from "@/lib/importer";
+import {
+  discoverAddressForUrl,
+  geocodeLocation,
+  syncExternalSourceLive,
+} from "@/lib/importer";
 
 async function runSync(sourceId?: string) {
   const [allSources, allListings] = await Promise.all([
@@ -29,32 +33,67 @@ async function runSync(sourceId?: string) {
         ])
     );
     const result = await syncExternalSourceLive(src, existingForSource);
-    const missingAddress =
+
+    // If address is still "United States" / "US", actively try discovering it from the site/homepage
+    let missingAddress =
       !result.source.city ||
       result.source.city.trim().toLowerCase() === "united states" ||
       !result.source.state ||
       result.source.state.trim().toUpperCase() === "US";
+
+    if (missingAddress) {
+      const urlsToCheck = [
+        result.source.sourceUrl,
+        ...(result.source.extraUrls || []),
+      ];
+      for (const candidateUrl of urlsToCheck) {
+        const found = await discoverAddressForUrl(candidateUrl);
+        if (found.city && found.state) {
+          result.source.city = found.city;
+          result.source.state = found.state;
+          result.source.address =
+            found.address || `${found.city}, ${found.state}`;
+          const coords = await geocodeLocation(found.city, found.state);
+          result.source.lat = coords.lat;
+          result.source.lng = coords.lng;
+          missingAddress = false;
+          break;
+        }
+      }
+    }
+
     if (missingAddress) {
       result.source.status = "needs_review";
+      if (!result.source.lastSyncSummary.includes("Missing address")) {
+        result.source.lastSyncSummary = `${result.source.lastSyncSummary} · ⚠️ Missing address — flagged for review (held from publishing)`;
+      }
+    } else if (result.source.status === "needs_review") {
+      result.source.status = "active";
     }
-    const preservedListings = result.listings.map((l) => {
+
+    const baseListings =
+      result.listings.length > 0 ? result.listings : existingForSource;
+    const preservedListings = baseListings.map((l) => {
       const key = `${l.title.trim().toLowerCase()}|${l.externalUrl
         .trim()
         .toLowerCase()}`;
+      const withLocation = {
+        ...l,
+        city: result.source.city,
+        state: result.source.state,
+        address: result.source.address,
+      };
       if (hiddenKeys.has(l.id) || hiddenKeys.has(key)) {
-        return { ...l, status: "hidden" as const };
+        return { ...withLocation, status: "hidden" as const };
       }
       if (missingAddress) {
-        return { ...l, status: "pending_review" as const };
+        return { ...withLocation, status: "pending_review" as const };
       }
-      return l;
+      return withLocation;
     });
+
     await dbUpsertGymSource(result.source);
-    if (
-      src.platform === "linktree" ||
-      (src.platform === "iclasspro" && preservedListings.length > 0) ||
-      (src.platform === "custom" && preservedListings.length > 0)
-    ) {
+    if (preservedListings.length > 0) {
       await dbReplaceListingsForSource(src.id, preservedListings);
     }
     synced.push({

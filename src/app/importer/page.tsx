@@ -511,17 +511,33 @@ export default function ImporterPage() {
             Loading sources...
           </div>
         ) : (() => {
-          const filteredSources = sources.filter((src) => {
-            const q = sourceSearch.trim().toLowerCase();
-            if (!q) return true;
-            const srcListings = listings.filter((l) => l.sourceId === src.id);
-            return (
-              src.gymName.toLowerCase().includes(q) ||
-              src.city.toLowerCase().includes(q) ||
-              src.sourceUrl.toLowerCase().includes(q) ||
-              srcListings.some((l) => l.title.toLowerCase().includes(q))
-            );
-          });
+          const filteredSources = sources
+            .filter((src) => {
+              const q = sourceSearch.trim().toLowerCase();
+              if (!q) return true;
+              const srcListings = listings.filter((l) => l.sourceId === src.id);
+              return (
+                src.gymName.toLowerCase().includes(q) ||
+                src.city.toLowerCase().includes(q) ||
+                src.sourceUrl.toLowerCase().includes(q) ||
+                srcListings.some((l) => l.title.toLowerCase().includes(q))
+              );
+            })
+            .sort((a, b) => {
+              const aNeeds =
+                a.status === "needs_review" ||
+                !a.city ||
+                a.city === "United States" ||
+                a.state === "US";
+              const bNeeds =
+                b.status === "needs_review" ||
+                !b.city ||
+                b.city === "United States" ||
+                b.state === "US";
+              if (aNeeds && !bNeeds) return -1;
+              if (!aNeeds && bNeeds) return 1;
+              return 0;
+            });
           if (filteredSources.length === 0) {
             return (
               <div className="p-8 bg-white rounded-2xl border border-slate-200 text-center space-y-2">

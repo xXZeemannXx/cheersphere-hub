@@ -50,18 +50,13 @@ export function MobileBottomNav() {
     };
   }, []);
 
-  // Hide bottom tab bar on /book so the sticky booking action bar owns the thumb zone
-  if (pathname.startsWith("/book") && !pathname.startsWith("/bookings")) {
-    return null;
-  }
-
   const tabs = [
     { href: "/", label: "Home", icon: Home },
     { href: "/browse", label: "Explore", icon: Compass },
     { href: "/book", label: "Book", icon: CalendarCheck, primary: true },
     { href: "/gyms", label: "Gyms", icon: Building2 },
     isCoachOrAdmin
-      ? { href: "/dashboard", label: "Coach Hub", icon: LayoutDashboard }
+      ? { href: "/dashboard", label: "Hub", icon: LayoutDashboard }
       : { href: "/account", label: "Account", icon: User },
   ];
 
@@ -99,7 +94,7 @@ export function MobileBottomNav() {
             <Link
               key={tab.href}
               href={tab.href}
-              className={`relative flex flex-col items-center justify-start gap-1.5 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] pwa-tile-safe transition-colors active:bg-slate-100 ${
+              className={`relative flex flex-col items-center justify-start gap-1.5 px-1 pt-2.5 pb-[max(env(safe-area-inset-bottom),10px)] pwa-tile-safe transition-colors active:bg-slate-100 ${
                 active
                   ? "bg-brand-50/75 text-brand-700"
                   : "text-slate-600 hover:bg-slate-50"

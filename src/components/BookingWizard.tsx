@@ -1797,8 +1797,8 @@ export function BookingWizard() {
         </div>
       </aside>
 
-      {/* MOBILE STICKY BOTTOM ACTION BAR */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-6px_24px_rgba(15,23,42,0.1)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+      {/* MOBILE STICKY BOTTOM ACTION BAR (sits cleanly above the persistent MobileBottomNav) */}
+      <div className="lg:hidden fixed bottom-[calc(54px+env(safe-area-inset-bottom))] md:bottom-0 pwa-above-nav inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] px-4 py-2.5">
         <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
           <div className="min-w-0">
             <p className="font-display font-extrabold text-lg leading-none text-slate-900">

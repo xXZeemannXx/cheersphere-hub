@@ -1,5 +1,11 @@
 import Link from "next/link";
 import { GymsDirectory } from "@/components/GymsDirectory";
+import {
+  dbListGymSources,
+  dbListImportedListings,
+} from "@/lib/supabaseDb";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Cheer Gyms & Floor Space Rentals | CheerSphere",
@@ -7,7 +13,22 @@ export const metadata = {
     "Explore cheer gyms, browse coaches and auto-synced portals, or rent spring floor space.",
 };
 
-export default function GymsPage() {
+export default async function GymsPage() {
+  const [allSources, listings] = await Promise.all([
+    dbListGymSources(),
+    dbListImportedListings(true),
+  ]);
+
+  // Exclude missing-address sources currently held for review from public directory
+  const publicSources = allSources.filter(
+    (s) =>
+      s.status !== "needs_review" &&
+      s.city &&
+      s.city.trim().toLowerCase() !== "united states" &&
+      s.state &&
+      s.state.trim().toUpperCase() !== "US"
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-10">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5 sm:mb-8">
@@ -39,7 +60,7 @@ export default function GymsPage() {
         </div>
       </div>
 
-      <GymsDirectory />
+      <GymsDirectory initialSources={publicSources} initialListings={listings} />
     </div>
   );
 }

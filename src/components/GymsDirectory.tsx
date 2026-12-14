@@ -33,14 +33,26 @@ function isCollegeOrClinicSource(src: GymSource): boolean {
   );
 }
 
-export function GymsDirectory() {
+interface GymsDirectoryProps {
+  initialSources?: GymSource[];
+  initialListings?: ImportedListing[];
+}
+
+export function GymsDirectory({
+  initialSources,
+  initialListings,
+}: GymsDirectoryProps = {}) {
+  const hasInitial = Boolean(initialSources);
   const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">("gyms");
-  const [importedSources, setImportedSources] = useState<GymSource[]>([]);
+  const [importedSources, setImportedSources] = useState<GymSource[]>(
+    initialSources || []
+  );
   const [importedListings, setImportedListings] = useState<ImportedListing[]>(
-    []
+    initialListings || []
   );
 
   useEffect(() => {
+    if (hasInitial) return;
     fetch("/api/importer?published=1")
       .then((r) => r.json())
       .then((data) => {
@@ -48,7 +60,7 @@ export function GymsDirectory() {
         setImportedListings(data.listings || []);
       })
       .catch(() => {});
-  }, []);
+  }, [hasInitial]);
 
   // Dynamically added sources (not already in static LOCATIONS)
   const dynamicSources = importedSources.filter(

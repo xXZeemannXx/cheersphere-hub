@@ -21,6 +21,7 @@ import { Booking } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
 import { formatTime12h } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
+import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
 
 function buildIcsContent(booking: Booking): string {
   const datesToExport =
@@ -479,15 +480,14 @@ function BookingConfirmationInner() {
             </div>
 
             {!isCancelled && (
-              <button
-                type="button"
-                onClick={handleCancel}
+              <HoldToConfirmButton
+                label={cancelling ? "Cancelling..." : "Hold to Cancel"}
+                holdingLabel="Keep holding..."
                 disabled={cancelling}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors"
-              >
-                <Clock className="w-4 h-4" />
-                {cancelling ? "Cancelling..." : "Cancel Reservation"}
-              </button>
+                onConfirm={handleCancel}
+                icon={<Clock className="w-4 h-4" />}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-semibold text-red-600 border border-red-200/80 hover:bg-red-50 transition-colors"
+              />
             )}
           </div>
         </div>

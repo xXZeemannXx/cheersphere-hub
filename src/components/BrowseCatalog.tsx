@@ -39,6 +39,7 @@ import {
 } from "@/lib/types";
 import Link from "next/link";
 import { CoachAvatar } from "./CoachAvatar";
+import { SegmentedGlide } from "./SegmentedGlide";
 
 const GymMap = dynamic(() => import("./GymMap").then((m) => m.GymMap), {
   ssr: false,
@@ -429,33 +430,32 @@ export function BrowseCatalog({
     <div>
       {/* Top Controls Row: List/Map Toggle + Use My Location */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 sm:mb-4">
-        {/* List | Map Toggle */}
-        <div className="inline-flex p-0.5 sm:p-1 rounded-xl bg-white border border-slate-200 shadow-sm">
-          <button
-            type="button"
-            onClick={() => setViewMode("list")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-              viewMode === "list"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            List
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("map")}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all ${
-              viewMode === "map"
-                ? "bg-brand-600 text-white shadow-sm"
-                : "text-slate-600 hover:text-slate-900"
-            }`}
-          >
-            <MapIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            Map
-          </button>
-        </div>
+        {/* List | Map Toggle with Tab Pill Glide */}
+        <SegmentedGlide
+          value={viewMode}
+          onChange={setViewMode}
+          size="sm"
+          options={[
+            {
+              value: "list",
+              label: (
+                <>
+                  <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  List
+                </>
+              ),
+            },
+            {
+              value: "map",
+              label: (
+                <>
+                  <MapIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  Map
+                </>
+              ),
+            },
+          ]}
+        />
 
         {/* Use My Location Button */}
         <button

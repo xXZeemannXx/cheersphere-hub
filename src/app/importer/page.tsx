@@ -25,6 +25,7 @@ import { GymSource, ImportedListing } from "@/lib/types";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
 import { isOwnerAdminEmail } from "@/lib/admin";
+import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
 
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -189,16 +190,6 @@ export default function ImporterPage() {
   }
 
   async function handleRemoveSource(src: GymSource) {
-    const depCount = listings.filter((l) => l.sourceId === src.id).length;
-    if (
-      !window.confirm(
-        `Remove "${src.gymName}" and its ${depCount} imported listing${
-          depCount === 1 ? "" : "s"
-        }?`
-      )
-    ) {
-      return;
-    }
     setFeedback(null);
     const res = await authFetch(
       `/api/importer?sourceId=${encodeURIComponent(src.id)}`,
@@ -462,10 +453,19 @@ export default function ImporterPage() {
             <button
               type="submit"
               disabled={adding}
-              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm"
+              className="w-full h-11 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-sm transition-all duration-200 active:scale-[0.98]"
             >
-              <Plus className="w-4 h-4" />
-              {adding ? "Importing..." : "Add & Sync"}
+              {adding ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                  Importing...
+                </>
+              ) : (
+                <>
+                  <Plus className="w-4 h-4" />
+                  Add &amp; Sync
+                </>
+              )}
             </button>
           </div>
         </form>
@@ -677,15 +677,14 @@ export default function ImporterPage() {
                           />
                           Sync
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSource(src)}
-                          aria-label={`Remove ${src.gymName}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Remove
-                        </button>
+                        <HoldToConfirmButton
+                          label="Remove"
+                          holdingLabel="Hold..."
+                          ariaLabel={`Hold to remove ${src.gymName}`}
+                          onConfirm={() => handleRemoveSource(src)}
+                          icon={<Trash2 className="w-3.5 h-3.5" />}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                        />
                       </div>
                     </div>
 

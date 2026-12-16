@@ -64,6 +64,8 @@ import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
 import { GymPicker } from "@/components/GymPicker";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
+import { SegmentedGlide } from "@/components/SegmentedGlide";
+import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
@@ -1302,34 +1304,33 @@ export default function CoachDashboardPage() {
           </p>
         </div>
 
-        {/* Role View Switcher — Visible to all Owner / Admins (Stephen & Zach) */}
+        {/* Role View Switcher with Tab Pill Glide — Visible to all Owner / Admins (Stephen & Zach) */}
         {isAdmin && (
-          <div className="inline-flex p-1 rounded-2xl bg-slate-200/80 self-start md:self-auto">
-            <button
-              type="button"
-              onClick={() => setViewMode("admin")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-                effectiveViewMode === "admin"
-                  ? "bg-white text-brand-700 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4" />
-              Admin View
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("coach")}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
-                effectiveViewMode === "coach"
-                  ? "bg-white text-brand-700 shadow-sm"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <UserCheck className="w-4 h-4" />
-              Coach View
-            </button>
-          </div>
+          <SegmentedGlide
+            value={effectiveViewMode}
+            onChange={setViewMode}
+            className="self-start md:self-auto"
+            options={[
+              {
+                value: "admin",
+                label: (
+                  <>
+                    <ShieldCheck className="w-4 h-4" />
+                    Admin View
+                  </>
+                ),
+              },
+              {
+                value: "coach",
+                label: (
+                  <>
+                    <UserCheck className="w-4 h-4" />
+                    Coach View
+                  </>
+                ),
+              },
+            ]}
+          />
         )}
       </div>
 
@@ -2076,21 +2077,13 @@ export default function CoachDashboardPage() {
                             </button>
                           )}
                           {b.status === "confirmed" && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (
-                                  window.confirm(
-                                    `Cancel ${b.athleteName}'s lesson on ${b.date}? This will release the slot back to your calendar.`
-                                  )
-                                ) {
-                                  handleCancelBooking(b.id);
-                                }
-                              }}
-                              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-600 hover:bg-red-50"
-                            >
-                              Cancel
-                            </button>
+                            <HoldToConfirmButton
+                              label="Cancel"
+                              holdingLabel="Hold..."
+                              ariaLabel={`Hold to cancel ${b.athleteName}'s lesson`}
+                              onConfirm={() => handleCancelBooking(b.id)}
+                              className="px-2 py-1 rounded-lg text-[11px] font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                            />
                           )}
                         </div>
                       </div>

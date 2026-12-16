@@ -19,6 +19,7 @@ import {
 import { GymSource, ImportedListing } from "@/lib/types";
 import { CoachAvatar } from "./CoachAvatar";
 import { Reveal } from "./Reveal";
+import { SegmentedGlide } from "./SegmentedGlide";
 
 function isCollegeOrClinicSource(src: GymSource): boolean {
   if (
@@ -80,33 +81,21 @@ export function GymsDirectory({
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
-      {/* Clean 2-Tab Switcher: Real Gyms vs College Teams & Traveling Clinics */}
-      <div className="inline-flex p-1 rounded-xl bg-slate-200/75">
-        <button
-          type="button"
-          aria-pressed={directoryTab === "gyms"}
-          onClick={() => setDirectoryTab("gyms")}
-          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
-            directoryTab === "gyms"
-              ? "bg-white text-brand-700 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          Cheer Gyms &amp; Rentals ({LOCATIONS.length + dynamicGyms.length})
-        </button>
-        <button
-          type="button"
-          aria-pressed={directoryTab === "clinics"}
-          onClick={() => setDirectoryTab("clinics")}
-          className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
-            directoryTab === "clinics"
-              ? "bg-white text-brand-700 shadow-xs"
-              : "text-slate-600 hover:text-slate-900"
-          }`}
-        >
-          College Teams &amp; Clinics ({collegeAndClinicSources.length})
-        </button>
-      </div>
+      {/* Clean 2-Tab Switcher with Tab Pill Glide: Real Gyms vs College Teams & Clinics */}
+      <SegmentedGlide
+        value={directoryTab}
+        onChange={setDirectoryTab}
+        options={[
+          {
+            value: "gyms",
+            label: `Cheer Gyms & Rentals (${LOCATIONS.length + dynamicGyms.length})`,
+          },
+          {
+            value: "clinics",
+            label: `College Teams & Clinics (${collegeAndClinicSources.length})`,
+          },
+        ]}
+      />
 
       {/* Dynamic Gyms OR College Teams & Clinics */}
       {activeDynamicList.map((src) => {

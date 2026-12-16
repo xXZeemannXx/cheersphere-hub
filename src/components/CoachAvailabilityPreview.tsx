@@ -164,7 +164,14 @@ export function CoachAvailabilityPreview({
 
           <div className="flex flex-wrap gap-1.5">
             {loading ? (
-              <span className="text-xs text-slate-400">Loading times...</span>
+              <div className="flex flex-wrap gap-1.5" aria-label="Loading open times">
+                {Array.from({ length: compact ? 4 : 6 }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className="h-7 w-[76px] rounded-lg bg-slate-200/70 animate-pulse motion-reduce:animate-none"
+                  />
+                ))}
+              </div>
             ) : slots.length === 0 ? (
               <span className="text-xs text-slate-500">
                 No open times on this date.

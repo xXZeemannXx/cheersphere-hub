@@ -1711,12 +1711,19 @@ export function BookingWizard() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-bold text-sm shadow-md transition-all"
+                className="inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-500 text-white font-bold text-sm shadow-md transition-all duration-200 active:scale-[0.98]"
               >
-                <CalendarCheck className="w-4 h-4" />
-                {submitting
-                  ? "Confirming Slot..."
-                  : "Confirm Reservation (Pay Coach Directly)"}
+                {submitting ? (
+                  <>
+                    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                    Confirming Slot...
+                  </>
+                ) : (
+                  <>
+                    <CalendarCheck className="w-4 h-4" />
+                    Confirm Reservation (Pay Coach Directly)
+                  </>
+                )}
               </button>
             </div>
           </form>
@@ -1845,10 +1852,19 @@ export function BookingWizard() {
               type="submit"
               form="booking-checkout-form"
               disabled={submitting}
-              className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-400 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition-all shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-brand-500 text-white font-bold text-sm shadow-sm active:scale-[0.98] transition-all duration-200 shrink-0"
             >
-              <CalendarCheck className="w-4 h-4" />
-              {submitting ? "Confirming..." : "Confirm Slot"}
+              {submitting ? (
+                <>
+                  <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                  Confirming...
+                </>
+              ) : (
+                <>
+                  <CalendarCheck className="w-4 h-4" />
+                  Confirm Slot
+                </>
+              )}
             </button>
           )}
         </div>

@@ -692,11 +692,21 @@ export function PopUpEventClient({
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                         Open Times on {formatShortTabDate(selectedDate)}
                       </p>
-                      {openSlots.length === 0 ? (
+                      {slotsByCoach[entry.coach.id] === undefined ? (
+                        <div
+                          className="flex flex-wrap gap-1.5"
+                          aria-label="Loading open clinic times"
+                        >
+                          {Array.from({ length: 5 }).map((_, sIdx) => (
+                            <span
+                              key={sIdx}
+                              className="h-8 w-[74px] rounded-lg bg-slate-200/70 animate-pulse motion-reduce:animate-none"
+                            />
+                          ))}
+                        </div>
+                      ) : openSlots.length === 0 ? (
                         <p className="text-xs text-slate-500 bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/80">
-                          {slots.length === 0
-                            ? "Loading open slots..."
-                            : "All clinic slots are booked for this coach on this day."}
+                          All clinic slots are booked for this coach on this day.
                         </p>
                       ) : eventFormat === "small_group_slots" ? (
                         <div className="flex flex-wrap gap-1.5">
@@ -736,6 +746,8 @@ export function PopUpEventClient({
                                 event.locationId
                               )}&date=${encodeURIComponent(
                                 selectedDate
+                              )}&time=${encodeURIComponent(
+                                slot.startTime
                               )}&event=${encodeURIComponent(event.id)}`}
                               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-brand-200 hover:border-brand-600 text-xs font-semibold transition-colors"
                             >
@@ -970,9 +982,16 @@ export function PopUpEventClient({
               <button
                 type="submit"
                 disabled={submittingReg}
-                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-sm font-bold shadow-sm"
+                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-75 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
-                {submittingReg ? "Reserving Your Spot..." : "Confirm My Spot"}
+                {submittingReg ? (
+                  <>
+                    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                    Reserving Your Spot...
+                  </>
+                ) : (
+                  "Confirm My Spot"
+                )}
               </button>
             </form>
           </div>

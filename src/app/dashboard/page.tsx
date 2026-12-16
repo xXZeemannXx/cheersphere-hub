@@ -2243,15 +2243,15 @@ export default function CoachDashboardPage() {
                             <Pencil className="w-3.5 h-3.5" />
                             Edit
                           </button>
-                          <button
-                            type="button"
+                          <HoldToConfirmButton
+                            label="Remove"
+                            holdingLabel="Hold..."
                             disabled={savingLesson}
-                            onClick={() => handleRemoveLessonOffering(svc.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 hover:bg-red-50"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                            Remove
-                          </button>
+                            ariaLabel={`Hold to remove ${svc.title}`}
+                            onConfirm={() => handleRemoveLessonOffering(svc.id)}
+                            icon={<Trash2 className="w-3.5 h-3.5" />}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                          />
                         </div>
                       </div>
                     ))}
@@ -2846,10 +2846,19 @@ export default function CoachDashboardPage() {
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-75 transition-all active:scale-[0.98]"
                 >
-                  <Save className="w-4 h-4" />
-                  {savingProfile ? "Saving..." : "Save Coach Profile"}
+                  {savingProfile ? (
+                    <>
+                      <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      Save Coach Profile
+                    </>
+                  )}
                 </button>
                 {profileSavedMsg && (
                   <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">

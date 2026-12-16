@@ -39,6 +39,8 @@ import {
   getPopUpEventDates,
 } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
+import { HoldToConfirmButton } from "./HoldToConfirmButton";
+import { SegmentedGlide } from "./SegmentedGlide";
 
 function expandDateRange(startIso: string, endIso: string): string[] {
   if (!startIso) return [];
@@ -782,14 +784,14 @@ export function CoachPopUpEventsTab({
                               <Pencil className="w-3.5 h-3.5" />
                               Edit Clinic
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteEvent(evt.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              Delete
-                            </button>
+                            <HoldToConfirmButton
+                              label="Delete"
+                              holdingLabel="Hold..."
+                              ariaLabel={`Hold to delete ${evt.title}`}
+                              onConfirm={() => handleDeleteEvent(evt.id)}
+                              icon={<Trash2 className="w-3.5 h-3.5" />}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                            />
                           </div>
                         )}
                       </div>
@@ -1946,34 +1948,21 @@ export function CoachPopUpEventsTab({
               <label className="text-xs font-semibold text-slate-700">
                 Event Date(s) *
               </label>
-              <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateMode("single");
+              <SegmentedGlide
+                value={dateMode}
+                size="sm"
+                onChange={(next) => {
+                  setDateMode(next);
+                  if (next === "single") {
                     setEndDate("");
                     setExtraDates([]);
-                  }}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    dateMode === "single"
-                      ? "bg-white text-brand-700 shadow-xs"
-                      : "text-slate-500"
-                  }`}
-                >
-                  Single Day
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDateMode("multi")}
-                  className={`px-2.5 py-1 rounded-md transition-colors ${
-                    dateMode === "multi"
-                      ? "bg-white text-brand-700 shadow-xs"
-                      : "text-slate-500"
-                  }`}
-                >
-                  Multi-Day
-                </button>
-              </div>
+                  }
+                }}
+                options={[
+                  { value: "single", label: "Single Day" },
+                  { value: "multi", label: "Multi-Day" },
+                ]}
+              />
             </div>
 
             {dateMode === "single" ? (
@@ -2532,10 +2521,19 @@ export function CoachPopUpEventsTab({
           <button
             type="submit"
             disabled={creating}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm disabled:opacity-75 transition-all active:scale-[0.98]"
           >
-            <Plus className="w-4 h-4" />
-            {creating ? "Creating Clinic..." : "Create Pop-Up Clinic"}
+            {creating ? (
+              <>
+                <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                Creating Clinic...
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                Create Pop-Up Clinic
+              </>
+            )}
           </button>
 
           {formMsg && (

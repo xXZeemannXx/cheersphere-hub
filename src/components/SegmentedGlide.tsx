@@ -6,7 +6,7 @@ interface SegmentedOption<T extends string> {
 }
 
 interface SegmentedGlideProps<T extends string> {
-  options: [SegmentedOption<T>, SegmentedOption<T>];
+  options: SegmentedOption<T>[];
   value: T;
   onChange: (next: T) => void;
   className?: string;
@@ -14,7 +14,7 @@ interface SegmentedGlideProps<T extends string> {
 }
 
 /**
- * 2-option segmented switcher with a silky sliding active pill ("Tab Pill Glide").
+ * Multi-option segmented switcher with a silky sliding active pill ("Tab Pill Glide").
  * Respects prefers-reduced-motion via Tailwind `motion-reduce:transition-none`.
  */
 export function SegmentedGlide<T extends string>({
@@ -24,18 +24,22 @@ export function SegmentedGlide<T extends string>({
   className = "",
   size = "md",
 }: SegmentedGlideProps<T>) {
-  const activeIdx = options[1].value === value ? 1 : 0;
+  const count = Math.max(options.length, 1);
+  const foundIdx = options.findIndex((o) => o.value === value);
+  const activeIdx = foundIdx >= 0 ? foundIdx : 0;
 
   return (
     <div
       role="group"
-      className={`relative inline-grid grid-cols-2 p-1 rounded-xl bg-slate-200/80 select-none ${className}`}
+      style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      className={`relative inline-grid p-1 rounded-xl bg-slate-200/80 select-none ${className}`}
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        className="pointer-events-none absolute top-1 bottom-1 left-1 rounded-lg bg-white shadow-sm transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
         style={{
-          transform: activeIdx === 1 ? "translateX(100%)" : "translateX(0%)",
+          width: `calc((100% - 8px) / ${count})`,
+          transform: `translateX(${activeIdx * 100}%)`,
         }}
       />
       {options.map((opt) => {

@@ -250,6 +250,9 @@ export default function CoachDashboardPage() {
   const [externalIcsSavedMsg, setExternalIcsSavedMsg] = useState<string | null>(
     null
   );
+  const [externalIcsErrorMsg, setExternalIcsErrorMsg] = useState<string | null>(
+    null
+  );
   const [showCalGuide, setShowCalGuide] = useState(false);
   const [showExportCalGuide, setShowExportCalGuide] = useState(false);
   const [subscribedCalendars, setSubscribedCalendars] = useState<{
@@ -928,6 +931,7 @@ export default function CoachDashboardPage() {
     e.preventDefault();
     setSavingExternalIcs(true);
     setExternalIcsSavedMsg(null);
+    setExternalIcsErrorMsg(null);
     try {
       const res = await authFetch("/api/coaches", {
         method: "PATCH",
@@ -937,17 +941,31 @@ export default function CoachDashboardPage() {
           externalCalendarIcsUrl: externalIcsInput.trim() || "",
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setCoaches((prev) =>
-          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setExternalIcsErrorMsg(
+          data.error ||
+            "Could not save calendar link. Make sure you copied the Secret iCal (.ics) address."
         );
-        setExternalIcsSavedMsg(
-          externalIcsInput.trim()
-            ? "Connected! Any event on your Google Calendar will now automatically block those times from your CheerSphere availability."
-            : "Google Calendar auto-blocking disconnected."
-        );
+        return;
       }
+      setCoaches((prev) =>
+        prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+      );
+      if (externalIcsInput.trim()) {
+        const count = data.calendarVerification?.upcomingBusyCount ?? 0;
+        setExternalIcsSavedMsg(
+          `Connected & verified! Found ${count} upcoming busy ${
+            count === 1 ? "event" : "events"
+          } that will automatically block lesson slots.`
+        );
+      } else {
+        setExternalIcsSavedMsg("Google Calendar auto-blocking disconnected.");
+      }
+    } catch {
+      setExternalIcsErrorMsg(
+        "Network error saving calendar sync. Please try again."
+      );
     } finally {
       setSavingExternalIcs(false);
     }
@@ -3371,14 +3389,18 @@ export default function CoachDashboardPage() {
                     </ul>
                   )}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={handleSubscribeAppleCalendar}
+                    <a
+                      href={`webcal://${
+                        typeof window !== "undefined"
+                          ? window.location.host
+                          : "www.cheersphere.net"
+                      }/api/coaches/${activeCoach.slug}/calendar.ics`}
+                      onClick={() => markCalendarSubscribed("apple")}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-sm transition-colors"
                     >
                       <Calendar className="w-3.5 h-3.5" />
                       Apple Calendar (1-Tap)
-                    </button>
+                    </a>
                     <button
                       type="button"
                       onClick={handleCopyCalendarFeed}
@@ -3392,7 +3414,7 @@ export default function CoachDashboardPage() {
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          Copy Link for Google Calendar
+                          Copy Calendar Link (Google / Apple)
                         </>
                       )}
                     </button>
@@ -3482,6 +3504,11 @@ export default function CoachDashboardPage() {
                       {savingExternalIcs ? "Saving..." : "Save Sync"}
                     </button>
                   </div>
+                  {externalIcsErrorMsg && (
+                    <p className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg">
+                      {externalIcsErrorMsg}
+                    </p>
+                  )}
                   {externalIcsSavedMsg && (
                     <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
                       {externalIcsSavedMsg}

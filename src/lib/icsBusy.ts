@@ -66,16 +66,44 @@ function parseIcsDateValue(raw: string): {
   };
 }
 
+export function normalizeIcsUrl(raw?: string): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (/^webcal:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^webcal:\/\//i, "https://");
+  }
+  return trimmed;
+}
+
+const ICS_DAY_MAP: Record<string, number> = {
+  SU: 0,
+  MO: 1,
+  TU: 2,
+  WE: 3,
+  TH: 4,
+  FR: 5,
+  SA: 6,
+};
+
 export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
   // Unfold RFC 5545 folded lines
   const unfolded = icsText.replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "");
   const lines = unfolded.split(/\r?\n/);
+
+  const today = new Date();
+  const windowStart = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1)
+  );
+  const windowEnd = new Date(
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 65)
+  );
 
   const blocks: ExternalBusyBlock[] = [];
   let inEvent = false;
   let dtStartRaw = "";
   let dtEndRaw = "";
   let status = "";
+  let transp = "";
   let rruleRaw = "";
 
   for (const line of lines) {
@@ -84,12 +112,16 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       dtStartRaw = "";
       dtEndRaw = "";
       status = "";
+      transp = "";
       rruleRaw = "";
       continue;
     }
     if (line === "END:VEVENT") {
       inEvent = false;
       if (status.toUpperCase() === "CANCELLED" || !dtStartRaw) continue;
+      // Respect Google/Apple "Free" events (TRANSP:TRANSPARENT) so holidays/reminders don't block lessons
+      if (transp.toUpperCase() === "TRANSPARENT") continue;
+
       const start = parseIcsDateValue(dtStartRaw);
       const end = dtEndRaw ? parseIcsDateValue(dtEndRaw) : null;
       if (!start) continue;
@@ -123,25 +155,66 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
           endMin,
         });
 
-        // Bounded weekly recurrence expansion (RRULE:FREQ=WEEKLY) for the next 60 days
+        // Expand weekly recurring events into the active [today-1d .. today+65d] window
+        // even if the series originally started months or years ago!
         if (rruleRaw && /FREQ=WEEKLY/i.test(rruleRaw)) {
           const intervalM = rruleRaw.match(/INTERVAL=(\d+)/i);
           const countM = rruleRaw.match(/COUNT=(\d+)/i);
           const untilM = rruleRaw.match(/UNTIL=(\d{8})/i);
+          const byDayM = rruleRaw.match(/BYDAY=([A-Z,]+)/i);
           const intervalWeeks = Math.max(1, Number(intervalM?.[1] || 1));
-          const maxOccurrences = Math.min(12, countM ? Number(countM[1]) : 10);
+          const maxCount = countM ? Number(countM[1]) : null;
           const untilIso = untilM
             ? `${untilM[1].slice(0, 4)}-${untilM[1].slice(4, 6)}-${untilM[1].slice(6, 8)}`
             : null;
+
           const [sy, sm, sd] = start.date.split("-").map(Number);
-          const cur = new Date(Date.UTC(sy, sm - 1, sd));
-          for (let occ = 1; occ < maxOccurrences; occ++) {
-            cur.setUTCDate(cur.getUTCDate() + intervalWeeks * 7);
-            const iso = `${cur.getUTCFullYear()}-${String(
-              cur.getUTCMonth() + 1
-            ).padStart(2, "0")}-${String(cur.getUTCDate()).padStart(2, "0")}`;
-            if (untilIso && iso > untilIso) break;
-            blocks.push({ date: iso, startMin: start.minutes, endMin });
+          const seriesStart = new Date(Date.UTC(sy, sm - 1, sd));
+          const targetDays = byDayM
+            ? byDayM[1]
+                .split(",")
+                .map((d) => ICS_DAY_MAP[d.trim()])
+                .filter((d): d is number => d !== undefined)
+            : [seriesStart.getUTCDay()];
+
+          // Walk week-by-week from seriesStart; skip emitting past weeks before windowStart
+          const msPerWeek = 7 * 24 * 60 * 60 * 1000;
+          const startWeekIndex =
+            seriesStart < windowStart
+              ? Math.max(
+                  0,
+                  Math.floor(
+                    (windowStart.getTime() - seriesStart.getTime()) /
+                      (intervalWeeks * msPerWeek)
+                  )
+                )
+              : 0;
+
+          let emittedCount = 1; // original DTSTART counts as occurrence 1
+          for (let w = startWeekIndex; w < startWeekIndex + 15; w++) {
+            const weekAnchor = new Date(
+              seriesStart.getTime() + w * intervalWeeks * msPerWeek
+            );
+            if (weekAnchor > windowEnd) break;
+            const anchorDow = weekAnchor.getUTCDay();
+            for (const dow of targetDays) {
+              const occDate = new Date(weekAnchor.getTime());
+              occDate.setUTCDate(weekAnchor.getUTCDate() + (dow - anchorDow));
+              if (occDate <= seriesStart) continue;
+              if (occDate > windowEnd) continue;
+              const iso = `${occDate.getUTCFullYear()}-${String(
+                occDate.getUTCMonth() + 1
+              ).padStart(2, "0")}-${String(occDate.getUTCDate()).padStart(
+                2,
+                "0"
+              )}`;
+              if (untilIso && iso > untilIso) continue;
+              if (maxCount && emittedCount >= maxCount) break;
+              emittedCount += 1;
+              if (occDate >= windowStart) {
+                blocks.push({ date: iso, startMin: start.minutes, endMin });
+              }
+            }
           }
         }
       }
@@ -157,6 +230,8 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       if (idx !== -1) dtEndRaw = line.slice(idx + 1);
     } else if (line.startsWith("STATUS:")) {
       status = line.slice(7).trim();
+    } else if (line.startsWith("TRANSP:")) {
+      transp = line.slice(7).trim();
     } else if (line.startsWith("RRULE:")) {
       rruleRaw = line.slice(6).trim();
     }
@@ -166,14 +241,69 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
 }
 
 /**
+ * Validates a coach's external calendar .ics URL right when they save it.
+ */
+export async function verifyExternalIcsUrl(rawUrl: string): Promise<{
+  ok: boolean;
+  normalizedUrl: string;
+  upcomingBusyCount?: number;
+  error?: string;
+}> {
+  const normalizedUrl = normalizeIcsUrl(rawUrl);
+  if (!/^https?:\/\//i.test(normalizedUrl)) {
+    return {
+      ok: false,
+      normalizedUrl,
+      error:
+        "Please paste a valid calendar link starting with https:// or webcal:// (ending in .ics).",
+    };
+  }
+
+  try {
+    const res = await fetch(normalizedUrl, {
+      signal: AbortSignal.timeout(6000),
+      headers: { "User-Agent": "CheerSphere/1.0" },
+    });
+    if (!res.ok) {
+      return {
+        ok: false,
+        normalizedUrl,
+        error: `Calendar link returned HTTP ${res.status}. Make sure you copied the Secret address in iCal format (.ics).`,
+      };
+    }
+    const text = await res.text();
+    if (!text.includes("BEGIN:VCALENDAR")) {
+      return {
+        ok: false,
+        normalizedUrl,
+        error:
+          "That link is a web page, not an iCal (.ics) feed. In Google Calendar Settings → Integrate calendar, copy 'Secret address in iCal format'.",
+      };
+    }
+    const blocks = parseIcsBusyBlocks(text);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const upcomingBusyCount = blocks.filter((b) => b.date >= todayIso).length;
+    icsCache.set(normalizedUrl, { fetchedAt: Date.now(), blocks });
+    return { ok: true, normalizedUrl, upcomingBusyCount };
+  } catch {
+    return {
+      ok: false,
+      normalizedUrl,
+      error:
+        "Could not reach that calendar URL. Double-check that it is the Secret iCal (.ics) link and try again.",
+    };
+  }
+}
+
+/**
  * Fetches and caches busy blocks from a coach's Google/Apple Calendar .ics feed URL.
  * Gracefully returns [] if URL is unset or unreachable.
  */
 export async function fetchExternalBusyBlocks(
   icsUrl?: string
 ): Promise<ExternalBusyBlock[]> {
-  if (!icsUrl || !/^https?:\/\//i.test(icsUrl.trim())) return [];
-  const url = icsUrl.trim();
+  const url = normalizeIcsUrl(icsUrl);
+  if (!url || !/^https?:\/\//i.test(url)) return [];
   const cached = icsCache.get(url);
   if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
     return cached.blocks;

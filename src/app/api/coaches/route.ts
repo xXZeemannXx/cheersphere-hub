@@ -6,6 +6,7 @@ import {
   dbUpdateCoach,
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
+import { verifyExternalIcsUrl } from "@/lib/icsBusy";
 import { Coach } from "@/lib/types";
 
 function sanitizeCoachForCaller(
@@ -207,8 +208,29 @@ export async function PATCH(request: NextRequest) {
       sanitizedPatch.photoUrl = undefined;
     }
 
+    // Validate external calendar .ics URL right when saved so coaches get immediate honest feedback
+    let calendarVerification: { upcomingBusyCount: number } | undefined;
+    if (typeof sanitizedPatch.externalCalendarIcsUrl === "string") {
+      const trimmedUrl = sanitizedPatch.externalCalendarIcsUrl.trim();
+      if (!trimmedUrl) {
+        sanitizedPatch.externalCalendarIcsUrl = "";
+      } else {
+        const check = await verifyExternalIcsUrl(trimmedUrl);
+        if (!check.ok) {
+          return NextResponse.json(
+            { error: check.error || "Could not verify calendar feed URL." },
+            { status: 400 }
+          );
+        }
+        sanitizedPatch.externalCalendarIcsUrl = check.normalizedUrl;
+        calendarVerification = {
+          upcomingBusyCount: check.upcomingBusyCount ?? 0,
+        };
+      }
+    }
+
     const updated = await dbUpdateCoach(targetCoach.id, sanitizedPatch);
-    return NextResponse.json({ coach: updated });
+    return NextResponse.json({ coach: updated, calendarVerification });
   } catch {
     return NextResponse.json(
       { error: "Unable to update coach settings" },

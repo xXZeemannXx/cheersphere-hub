@@ -1283,25 +1283,25 @@ export default function CoachDashboardPage() {
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       {/* Header + Admin / Coach View Switcher */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
             {effectiveViewMode === "admin"
               ? linkedCoachId
                 ? "Owner / Admin · Founding Coach"
                 : "Owner / Admin Operations"
-              : "Personal Coach Toolkit"}
+              : "Coach Hub"}
           </p>
-          <h1 className="font-display font-extrabold text-3xl text-slate-900 mt-1">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-0.5">
             {effectiveViewMode === "admin"
               ? "CheerSphere Admin Hub"
               : `${activeCoach.name}'s Coach Hub`}
           </h1>
-          <p className="text-sm text-slate-600 mt-1">
-            {effectiveViewMode === "admin"
-              ? "Track marketplace supply, outbound gym referrals, pending coach/gym signups, and auto-importer health."
-              : "Manage your upcoming lessons, track direct-to-coach payments (Venmo/Zelle/Cash), and share your booking link."}
-          </p>
+          {effectiveViewMode === "admin" && (
+            <p className="text-sm text-slate-600 mt-1">
+              Track marketplace supply, outbound gym referrals, pending coach/gym signups, and auto-importer health.
+            </p>
+          )}
         </div>
 
         {/* Role View Switcher with Tab Pill Glide — Visible to all Owner / Admins (Stephen & Zach) */}
@@ -1687,64 +1687,8 @@ export default function CoachDashboardPage() {
 
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
       {effectiveViewMode === "coach" && (
-        <div className="space-y-6 animate-page-flow">
-          {/* Coach Identity Bar + Admin Coach Selector + Shareable Bio Link */}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5 overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5 text-xs font-semibold text-slate-600 min-w-0 w-full lg:w-auto">
-              {isAdmin ? (
-                <>
-                  <span className="shrink-0">Viewing Coach Hub as:</span>
-                  <select
-                    aria-label="Select coach to view"
-                    value={selectedCoachId}
-                    onChange={(e) => setSelectedCoachId(e.target.value)}
-                    className="w-full sm:w-auto max-w-full min-w-0 box-border px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  >
-                    {coaches.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.city}, {c.state})
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : (
-                <>
-                  Signed in as{" "}
-                  <span className="font-bold text-slate-900">
-                    {activeCoach.name}
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-              <span className="text-xs text-slate-600 truncate font-mono">
-                /coaches/{activeCoach.slug}
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyBioLink}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
-              >
-                {copiedLink ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" />
-                    Copy Bio Link
-                  </>
-                )}
-              </button>
-            </div>
-            <div className="flex items-center justify-end">
-              <AddToHomeScreenButton compact />
-            </div>
-          </div>
-
-          {/* Coach Hub Sub-Navigation */}
+        <div className="space-y-4 sm:space-y-5 animate-page-flow">
+          {/* Coach Hub Sub-Navigation — directly under header for immediate access */}
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
             <button
               type="button"
@@ -1804,8 +1748,59 @@ export default function CoachDashboardPage() {
               }`}
             >
               <Settings2 className="w-4 h-4 shrink-0" />
-              <span>Profile, Payments &amp; Policy</span>
+              <span>Profile &amp; settings</span>
             </button>
+          </div>
+
+          {/* Compact Coach Utility Bar (Admin Switcher + Copy Profile Link + Install) */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0">
+              {isAdmin ? (
+                <>
+                  <span className="shrink-0 font-medium">Coach:</span>
+                  <select
+                    aria-label="Select coach to view"
+                    value={selectedCoachId}
+                    onChange={(e) => setSelectedCoachId(e.target.value)}
+                    className="w-full sm:w-auto max-w-full min-w-0 box-border px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
+                  >
+                    {coaches.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.city}, {c.state})
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : (
+                <>
+                  Signed in as{" "}
+                  <span className="font-bold text-slate-900">
+                    {activeCoach.name}
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={handleCopyBioLink}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    Copied!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy profile link
+                  </>
+                )}
+              </button>
+              <AddToHomeScreenButton compact />
+            </div>
           </div>
 
           {/* ---- TAB 1: SCHEDULE & BOOKINGS ---- */}
@@ -1815,9 +1810,9 @@ export default function CoachDashboardPage() {
                 title="How to use Schedule & Bookings"
                 steps={[
                   {
-                    label: "Share Your Bio Link",
+                    label: "Share Your Profile Link",
                     detail:
-                      "Tap 'Copy Bio Link' above and put it in your Instagram bio or text it to parents so they can book your open slots directly.",
+                      "Tap 'Copy profile link' above and put it in your Instagram bio or text it to parents so they can book your open slots directly.",
                   },
                   {
                     label: "Track Direct Payments",

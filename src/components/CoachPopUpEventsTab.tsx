@@ -16,10 +16,12 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Settings2,
   Sparkles,
   Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import {
   Booking,
@@ -41,6 +43,33 @@ import {
 import { authFetch } from "@/lib/authFetch";
 import { HoldToConfirmButton } from "./HoldToConfirmButton";
 import { SegmentedGlide } from "./SegmentedGlide";
+
+type ScheduleDisplayRow =
+  | { kind: "block"; index: number; startTime: string; endTime: string }
+  | { kind: "break"; startTime: string; endTime: string };
+
+function getScheduleWithBreaks(windows: PopUpTimeBlock[]): ScheduleDisplayRow[] {
+  const sorted = [...windows].sort((a, b) =>
+    a.startTime.localeCompare(b.startTime)
+  );
+  const rows: ScheduleDisplayRow[] = [];
+  sorted.forEach((w, idx) => {
+    if (idx > 0 && sorted[idx - 1].endTime < w.startTime) {
+      rows.push({
+        kind: "break",
+        startTime: sorted[idx - 1].endTime,
+        endTime: w.startTime,
+      });
+    }
+    rows.push({
+      kind: "block",
+      index: idx + 1,
+      startTime: w.startTime,
+      endTime: w.endTime,
+    });
+  });
+  return rows;
+}
 
 function expandDateRange(startIso: string, endIso: string): string[] {
   if (!startIso) return [];
@@ -123,6 +152,7 @@ export function CoachPopUpEventsTab({
   const [description, setDescription] = useState("");
   const [waiverUrl, setWaiverUrl] = useState("");
   const [creating, setCreating] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [formMsg, setFormMsg] = useState<string | null>(null);
   const [createdEventSlug, setCreatedEventSlug] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -297,10 +327,11 @@ export function CoachPopUpEventsTab({
         return;
       }
       setCreatedEventSlug(data.event.slug);
+      setShowCreateForm(false);
       setFormMsg(
-        `Created "${data.event.title}"! Tap Copy Parent Booking Link below to share on Instagram or flyers.${
+        `Created "${data.event.title}"! Tap Copy booking link below to share on Instagram or flyers.${
           overrideWeeklyAvailability
-            ? " Your regular home-gym hours are automatically blocked on these date(s)."
+            ? " Weekly hours stay saved. Regular bookings are blocked on this date."
             : ""
         }`
       );
@@ -504,178 +535,111 @@ export function CoachPopUpEventsTab({
   const otherCoaches = allCoaches.filter((c) => c.id !== activeCoach.id);
 
   return (
-    <div className="space-y-6">
-      {/* Clickable Embedded Step-by-Step Instructions */}
-      <div className="rounded-2xl border border-brand-200/80 bg-brand-50/50 overflow-hidden">
+    <div className="space-y-5">
+      {/* Top Action Bar: Upcoming Clinics First + "+ New clinic" Drawer Toggle */}
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <h2 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-brand-600 shrink-0" />
+            Upcoming clinics ({events.length})
+          </h2>
+        </div>
         <button
           type="button"
-          onClick={() => setShowGuide((v) => !v)}
-          className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-brand-50 transition-colors"
-        >
-          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-brand-900">
-            <HelpCircle className="w-4 h-4 text-brand-600 shrink-0" />
-            How to Host &amp; Manage a Multi-Coach Pop-Up Clinic (Step-by-Step)
-          </span>
-          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 shrink-0">
-            {showGuide ? "Hide directions" : "Show directions"}
-            {showGuide ? (
-              <ChevronUp className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5" />
-            )}
-          </span>
-        </button>
-
-        {showGuide && (
-          <div className="px-4 pb-4 pt-2.5 border-t border-brand-200/60 space-y-3 text-xs text-slate-700 leading-relaxed">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
-                <p className="font-bold text-brand-900">1-on-1 Lesson Slots</p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  Single athlete per time slot using each coach&apos;s own
-                  lessons &amp; rates (great for travel trips &amp; multi-coach
-                  privates).
-                </p>
-              </div>
-              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
-                <p className="font-bold text-brand-900">
-                  Small-Group Class Slots
-                </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  3–4 athletes per hour slot. Shows live{" "}
-                  <strong>spots left</strong> per time slot at your set price.
-                </p>
-              </div>
-              <div className="rounded-xl bg-white border border-brand-200/70 p-2.5">
-                <p className="font-bold text-brand-900">
-                  General Admission Clinic
-                </p>
-                <p className="text-[11px] text-slate-600 mt-0.5">
-                  One shared 2–3 hr clinic block with flat price &amp; total
-                  spot cap — all co-coaches listed as clinic staff.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <p className="font-bold text-slate-900 mb-1">
-                  Host Setup (3 Steps)
-                </p>
-                <ol className="list-decimal list-inside space-y-1">
-                  <li>
-                    Pick your <strong>Event Format</strong>, name,{" "}
-                    <strong>1 or multiple dates</strong>, and gym address
-                    (auto-blocks regular home-gym hours while traveling).
-                  </li>
-                  <li>
-                    Optionally add co-coaches now — or tap{" "}
-                    <strong>Copy Co-Coach Invite Link</strong> later.
-                  </li>
-                  <li>
-                    Tap <strong>Create Pop-Up Event</strong>, then tap{" "}
-                    <strong>Copy Parent Booking Link</strong> for IG &amp;
-                    flyers.
-                  </li>
-                </ol>
-              </div>
-              <div>
-                <p className="font-bold text-slate-900 mb-1">
-                  Co-Coaches (Edit Your Own Times)
-                </p>
-                <ol className="list-decimal list-inside space-y-1">
-                  <li>
-                    Tap <strong>Coach Hub</strong> (bottom bar or top menu) →{" "}
-                    <strong>Pop-Up Events</strong>.
-                  </li>
-                  <li>
-                    Tap <strong>Edit My Hours</strong> to customize your hours
-                    (even different hours per day on multi-day trips).
-                  </li>
-                  <li>
-                    All signups route to <strong>Schedule &amp; Bookings</strong>,
-                    send confirmation emails, and sync to your phone calendar.
-                  </li>
-                </ol>
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-5 sm:gap-6">
-        {/* ACTIVE POP-UP CLINICS LIST (Below form on mobile when empty; top on mobile when populated) */}
-        <div
-          ref={eventsListRef}
-          className={`lg:col-span-3 space-y-4 scroll-mt-20 ${
-            events.length === 0 ? "order-2 lg:order-1" : "order-1"
+          onClick={() => setShowCreateForm((v) => !v)}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-[0.98] shrink-0 ${
+            showCreateForm
+              ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
+              : "bg-brand-600 hover:bg-brand-700 text-white"
           }`}
         >
-          {formMsg && (
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2.5 shadow-sm">
-              <p className="text-xs sm:text-sm font-bold text-emerald-900">
-                ✓ {formMsg}
-              </p>
-              {createdEventSlug && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const origin =
-                        typeof window !== "undefined"
-                          ? window.location.origin
-                          : "https://www.cheersphere.net";
-                      copyLink(
-                        "just_created",
-                        `${origin}/events/${createdEventSlug}`
-                      );
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
-                  >
-                    {copiedKey === "just_created" ? (
-                      <>
-                        <Check className="w-3.5 h-3.5" />
-                        Copied Parent Link!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5" />
-                        Copy Parent Booking Link
-                      </>
-                    )}
-                  </button>
-                  <Link
-                    href={`/events/${createdEventSlug}`}
-                    target="_blank"
-                    className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold hover:bg-emerald-100/60"
-                  >
-                    Open Live Page
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              )}
+          {showCreateForm ? (
+            <>
+              <X className="w-4 h-4" />
+              Close
+            </>
+          ) : (
+            <>
+              <Plus className="w-4 h-4" />
+              New clinic
+            </>
+          )}
+        </button>
+      </div>
+
+      {formMsg && (
+        <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 space-y-2.5 shadow-sm">
+          <p className="text-xs sm:text-sm font-bold text-emerald-900">
+            ✓ {formMsg}
+          </p>
+          {createdEventSlug && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const origin =
+                    typeof window !== "undefined"
+                      ? window.location.origin
+                      : "https://www.cheersphere.net";
+                  copyLink(
+                    "just_created",
+                    `${origin}/events/${createdEventSlug}`
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+              >
+                {copiedKey === "just_created" ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" />
+                    Copied link!
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy booking link
+                  </>
+                )}
+              </button>
+              <Link
+                href={`/events/${createdEventSlug}`}
+                target="_blank"
+                className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold hover:bg-emerald-100/60"
+              >
+                Preview clinic
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
             </div>
           )}
-          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
-            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100">
-              <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-brand-600" />
-                My Pop-Up Clinics &amp; Events ({events.length})
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                One-off clinic dates &amp; traveling pop-ups. Your regular
-                weekly schedule stays completely untouched.
-              </p>
-            </div>
+        </div>
+      )}
 
+      <div className="flex flex-col gap-5">
+        {/* ACTIVE POP-UP CLINICS LIST (First by default; moves below drawer when "+ New clinic" is open) */}
+        <div ref={eventsListRef} className="order-2 space-y-4 scroll-mt-20">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
             {loading ? (
-              <div className="p-5 text-center text-xs text-slate-500">
+              <div className="p-6 text-center text-xs text-slate-500">
                 Loading your pop-up clinics...
               </div>
             ) : events.length === 0 ? (
-              <div className="px-5 py-4 text-center text-xs text-slate-500">
-                No pop-up clinics yet — use the form to create your first one,
-                or ask a host coach to add you.
+              <div className="px-5 py-8 text-center space-y-3">
+                <p className="text-sm font-semibold text-slate-800">
+                  No upcoming pop-up clinics yet
+                </p>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  Host a travel trip, multi-coach clinic, or small-group session
+                  with its own shareable booking link.
+                </p>
+                {!showCreateForm && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCreateForm(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    New clinic
+                  </button>
+                )}
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
@@ -698,61 +662,271 @@ export function CoachPopUpEventsTab({
 
                   const evtDates = getPopUpEventDates(evt);
                   const blocksHomeHours = evt.overrideWeeklyAvailability !== false;
+                  const primarySlot =
+                    mySlot ||
+                    evt.coaches.find((c) => c.coachId === evt.hostCoachId) ||
+                    evt.coaches[0];
+                  const primaryWindows = primarySlot
+                    ? getPopUpCoachWindowsForDate(primarySlot, evt.date)
+                    : [];
+                  const scheduleRows = getScheduleWithBreaks(primaryWindows);
+                  const activeCount = (rosterByEvent[evt.id] || []).filter(
+                    (b) => b.status !== "cancelled"
+                  ).length;
 
                   return (
-                    <div key={evt.id} className="p-5 sm:p-6 space-y-4">
-                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">
-                              <Calendar className="w-3 h-3" />
-                              {evtDates.length > 1
-                                ? `${formatShortDate(evtDates[0])} – ${formatShortDate(
-                                    evtDates[evtDates.length - 1]
-                                  )} (${evtDates.length} days)`
-                                : formatShortDate(evt.date)}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold uppercase">
-                              {isHost ? "Event Host" : "Co-Coach"}
-                            </span>
-                            <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
-                              {evt.format === "general_admission"
-                                ? `General Admission · ${
-                                    evt.maxAthletesPerSlot || 30
-                                  } spots${
-                                    evt.priceCents
-                                      ? ` · ${formatPrice(evt.priceCents)}`
-                                      : ""
-                                  }`
-                                : evt.format === "small_group_slots"
-                                ? `Small-Group · ${
-                                    evt.maxAthletesPerSlot || 4
-                                  }/slot (${
-                                    evt.slotDurationMinutes || 60
-                                  }m)${
-                                    evt.priceCents
-                                      ? ` · ${formatPrice(evt.priceCents)}`
-                                      : ""
-                                  }`
-                                : "1-on-1 Lesson Slots"}
-                            </span>
-                            {blocksHomeHours && (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                Auto-Blocks Weekly Hours
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="font-display font-bold text-lg text-slate-900 mt-1.5">
-                            {evt.title}
-                          </h3>
-                          <p className="text-xs text-slate-600 mt-0.5 flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0" />
-                            {evt.locationName} · {evt.locationAddress}
-                          </p>
+                    <div key={evt.id} className="p-4 sm:p-6 space-y-3.5">
+                      {/* Top Meta Row: Date + Format + Role */}
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">
+                            <Calendar className="w-3 h-3" />
+                            {evtDates.length > 1
+                              ? `${formatShortDate(evtDates[0])} – ${formatShortDate(
+                                  evtDates[evtDates.length - 1]
+                                )} (${evtDates.length} days)`
+                              : formatShortDate(evt.date)}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                            {evt.format === "general_admission"
+                              ? `General Admission · ${
+                                  evt.maxAthletesPerSlot || 30
+                                } spots${
+                                  evt.priceCents
+                                    ? ` · ${formatPrice(evt.priceCents)}`
+                                    : ""
+                                }`
+                              : evt.format === "small_group_slots"
+                              ? `Small-Group · ${
+                                  evt.maxAthletesPerSlot || 4
+                                }/slot (${
+                                  evt.slotDurationMinutes || 60
+                                }m)${
+                                  evt.priceCents
+                                    ? ` · ${formatPrice(evt.priceCents)}`
+                                    : ""
+                                }`
+                              : "1-on-1 Lesson Slots"}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold uppercase">
+                            {isHost ? "Host" : "Co-Coach"}
+                          </span>
                         </div>
 
-                        {isHost && (
-                          <div className="flex items-center gap-1.5 self-start shrink-0">
+                        <h3 className="font-display font-bold text-lg text-slate-900 leading-snug">
+                          {evt.title}
+                        </h3>
+                        <p className="text-xs text-slate-600 flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                          <span>
+                            {evt.locationName} · {evt.locationAddress}
+                          </span>
+                        </p>
+
+                        {/* Unified Availability Note */}
+                        {blocksHomeHours && (
+                          <p className="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-2.5 py-1.5 font-medium">
+                            Weekly hours stay saved. Regular bookings are
+                            blocked on this date.
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Scannable Time Blocks & Auto-Computed Break */}
+                      {scheduleRows.length > 0 && (
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
+                          {scheduleRows.map((row, rIdx) =>
+                            row.kind === "break" ? (
+                              <div
+                                key={`brk_${rIdx}`}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-amber-50 border border-amber-200/80 px-2.5 py-1.5 text-xs"
+                              >
+                                <span className="font-bold text-amber-800">
+                                  Break
+                                </span>
+                                <span className="font-semibold text-amber-900 tabular-nums">
+                                  {formatTime12h(row.startTime)} –{" "}
+                                  {formatTime12h(row.endTime)}
+                                </span>
+                              </div>
+                            ) : (
+                              <div
+                                key={`blk_${rIdx}`}
+                                className="flex items-center justify-between gap-2 rounded-lg bg-white border border-slate-200/70 px-2.5 py-1.5 text-xs"
+                              >
+                                <span className="font-semibold text-slate-600 inline-flex items-center gap-1.5">
+                                  <Clock className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                                  {primaryWindows.length > 1
+                                    ? `Block ${row.index}`
+                                    : "Clinic hours"}
+                                </span>
+                                <span className="font-bold text-slate-900 tabular-nums">
+                                  {formatTime12h(row.startTime)} –{" "}
+                                  {formatTime12h(row.endTime)}
+                                </span>
+                              </div>
+                            )
+                          )}
+                        </div>
+                      )}
+
+                      {/* Primary Full-Width Roster CTA + Per-Coach Breakdown */}
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenRosterEventIds((prev) => ({
+                              ...prev,
+                              [evt.id]: !prev[evt.id],
+                            }));
+                            if (!rosterByEvent[evt.id]) {
+                              loadRosterForEvent(evt.id);
+                            }
+                          }}
+                          className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-[0.99]"
+                        >
+                          <Users className="w-4 h-4 shrink-0" />
+                          <span>
+                            View clinic roster · {activeCount}{" "}
+                            {activeCount === 1 ? "booking" : "bookings"}
+                          </span>
+                          {openRosterEventIds[evt.id] ? (
+                            <ChevronUp className="w-4 h-4 shrink-0" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 shrink-0" />
+                          )}
+                        </button>
+
+                        {/* Compact Clickable Per-Coach Summary Breakdown */}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 px-1">
+                          {evt.coaches.map((slot, cIdx) => {
+                            const cObj = allCoaches.find(
+                              (c) => c.id === slot.coachId
+                            );
+                            const fullName = cObj?.name || slot.coachId;
+                            const firstName = fullName.split(" ")[0];
+                            const coachBookedCount = (
+                              rosterByEvent[evt.id] || []
+                            ).filter(
+                              (b) =>
+                                b.coachId === slot.coachId &&
+                                b.status !== "cancelled"
+                            ).length;
+                            return (
+                              <span
+                                key={slot.coachId}
+                                className="inline-flex items-center gap-2"
+                              >
+                                {cIdx > 0 && (
+                                  <span className="text-slate-300">·</span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRosterCoachFilter((prev) => ({
+                                      ...prev,
+                                      [evt.id]: slot.coachId,
+                                    }));
+                                    setOpenRosterEventIds((prev) => ({
+                                      ...prev,
+                                      [evt.id]: true,
+                                    }));
+                                  }}
+                                  title={`View ${fullName}'s bookings`}
+                                  className="hover:text-brand-700 font-semibold transition-colors"
+                                >
+                                  {firstName}:{" "}
+                                  <span className="font-bold text-slate-900">
+                                    {coachBookedCount}
+                                  </span>
+                                </button>
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Primary Share & Preview Actions */}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => copyLink(`pub_${evt.id}`, publicUrl)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-800 text-xs font-bold transition-colors"
+                        >
+                          {copiedKey === `pub_${evt.id}` ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              Copied link!
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              Copy booking link
+                            </>
+                          )}
+                        </button>
+                        <Link
+                          href={`/events/${evt.slug}`}
+                          target="_blank"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 transition-colors"
+                        >
+                          Preview clinic
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+
+                      {/* Clear Edit Scope Buttons: My hours & lessons (just me) vs Settings (all coaches) */}
+                      {(mySlot || isHost) && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {mySlot && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditingMe) {
+                                  setEditingEventId(null);
+                                  return;
+                                }
+                                setEditingFullEventId(null);
+                                setEditingEventId(evt.id);
+                                setMyBlocks(
+                                  getPopUpCoachWindowsForDate(mySlot, evt.date)
+                                );
+                                setMySlotInterval(
+                                  mySlot.slotIntervalMinutes || 0
+                                );
+                                setMyCustomOffers(mySlot.customOffers || []);
+                                setNewOfferTitle("");
+                                setNewOfferDuration("30");
+                                setNewOfferPrice("40");
+                                const initWindows: Record<
+                                  string,
+                                  { startTime: string; endTime: string }
+                                > = {};
+                                for (const d of evtDates) {
+                                  initWindows[d] = getPopUpCoachWindowForDate(
+                                    mySlot,
+                                    d
+                                  );
+                                }
+                                setMyDayWindows(initWindows);
+                              }}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                                isEditingMe
+                                  ? "bg-brand-50 border-brand-400 text-brand-900"
+                                  : "bg-white hover:bg-slate-50 border-slate-200 text-slate-800"
+                              }`}
+                            >
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                                <Pencil className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                                My hours &amp; lessons
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                                just me
+                              </span>
+                            </button>
+                          )}
+
+                          {isHost && (
                             <button
                               type="button"
                               onClick={() => {
@@ -760,6 +934,7 @@ export function CoachPopUpEventsTab({
                                   setEditingFullEventId(null);
                                   return;
                                 }
+                                setEditingEventId(null);
                                 setEditingFullEventId(evt.id);
                                 setEditEvtTitle(evt.title);
                                 setEditEvtDate(evt.date);
@@ -779,22 +954,23 @@ export function CoachPopUpEventsTab({
                                 );
                                 setApplyBlocksToAll(true);
                               }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200"
+                              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-colors ${
+                                editingFullEventId === evt.id
+                                  ? "bg-brand-50 border-brand-400 text-brand-900"
+                                  : "bg-white hover:bg-slate-50 border-slate-200 text-slate-800"
+                              }`}
                             >
-                              <Pencil className="w-3.5 h-3.5" />
-                              Edit Clinic
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                                <Settings2 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                                Settings
+                              </span>
+                              <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                                all coaches
+                              </span>
                             </button>
-                            <HoldToConfirmButton
-                              label="Delete"
-                              holdingLabel="Hold..."
-                              ariaLabel={`Hold to delete ${evt.title}`}
-                              onConfirm={() => handleDeleteEvent(evt.id)}
-                              icon={<Trash2 className="w-3.5 h-3.5" />}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
-                            />
-                          </div>
-                        )}
-                      </div>
+                          )}
+                        </div>
+                      )}
 
                       {/* Full In-Place Clinic Editor (keeps the exact same parent booking link!) */}
                       {isHost && editingFullEventId === evt.id && (
@@ -953,7 +1129,7 @@ export function CoachPopUpEventsTab({
                                   className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  Add Break / Another Time Block
+                                  Add time block
                                 </button>
                               </div>
                             )}
@@ -982,105 +1158,83 @@ export function CoachPopUpEventsTab({
                         </div>
                       )}
 
-                      {/* Participating Coaches & Hours */}
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                            Coaches &amp; Clinic Hours ({evt.coaches.length})
-                          </p>
-                          {(() => {
-                            const activeCount = (rosterByEvent[evt.id] || []).filter(
-                              (b) => b.status !== "cancelled"
-                            ).length;
-                            return (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setOpenRosterEventIds((prev) => ({
-                                    ...prev,
-                                    [evt.id]: !prev[evt.id],
-                                  }));
-                                  if (!rosterByEvent[evt.id]) {
-                                    loadRosterForEvent(evt.id);
-                                  }
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold shadow-xs transition-colors"
-                              >
-                                <Users className="w-3 h-3" />
-                                {activeCount} Scheduled
-                                {openRosterEventIds[evt.id] ? (
-                                  <ChevronUp className="w-3 h-3" />
-                                ) : (
-                                  <ChevronDown className="w-3 h-3" />
-                                )}
-                              </button>
-                            );
-                          })()}
-                        </div>
-                        <div className="space-y-1.5">
-                          {evt.coaches.map((slot) => {
-                            const cObj = allCoaches.find(
-                              (c) => c.id === slot.coachId
-                            );
-                            const isMe = slot.coachId === activeCoach.id;
-                            const coachBookedCount = (
-                              rosterByEvent[evt.id] || []
-                            ).filter(
-                              (b) =>
-                                b.coachId === slot.coachId &&
-                                b.status !== "cancelled"
-                            ).length;
-                            return (
-                              <div
-                                key={slot.coachId}
-                                className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200/70"
-                              >
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className="font-bold text-slate-900">
-                                    {cObj?.name || slot.coachId}
-                                    {isMe && (
-                                      <span className="ml-1.5 text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
-                                        You
-                                      </span>
-                                    )}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setRosterCoachFilter((prev) => ({
-                                        ...prev,
-                                        [evt.id]: slot.coachId,
-                                      }));
-                                      setOpenRosterEventIds((prev) => ({
-                                        ...prev,
-                                        [evt.id]: true,
-                                      }));
-                                    }}
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
-                                      coachBookedCount > 0
-                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
-                                        : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
-                                    }`}
-                                    title="View scheduled athletes for this coach"
+                      {/* Participating Coaches, Roster & Inline Editors */}
+                      {(openRosterEventIds[evt.id] ||
+                        isEditingMe ||
+                        editingFullEventId === evt.id) && (
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5">
+                          {evt.coaches.length > 1 && openRosterEventIds[evt.id] && (
+                            <div className="space-y-1.5">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                Participating Coaches ({evt.coaches.length})
+                              </p>
+                              {evt.coaches.map((slot) => {
+                                const cObj = allCoaches.find(
+                                  (c) => c.id === slot.coachId
+                                );
+                                const isMe = slot.coachId === activeCoach.id;
+                                const coachBookedCount = (
+                                  rosterByEvent[evt.id] || []
+                                ).filter(
+                                  (b) =>
+                                    b.coachId === slot.coachId &&
+                                    b.status !== "cancelled"
+                                ).length;
+                                return (
+                                  <div
+                                    key={slot.coachId}
+                                    className="flex flex-wrap items-center justify-between gap-2 text-xs bg-white rounded-lg px-3 py-2 border border-slate-200/70"
                                   >
-                                    {coachBookedCount} booked
-                                  </button>
-                                </div>
-                                <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
-                                  <Clock className="w-3.5 h-3.5 text-brand-500 shrink-0" />
-                                  {getPopUpCoachWindowsForDate(slot, evt.date)
-                                    .map(
-                                      (w) =>
-                                        `${formatTime12h(
-                                          w.startTime
-                                        )} – ${formatTime12h(w.endTime)}`
-                                    )
-                                    .join(" & ")}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
+                                    <div className="flex items-center gap-1.5 flex-wrap">
+                                      <span className="font-bold text-slate-900">
+                                        {cObj?.name || slot.coachId}
+                                        {isMe && (
+                                          <span className="ml-1.5 text-[10px] font-bold text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
+                                            You
+                                          </span>
+                                        )}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setRosterCoachFilter((prev) => ({
+                                            ...prev,
+                                            [evt.id]: slot.coachId,
+                                          }));
+                                          setOpenRosterEventIds((prev) => ({
+                                            ...prev,
+                                            [evt.id]: true,
+                                          }));
+                                        }}
+                                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border transition-colors ${
+                                          coachBookedCount > 0
+                                            ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                                            : "bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100"
+                                        }`}
+                                        title="View scheduled athletes for this coach"
+                                      >
+                                        {coachBookedCount} booked
+                                      </button>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1 text-slate-600 font-medium">
+                                      <Clock className="w-3.5 h-3.5 text-brand-500 shrink-0" />
+                                      {getPopUpCoachWindowsForDate(
+                                        slot,
+                                        evt.date
+                                      )
+                                        .map(
+                                          (w) =>
+                                            `${formatTime12h(
+                                              w.startTime
+                                            )} – ${formatTime12h(w.endTime)}`
+                                        )
+                                        .join(" & ")}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
 
                         {/* Expandable Clinic Roster — see everyone scheduled across all coaches */}
                         {openRosterEventIds[evt.id] && (() => {
@@ -1275,39 +1429,7 @@ export function CoachPopUpEventsTab({
                           );
                         })()}
 
-                        {/* Inline Edit My Hours */}
-                        {mySlot && !isEditingMe && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingEventId(evt.id);
-                              setMyBlocks(
-                                getPopUpCoachWindowsForDate(mySlot, evt.date)
-                              );
-                              setMySlotInterval(mySlot.slotIntervalMinutes || 0);
-                              setMyCustomOffers(mySlot.customOffers || []);
-                              setNewOfferTitle("");
-                              setNewOfferDuration("30");
-                              setNewOfferPrice("40");
-                              const initWindows: Record<
-                                string,
-                                { startTime: string; endTime: string }
-                              > = {};
-                              for (const d of evtDates) {
-                                initWindows[d] = getPopUpCoachWindowForDate(
-                                  mySlot,
-                                  d
-                                );
-                              }
-                              setMyDayWindows(initWindows);
-                            }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline pt-1"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit My Hours &amp; Clinic Lessons
-                          </button>
-                        )}
-
+                        {/* Inline Edit My Hours (triggered from "My hours & lessons · just me" button above) */}
                         {isEditingMe && (
                           <div className="mt-2 pt-2 border-t border-slate-200 space-y-2.5">
                             {evtDates.length <= 1 ? (
@@ -1396,7 +1518,7 @@ export function CoachPopUpEventsTab({
                                   className="inline-flex items-center gap-1 text-xs font-bold text-brand-700 hover:underline"
                                 >
                                   <Plus className="w-3.5 h-3.5" />
-                                  Add Break / 2nd Time Block (e.g. 5:00 PM – 8:00 PM)
+                                  Add time block
                                 </button>
                               </div>
                             ) : (
@@ -1583,8 +1705,9 @@ export function CoachPopUpEventsTab({
                           </div>
                         )}
 
-                        {/* Host: Slot Spacing toggle (Every 60 min / 30 min / 45 min) */}
+                        {/* Host: Slot Spacing toggle (inside Settings · all coaches) */}
                         {isHost &&
+                          editingFullEventId === evt.id &&
                           (evt.format || "private_slots") !==
                             "general_admission" && (
                             <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
@@ -1616,8 +1739,9 @@ export function CoachPopUpEventsTab({
                             </div>
                           )}
 
-                        {/* Host: Toggle allowed/disabled skill types (e.g., disable Tumbling if limited floor space) */}
+                        {/* Host: Toggle allowed/disabled skill types (inside Settings · all coaches) */}
                         {isHost &&
+                          editingFullEventId === evt.id &&
                           (evt.format || "private_slots") ===
                             "private_slots" && (
                             <div className="pt-2.5 border-t border-slate-200/80 space-y-1.5">
@@ -1654,83 +1778,67 @@ export function CoachPopUpEventsTab({
                             </div>
                           )}
 
-                        {/* Host: Add another existing CheerSphere coach */}
-                        {isHost && unaddedCoaches.length > 0 && (
-                          <div className="pt-2 flex items-center gap-2">
-                            <select
-                              defaultValue=""
-                              onChange={(e) => {
-                                if (e.target.value) {
-                                  handleAddCoachToEvent(evt.id, e.target.value);
-                                  e.target.value = "";
-                                }
-                              }}
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-700"
+                        </div>
+                      )}
+
+                      {/* Secondary Host Controls: Co-Coach Invite, Add Coach & Hold-to-Delete */}
+                      {isHost && (
+                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyLink(`inv_${evt.id}`, inviteUrl)
+                              }
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-semibold"
                             >
-                              <option value="">
-                                + Add another CheerSphere coach...
-                              </option>
-                              {unaddedCoaches.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </div>
+                              {copiedKey === `inv_${evt.id}` ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  Copied invite!
+                                </>
+                              ) : (
+                                <>
+                                  <UserPlus className="w-3 h-3" />
+                                  Copy co-coach invite
+                                </>
+                              )}
+                            </button>
 
-                      {/* Shareable Links Row */}
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => copyLink(`pub_${evt.id}`, publicUrl)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm"
-                        >
-                          {copiedKey === `pub_${evt.id}` ? (
-                            <>
-                              <Check className="w-3.5 h-3.5" />
-                              Copied Event Link!
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3.5 h-3.5" />
-                              Copy Parent Booking Link
-                            </>
-                          )}
-                        </button>
-
-                        {isHost && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              copyLink(`inv_${evt.id}`, inviteUrl)
-                            }
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-brand-50 border border-brand-200 text-brand-700 text-xs font-semibold"
-                          >
-                            {copiedKey === `inv_${evt.id}` ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                                Copied Co-Coach Invite!
-                              </>
-                            ) : (
-                              <>
-                                <UserPlus className="w-3.5 h-3.5" />
-                                Copy Co-Coach Invite Link
-                              </>
+                            {unaddedCoaches.length > 0 && (
+                              <select
+                                defaultValue=""
+                                onChange={(e) => {
+                                  if (e.target.value) {
+                                    handleAddCoachToEvent(
+                                      evt.id,
+                                      e.target.value
+                                    );
+                                    e.target.value = "";
+                                  }
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-semibold text-slate-700"
+                              >
+                                <option value="">+ Add coach...</option>
+                                {unaddedCoaches.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.name}
+                                  </option>
+                                ))}
+                              </select>
                             )}
-                          </button>
-                        )}
+                          </div>
 
-                        <Link
-                          href={`/events/${evt.slug}`}
-                          target="_blank"
-                          className="inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
-                        >
-                          Preview Page
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
+                          <HoldToConfirmButton
+                            label="Delete"
+                            holdingLabel="Hold..."
+                            ariaLabel={`Hold to delete ${evt.title}`}
+                            onConfirm={() => handleDeleteEvent(evt.id)}
+                            icon={<Trash2 className="w-3.5 h-3.5" />}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                          />
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1739,16 +1847,25 @@ export function CoachPopUpEventsTab({
           </div>
         </div>
 
-        {/* CREATE NEW POP-UP CLINIC FORM (Immediately below guide on mobile when empty) */}
-        <form
-          onSubmit={handleCreateEvent}
-          className={`lg:col-span-2 bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4 self-start overflow-hidden ${
-            events.length === 0 ? "order-1 lg:order-2" : "order-2"
-          }`}
-        >
-          <h3 className="font-display font-bold text-base text-slate-900">
-            Host a Travel Trip or Pop-Up Clinic
-          </h3>
+        {/* CREATE NEW POP-UP CLINIC FORM (Opens right under "+ New clinic" button) */}
+        {showCreateForm && (
+          <form
+            onSubmit={handleCreateEvent}
+            className="order-1 bg-white rounded-2xl border border-brand-200 shadow-card p-5 sm:p-6 space-y-4 overflow-hidden"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display font-bold text-base text-slate-900">
+                Host a Travel Trip or Pop-Up Clinic
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                aria-label="Close new clinic form"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
           {/* 3-Format Selector */}
           <div>
@@ -2188,7 +2305,7 @@ export function CoachPopUpEventsTab({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-brand-200 bg-brand-50/70 hover:bg-brand-100 text-brand-700 text-xs font-bold"
             >
               <Plus className="w-3.5 h-3.5" />
-              Add Break / Another Time Block
+              Add time block
             </button>
 
             {eventFormat !== "general_admission" && (
@@ -2541,7 +2658,103 @@ export function CoachPopUpEventsTab({
               {formMsg}
             </p>
           )}
-        </form>
+          </form>
+        )}
+      </div>
+
+      {/* Secondary Collapsible Step-by-Step Help Guide (Below Upcoming Clinics) */}
+      <div className="rounded-2xl border border-slate-200/90 bg-slate-50/70 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowGuide((v) => !v)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-100/70 transition-colors"
+        >
+          <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
+            <HelpCircle className="w-4 h-4 text-brand-600 shrink-0" />
+            How to host &amp; manage a pop-up clinic
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-brand-700 shrink-0">
+            {showGuide ? "Hide" : "Show"}
+            {showGuide ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </span>
+        </button>
+
+        {showGuide && (
+          <div className="px-4 pb-4 pt-2.5 border-t border-slate-200/70 space-y-3 text-xs text-slate-700 leading-relaxed">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="rounded-xl bg-white border border-slate-200/70 p-2.5">
+                <p className="font-bold text-slate-900">1-on-1 Lesson Slots</p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  Single athlete per time slot using each coach&apos;s own
+                  lessons &amp; rates.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-slate-200/70 p-2.5">
+                <p className="font-bold text-slate-900">
+                  Small-Group Class Slots
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  3–4 athletes per hour slot with live{" "}
+                  <strong>spots left</strong> at your set price.
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-slate-200/70 p-2.5">
+                <p className="font-bold text-slate-900">
+                  General Admission Clinic
+                </p>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  One shared 2–3 hr clinic block with flat price &amp; total
+                  spot cap.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <p className="font-bold text-slate-900 mb-1">
+                  Host Setup (3 Steps)
+                </p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>
+                    Tap <strong>+ New clinic</strong>, pick your format, date(s),
+                    and gym address.
+                  </li>
+                  <li>
+                    Optionally add co-coaches now — or tap{" "}
+                    <strong>Copy co-coach invite</strong> later.
+                  </li>
+                  <li>
+                    Tap <strong>Copy booking link</strong> to share on Instagram
+                    &amp; flyers.
+                  </li>
+                </ol>
+              </div>
+              <div>
+                <p className="font-bold text-slate-900 mb-1">
+                  Co-Coaches (Edit Your Own Times)
+                </p>
+                <ol className="list-decimal list-inside space-y-1">
+                  <li>
+                    Open <strong>Coach Hub</strong> →{" "}
+                    <strong>Pop-Up Events</strong>.
+                  </li>
+                  <li>
+                    Tap <strong>My hours &amp; lessons · just me</strong> to set
+                    your own blocks or clinic-only offers.
+                  </li>
+                  <li>
+                    All signups route to <strong>Bookings</strong> and sync to
+                    your calendar.
+                  </li>
+                </ol>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -547,7 +547,7 @@ function AccountPortalInner() {
                 className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold border border-brand-400/40"
               >
                 <UserCheck className="w-4 h-4" />
-                {linkedCoachId ? "My Coach View" : "Coach Hub & Events"}
+                Open Coach Hub
               </Link>
               <Link
                 href="/importer"
@@ -666,22 +666,24 @@ function AccountPortalInner() {
             )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
-                <h2 className="font-display font-bold text-lg text-slate-900">
-                  Coach Schedule &amp; Bookings
-                </h2>
-                <p className="text-sm text-slate-600">
-                  View upcoming athlete reservations, set custom prices per
-                  lesson, and manage your weekly schedule in Coach Hub.
-                </p>
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
-                >
-                  <CalendarCheck className="w-4 h-4" />
-                  Open Coach Hub
-                </Link>
-              </div>
+              {!isAdmin && (
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
+                  <h2 className="font-display font-bold text-lg text-slate-900">
+                    Coach Schedule &amp; Bookings
+                  </h2>
+                  <p className="text-sm text-slate-600">
+                    View upcoming athlete reservations, set custom prices per
+                    lesson, and manage your weekly schedule in Coach Hub.
+                  </p>
+                  <Link
+                    href="/dashboard?view=coach"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+                  >
+                    <CalendarCheck className="w-4 h-4" />
+                    Open Coach Hub
+                  </Link>
+                </div>
+              )}
 
               <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 space-y-3">
                 <h2 className="font-display font-bold text-lg text-slate-900">

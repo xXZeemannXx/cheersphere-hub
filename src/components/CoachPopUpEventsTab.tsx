@@ -1349,81 +1349,175 @@ export function CoachPopUpEventsTab({
                                   spots!
                                 </p>
                               ) : (
-                                <div className="divide-y divide-slate-100 border border-slate-100 rounded-lg overflow-hidden">
-                                  {visibleBookings.map((b) => {
-                                    const isCancelled =
-                                      b.status === "cancelled";
-                                    const coachFirst = b.coachName.split(" ")[0];
-                                    return (
-                                      <div
-                                        key={b.id}
-                                        className={`px-2.5 py-2 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 ${
-                                          isCancelled
-                                            ? "bg-slate-50/80 opacity-60"
-                                            : "bg-white"
-                                        }`}
-                                      >
-                                        <div className="min-w-0">
-                                          <div className="flex flex-wrap items-center gap-1.5">
-                                            <span className="font-bold text-brand-700 shrink-0">
-                                              {isMultiDay
-                                                ? `${formatShortDate(b.date)} · `
-                                                : ""}
-                                              {formatTime12h(b.startTime)}–
-                                              {formatTime12h(b.endTime)}
-                                            </span>
-                                            <span
-                                              className={`font-bold text-slate-900 ${
-                                                isCancelled ? "line-through" : ""
+                                (() => {
+                                  const rosterSlot =
+                                    activeFilter !== "all"
+                                      ? evt.coaches.find(
+                                          (c) => c.coachId === activeFilter
+                                        ) || primarySlot
+                                      : primarySlot;
+                                  const sortedRoster = [...visibleBookings].sort(
+                                    (a, b) => {
+                                      const d = a.date.localeCompare(b.date);
+                                      return d !== 0
+                                        ? d
+                                        : a.startTime.localeCompare(b.startTime);
+                                    }
+                                  );
+
+                                  return (
+                                    <div className="divide-y divide-slate-100 border border-slate-100 rounded-lg overflow-hidden">
+                                      {sortedRoster.map((b, bIdx) => {
+                                        const isCancelled =
+                                          b.status === "cancelled";
+                                        const coachFirst =
+                                          b.coachName.split(" ")[0];
+                                        const prev =
+                                          bIdx > 0
+                                            ? sortedRoster[bIdx - 1]
+                                            : null;
+
+                                        // Check for any scheduled break (from split time blocks) sitting between prev and b
+                                        let breakBanner: {
+                                          startTime: string;
+                                          endTime: string;
+                                        } | null = null;
+                                        if (
+                                          prev &&
+                                          prev.date === b.date &&
+                                          prev.endTime < b.startTime
+                                        ) {
+                                          const dayBreaks = rosterSlot
+                                            ? getScheduleWithBreaks(
+                                                getPopUpCoachWindowsForDate(
+                                                  rosterSlot,
+                                                  b.date
+                                                )
+                                              ).filter(
+                                                (
+                                                  r
+                                                ): r is {
+                                                  kind: "break";
+                                                  startTime: string;
+                                                  endTime: string;
+                                                } => r.kind === "break"
+                                              )
+                                            : [];
+                                          const matchingBreak = dayBreaks.find(
+                                            (br) =>
+                                              br.startTime >= prev.endTime &&
+                                              br.endTime <= b.startTime
+                                          );
+                                          if (matchingBreak) {
+                                            breakBanner = {
+                                              startTime:
+                                                matchingBreak.startTime,
+                                              endTime: matchingBreak.endTime,
+                                            };
+                                          }
+                                        }
+
+                                        return (
+                                          <div key={b.id}>
+                                            {breakBanner && (
+                                              <div className="px-2.5 py-1.5 bg-amber-50/90 border-b border-amber-200/80 flex items-center justify-between gap-2 text-[11px]">
+                                                <span className="font-bold text-amber-800 inline-flex items-center gap-1">
+                                                  <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+                                                  Break
+                                                </span>
+                                                <span className="font-bold text-amber-900 tabular-nums">
+                                                  {formatTime12h(
+                                                    breakBanner.startTime
+                                                  )}{" "}
+                                                  –{" "}
+                                                  {formatTime12h(
+                                                    breakBanner.endTime
+                                                  )}
+                                                </span>
+                                              </div>
+                                            )}
+
+                                            <div
+                                              className={`px-2.5 py-1.5 text-xs space-y-0.5 ${
+                                                isCancelled
+                                                  ? "bg-slate-50/80 opacity-60"
+                                                  : "bg-white"
                                               }`}
                                             >
-                                              {b.athleteName}
-                                            </span>
-                                            <span className="text-[11px] text-slate-500">
-                                              (Age {b.athleteAge} ·{" "}
-                                              {b.athleteLevel})
-                                            </span>
+                                              {/* Line 1: Time + Athlete Name | Price + Pay Status */}
+                                              <div className="flex items-center justify-between gap-2">
+                                                <div className="flex items-center gap-1.5 min-w-0 truncate">
+                                                  <span className="font-bold text-brand-700 shrink-0 tabular-nums">
+                                                    {isMultiDay
+                                                      ? `${formatShortDate(b.date)} · `
+                                                      : ""}
+                                                    {formatTime12h(b.startTime)}
+                                                    –{formatTime12h(b.endTime)}
+                                                  </span>
+                                                  <span
+                                                    className={`font-bold text-slate-900 truncate ${
+                                                      isCancelled
+                                                        ? "line-through"
+                                                        : ""
+                                                    }`}
+                                                  >
+                                                    {b.athleteName}
+                                                  </span>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                  <span className="font-bold text-slate-900 tabular-nums">
+                                                    {formatPrice(b.priceCents)}
+                                                  </span>
+                                                  {isCancelled ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[9px] font-bold">
+                                                      Cancelled
+                                                    </span>
+                                                  ) : b.paidDirectly ? (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] font-bold">
+                                                      Paid
+                                                    </span>
+                                                  ) : (
+                                                    <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[9px] font-bold">
+                                                      At Lesson
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+
+                                              {/* Line 2: Coach + Age/Level + Lesson all on one line */}
+                                              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-600 leading-tight">
+                                                <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-800 font-semibold text-[10px]">
+                                                  Coach {coachFirst}
+                                                </span>
+                                                <span className="text-slate-500">
+                                                  Age {b.athleteAge} ·{" "}
+                                                  {b.athleteLevel}
+                                                </span>
+                                                <span className="text-slate-300">
+                                                  ·
+                                                </span>
+                                                <span className="text-slate-700 font-medium">
+                                                  {b.serviceTitle} (
+                                                  {b.durationMinutes}m)
+                                                </span>
+                                              </div>
+
+                                              {/* Line 3: Compact contact row (Host/Admin only) */}
+                                              {b.contactEmail && (
+                                                <p className="text-[10.5px] text-slate-500 truncate leading-tight">
+                                                  {b.contactEmail}
+                                                  {b.contactPhone
+                                                    ? ` · ${b.contactPhone}`
+                                                    : ""}
+                                                </p>
+                                              )}
+                                            </div>
                                           </div>
-                                          <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-slate-600">
-                                            <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-800 font-semibold">
-                                              Coach {coachFirst}
-                                            </span>
-                                            <span>
-                                              {b.serviceTitle} (
-                                              {b.durationMinutes}m)
-                                            </span>
-                                            {b.contactEmail && (
-                                              <span className="text-slate-500">
-                                                · {b.contactEmail}
-                                                {b.contactPhone
-                                                  ? ` · ${b.contactPhone}`
-                                                  : ""}
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <span className="font-bold text-slate-900">
-                                            {formatPrice(b.priceCents)}
-                                          </span>
-                                          {isCancelled ? (
-                                            <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 text-[10px] font-bold">
-                                              Cancelled
-                                            </span>
-                                          ) : b.paidDirectly ? (
-                                            <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                                              Paid
-                                            </span>
-                                          ) : (
-                                            <span className="px-1.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                                              Pay at Lesson
-                                            </span>
-                                          )}
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
+                                        );
+                                      })}
+                                    </div>
+                                  );
+                                })()
                               )}
                             </div>
                           );

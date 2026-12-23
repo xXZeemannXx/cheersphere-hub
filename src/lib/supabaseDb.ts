@@ -1,4 +1,5 @@
 import { getSupabaseServerAdmin } from "./supabase";
+import { PILOT_PRO_COACH_NAMES } from "./coachTier";
 import {
   addLiveCoach,
   getLiveCoachById,
@@ -41,6 +42,90 @@ import {
   Service,
 } from "./types";
 
+interface CoachDbRow {
+  data: Coach;
+  plan_tier?: string | null;
+  pro_override?: boolean | null;
+  stripe_customer_id?: string | null;
+  stripe_account_id?: string | null;
+  stripe_charges_enabled?: boolean | null;
+  stripe_payouts_enabled?: boolean | null;
+}
+
+function hydrateCoachRow(row: CoachDbRow): Coach {
+  const base = row.data as Coach;
+  const isPilotName = PILOT_PRO_COACH_NAMES.has(
+    (base.name || "").trim().toLowerCase()
+  );
+
+  const hasColumnTier =
+    row.plan_tier === "pro" || row.plan_tier === "free";
+  const resolvedTier: "free" | "pro" = hasColumnTier
+    ? (row.plan_tier as "free" | "pro")
+    : base.plan_tier === "pro" || base.plan_tier === "free"
+    ? base.plan_tier
+    : isPilotName
+    ? "pro"
+    : "free";
+
+  const hasColumnOverride = typeof row.pro_override === "boolean";
+  const resolvedOverride = hasColumnOverride
+    ? Boolean(row.pro_override)
+    : typeof base.pro_override === "boolean"
+    ? base.pro_override
+    : isPilotName;
+
+  return {
+    ...base,
+    plan_tier: resolvedTier,
+    pro_override: resolvedOverride,
+    stripe_customer_id:
+      row.stripe_customer_id !== undefined
+        ? row.stripe_customer_id
+        : base.stripe_customer_id ?? null,
+    stripe_account_id:
+      row.stripe_account_id !== undefined
+        ? row.stripe_account_id
+        : base.stripe_account_id ?? null,
+    stripe_charges_enabled:
+      typeof row.stripe_charges_enabled === "boolean"
+        ? row.stripe_charges_enabled
+        : Boolean(base.stripe_charges_enabled),
+    stripe_payouts_enabled:
+      typeof row.stripe_payouts_enabled === "boolean"
+        ? row.stripe_payouts_enabled
+        : Boolean(base.stripe_payouts_enabled),
+  };
+}
+
+function isMissingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === "42703" ||
+    Boolean(e.message && /plan_tier|pro_override|stripe_customer_id|column.*does not exist/i.test(e.message))
+  );
+}
+
+function buildCoachUpsertRow(coach: Coach, includeTierCols: boolean) {
+  const baseRow = {
+    id: coach.id,
+    slug: coach.slug,
+    data: coach,
+    updated_at: new Date().toISOString(),
+  };
+  if (!includeTierCols) return baseRow;
+  return {
+    ...baseRow,
+    plan_tier: coach.plan_tier === "pro" ? "pro" : "free",
+    pro_override: Boolean(coach.pro_override),
+    stripe_customer_id: coach.stripe_customer_id ?? null,
+    stripe_account_id: coach.stripe_account_id ?? null,
+    stripe_charges_enabled: Boolean(coach.stripe_charges_enabled),
+    stripe_payouts_enabled: Boolean(coach.stripe_payouts_enabled),
+  };
+}
+
 /**
  * Coaches — Supabase Postgres with seamless local store fallback
  */
@@ -49,19 +134,38 @@ export async function dbListCoaches(): Promise<Coach[]> {
   if (!admin) return listLiveCoaches();
 
   try {
-    const { data, error } = await admin.from("coaches").select("data");
-    if (error) throw error;
+    let rows: CoachDbRow[] | null = null;
+    const withCols = await admin
+      .from("coaches")
+      .select(
+        "data, plan_tier, pro_override, stripe_customer_id, stripe_account_id, stripe_charges_enabled, stripe_payouts_enabled"
+      );
 
-    if (!data || data.length === 0) {
+    if (withCols.error) {
+      if (!isMissingColumnError(withCols.error)) throw withCols.error;
+      const fallback = await admin.from("coaches").select("data");
+      if (fallback.error) throw fallback.error;
+      rows = (fallback.data || []) as CoachDbRow[];
+    } else {
+      rows = (withCols.data || []) as CoachDbRow[];
+    }
+
+    if (!rows || rows.length === 0) {
       const seed = listLiveCoaches();
-      await admin.from("coaches").upsert(
-        seed.map((c) => ({ id: c.id, slug: c.slug, data: c })),
+      const upsertRes = await admin.from("coaches").upsert(
+        seed.map((c) => buildCoachUpsertRow(c, true)),
         { onConflict: "id" }
       );
+      if (upsertRes.error && isMissingColumnError(upsertRes.error)) {
+        await admin.from("coaches").upsert(
+          seed.map((c) => buildCoachUpsertRow(c, false)),
+          { onConflict: "id" }
+        );
+      }
       return seed;
     }
 
-    return sortCoachesFounderFirst(data.map((row) => row.data as Coach));
+    return sortCoachesFounderFirst(rows.map(hydrateCoachRow));
   } catch (err) {
     console.error("Supabase dbListCoaches fallback:", err);
     return listLiveCoaches();
@@ -85,16 +189,16 @@ export async function dbUpdateCoach(
     const existing = await dbGetCoachById(id);
     if (!existing) return localUpdated;
     const merged: Coach = { ...existing, ...patch };
-    const { error } = await admin.from("coaches").upsert(
-      {
-        id: merged.id,
-        slug: merged.slug,
-        data: merged,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    );
-    if (error) throw error;
+    const { error } = await admin
+      .from("coaches")
+      .upsert(buildCoachUpsertRow(merged, true), { onConflict: "id" });
+    if (error) {
+      if (!isMissingColumnError(error)) throw error;
+      const fallback = await admin
+        .from("coaches")
+        .upsert(buildCoachUpsertRow(merged, false), { onConflict: "id" });
+      if (fallback.error) throw fallback.error;
+    }
     return merged;
   } catch (err) {
     console.error("Supabase dbUpdateCoach fallback:", err);
@@ -108,15 +212,14 @@ export async function dbCreateCoach(coach: Coach): Promise<Coach> {
   if (!admin) return coach;
 
   try {
-    await admin.from("coaches").upsert(
-      {
-        id: coach.id,
-        slug: coach.slug,
-        data: coach,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    );
+    const { error } = await admin
+      .from("coaches")
+      .upsert(buildCoachUpsertRow(coach, true), { onConflict: "id" });
+    if (error && isMissingColumnError(error)) {
+      await admin
+        .from("coaches")
+        .upsert(buildCoachUpsertRow(coach, false), { onConflict: "id" });
+    }
   } catch (err) {
     console.error("Supabase dbCreateCoach fallback:", err);
   }

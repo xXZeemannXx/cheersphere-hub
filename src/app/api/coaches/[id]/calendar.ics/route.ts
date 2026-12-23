@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { dbListBookings, dbListCoaches } from "@/lib/supabaseDb";
 import { formatPrice } from "@/lib/data";
+import { isProCoach } from "@/lib/coachTier";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,12 @@ export async function GET(
   const coach = allCoaches.find((c) => c.id === id || c.slug === id);
   if (!coach) {
     return NextResponse.json({ error: "Coach not found" }, { status: 404 });
+  }
+  if (!isProCoach(coach)) {
+    return NextResponse.json(
+      { error: "Calendar .ics feed sync requires CheerSphere Pro." },
+      { status: 403 }
+    );
   }
 
   const allBookings = await dbListBookings();

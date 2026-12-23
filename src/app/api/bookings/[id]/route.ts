@@ -7,6 +7,8 @@ import {
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
+import { isProCoach } from "@/lib/coachTier";
+import { sendCancellationEmail } from "@/lib/email";
 
 async function checkBookingAccess(
   request: NextRequest,
@@ -123,6 +125,14 @@ export async function PATCH(
       status: "cancelled",
       paymentStatus: "cancelled",
     });
+    try {
+      const coach = await dbGetCoachById(existing.coachId);
+      if (coach && isProCoach(coach)) {
+        await sendCancellationEmail(updated || existing, coach);
+      }
+    } catch (err) {
+      console.error("Cancellation email warning:", err);
+    }
     return NextResponse.json({ booking: updated });
   }
 

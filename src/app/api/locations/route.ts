@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbAddLocation, dbListLocations } from "@/lib/supabaseDb";
+import {
+  dbAddLocation,
+  dbGetCoachById,
+  dbListCoaches,
+  dbListLocations,
+} from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
+import { isProCoach } from "@/lib/coachTier";
 import { GymLocation } from "@/lib/types";
 
 async function geocodeAddress(
@@ -61,6 +67,23 @@ export async function POST(request: NextRequest) {
     const city = body.city?.trim();
     const state = body.state?.trim().toUpperCase();
     const zip = body.zip?.trim() || "";
+
+    // Enforce Pro tier gate for coaches adding custom/rented gym locations
+    if (!auth.isAdmin && auth.role === "coach") {
+      let coach = await dbGetCoachById(auth.linkedCoachId || body.coachId || "");
+      if (!coach) {
+        const allCoaches = await dbListCoaches();
+        coach = allCoaches.find(
+          (c) => c.email.trim().toLowerCase() === auth.email.toLowerCase()
+        );
+      }
+      if (coach && !isProCoach(coach)) {
+        return NextResponse.json(
+          { error: "Custom/rented gym locations require CheerSphere Pro." },
+          { status: 403 }
+        );
+      }
+    }
 
     if (!name || !street || !city || !state) {
       return NextResponse.json(

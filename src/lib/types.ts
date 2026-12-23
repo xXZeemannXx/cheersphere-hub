@@ -68,6 +68,15 @@ export interface Review {
   date: string;
 }
 
+export type CoachPlanTier = "free" | "pro";
+
+export interface CoachNotificationSettings {
+  bookingConfirmation: boolean;
+  coachAlert: boolean;
+  cancellation: boolean;
+  reminder24h: boolean;
+}
+
 export interface Coach {
   id: string;
   slug: string;
@@ -102,6 +111,14 @@ export interface Coach {
   externalBookingUrl?: string;
   customServices?: Service[];
   reviews: Review[];
+  plan_tier?: CoachPlanTier;
+  pro_override?: boolean;
+  stripe_customer_id?: string | null;
+  stripe_account_id?: string | null;
+  stripe_charges_enabled?: boolean;
+  stripe_payouts_enabled?: boolean;
+  replyToEmail?: string;
+  notificationSettings?: CoachNotificationSettings;
 }
 
 export interface ServiceOption {
@@ -286,7 +303,7 @@ export interface Booking {
   guardianAttested: boolean;
   waiverAcknowledged: boolean;
   status: BookingStatus;
-  paymentStatus: "pay_at_lesson" | "cancelled";
+  paymentStatus: "pay_at_lesson" | "paid" | "refunded" | "cancelled";
   paidDirectly?: boolean;
   nonPaymentFlagged?: boolean;
   nonPaymentNote?: string;
@@ -300,7 +317,7 @@ export interface Booking {
   emailNotificationPreview?: {
     parentSubject: string;
     coachSubject: string;
-    deliveredVia: "resend_live" | "preview_mode";
+    deliveredVia: "resend_live" | "preview_mode" | "pro_required";
   };
   createdAt: string;
 }

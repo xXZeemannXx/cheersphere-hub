@@ -7,6 +7,7 @@ import {
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { verifyExternalIcsUrl } from "@/lib/icsBusy";
+import { isProCoach } from "@/lib/coachTier";
 import { Coach } from "@/lib/types";
 
 function sanitizeCoachForCaller(
@@ -20,8 +21,27 @@ function sanitizeCoachForCaller(
       (coach.email &&
         coach.email.trim().toLowerCase() === auth.email.toLowerCase()));
   if (canSeePrivateSecrets) return coach;
-  const { externalCalendarIcsUrl: _omit, ...publicCoach } = coach;
-  void _omit;
+  const {
+    externalCalendarIcsUrl: _omitIcs,
+    stripe_customer_id: _omitCust,
+    stripe_account_id: _omitAcct,
+    stripe_charges_enabled: _omitCharges,
+    stripe_payouts_enabled: _omitPayouts,
+    replyToEmail: _omitReplyTo,
+    notificationSettings: _omitNotif,
+    plan_tier: _omitTier,
+    pro_override: _omitOverride,
+    ...publicCoach
+  } = coach;
+  void _omitIcs;
+  void _omitCust;
+  void _omitAcct;
+  void _omitCharges;
+  void _omitPayouts;
+  void _omitReplyTo;
+  void _omitNotif;
+  void _omitTier;
+  void _omitOverride;
   return publicCoach;
 }
 
@@ -206,6 +226,36 @@ export async function PATCH(request: NextRequest) {
     const sanitizedPatch: Partial<Coach> = { ...resolvedPatch };
     if (sanitizedPatch.photoUrl === "") {
       sanitizedPatch.photoUrl = undefined;
+    }
+
+    // Prevent non-admins from modifying billing/tier/Stripe fields
+    if (!auth.isAdmin) {
+      delete sanitizedPatch.plan_tier;
+      delete sanitizedPatch.pro_override;
+      delete sanitizedPatch.stripe_customer_id;
+      delete sanitizedPatch.stripe_account_id;
+      delete sanitizedPatch.stripe_charges_enabled;
+      delete sanitizedPatch.stripe_payouts_enabled;
+
+      const PRO_ONLY_KEYS: (keyof Coach)[] = [
+        "schedule",
+        "blockedDates",
+        "externalCalendarIcsUrl",
+        "notificationSettings",
+        "replyToEmail",
+      ];
+      const triesProFeature = PRO_ONLY_KEYS.some(
+        (key) => key in sanitizedPatch && sanitizedPatch[key] !== undefined
+      );
+      if (triesProFeature && !isProCoach(targetCoach)) {
+        return NextResponse.json(
+          {
+            error:
+              "CheerSphere Pro is required for scheduling, calendar sync, and automated email notification controls.",
+          },
+          { status: 403 }
+        );
+      }
     }
 
     // Validate external calendar .ics URL right when saved so coaches get immediate honest feedback

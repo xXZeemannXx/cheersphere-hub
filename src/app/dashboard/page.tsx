@@ -16,6 +16,7 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  CreditCard,
   ExternalLink,
   Flag,
   Globe,
@@ -44,6 +45,7 @@ import {
 import {
   Booking,
   Coach,
+  CoachNotificationSettings,
   CoachScheduleRule,
   CoachSubmission,
   GymLocation,
@@ -65,6 +67,17 @@ import {
 import { formatTime12h, ruleToTime24 } from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
+import {
+  NetPayoutCalculator,
+  ProBillingCard,
+  ProEarlyAccessBanner,
+  ProLockedSection,
+  StripeConnectStatusCard,
+} from "@/components/CoachProWidgets";
+import {
+  DEFAULT_NOTIFICATION_SETTINGS,
+  isProCoach,
+} from "@/lib/coachTier";
 import { GymPicker } from "@/components/GymPicker";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
 import { SegmentedGlide } from "@/components/SegmentedGlide";
@@ -151,8 +164,8 @@ export default function CoachDashboardPage() {
 
   const [viewMode, setViewMode] = useState<"admin" | "coach">("admin");
   const [coachTab, setCoachTab] = useState<
-    "bookings" | "lessons" | "profile" | "availability" | "events"
-  >("bookings");
+    "overview" | "schedule" | "payments" | "notifications"
+  >("overview");
   const [coaches, setCoaches] = useState<Coach[]>(COACHES);
   const [locations, setLocations] = useState<GymLocation[]>(LOCATIONS);
   const [selectedCoachId, setSelectedCoachId] = useState<string>(COACHES[0].id);
@@ -185,16 +198,41 @@ export default function CoachDashboardPage() {
     paymentInstructions: "",
     cancellationPolicy: "",
     leadTimeHours: 12,
+    replyToEmail: "",
+    notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS } as CoachNotificationSettings,
   });
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSavedMsg, setProfileSavedMsg] = useState<string | null>(null);
+  const [savingPayments, setSavingPayments] = useState(false);
+  const [paymentsSavedMsg, setPaymentsSavedMsg] = useState<string | null>(null);
+  const [savingNotifications, setSavingNotifications] = useState(false);
+  const [notificationsSavedMsg, setNotificationsSavedMsg] = useState<
+    string | null
+  >(null);
+  const [notificationsErrorMsg, setNotificationsErrorMsg] = useState<
+    string | null
+  >(null);
+  const [bookingsFilter, setBookingsFilter] = useState<"upcoming" | "past">(
+    "upcoming"
+  );
+  const [refundToastMsg, setRefundToastMsg] = useState<string | null>(null);
+  const [stripeConnectLoading, setStripeConnectLoading] = useState(false);
+  const [stripeConnectMsg, setStripeConnectMsg] = useState<string | null>(null);
+  const [stripeConnectError, setStripeConnectError] = useState<string | null>(
+    null
+  );
+  const [billingPortalLoading, setBillingPortalLoading] = useState(false);
+  const [billingPortalMsg, setBillingPortalMsg] = useState<string | null>(null);
+  const [billingPortalError, setBillingPortalError] = useState<string | null>(
+    null
+  );
   const [expandedBookingActionsId, setExpandedBookingActionsId] = useState<
     string | null
   >(null);
   const [showAddLessonForm, setShowAddLessonForm] = useState(false);
   const [availabilitySubTab, setAvailabilitySubTab] = useState<
-    "weekly" | "timeoff" | "calendar"
+    "weekly" | "timeoff" | "calendar" | "events"
   >("weekly");
   const [showAddTimeBlockForm, setShowAddTimeBlockForm] = useState(false);
   const [openProfileSections, setOpenProfileSections] = useState({
@@ -448,6 +486,11 @@ export default function CoachDashboardPage() {
       paymentInstructions: activeCoach.paymentInstructions || "",
       cancellationPolicy: activeCoach.cancellationPolicy || "",
       leadTimeHours: activeCoach.leadTimeHours ?? 12,
+      replyToEmail: activeCoach.replyToEmail || activeCoach.email || "",
+      notificationSettings: {
+        ...DEFAULT_NOTIFICATION_SETTINGS,
+        ...(activeCoach.notificationSettings || {}),
+      },
     });
     setExternalIcsInput(activeCoach.externalCalendarIcsUrl || "");
     try {
@@ -465,6 +508,14 @@ export default function CoachDashboardPage() {
     setEditingLessonId(null);
     setScheduleErrorMsg(null);
     setProfileSavedMsg(null);
+    setPaymentsSavedMsg(null);
+    setNotificationsSavedMsg(null);
+    setNotificationsErrorMsg(null);
+    setRefundToastMsg(null);
+    setStripeConnectMsg(null);
+    setStripeConnectError(null);
+    setBillingPortalMsg(null);
+    setBillingPortalError(null);
     setScheduleSavedMsg(null);
     setExternalIcsSavedMsg(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -625,12 +676,137 @@ export default function CoachDashboardPage() {
           prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
         );
         setProfileSavedMsg(
-          "Saved! Parent confirmation emails and booking pages now use your updated details."
+          "Saved! Your public coach profile and booking rules are updated."
         );
       }
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  async function handleSavePaymentInstructions() {
+    setSavingPayments(true);
+    setPaymentsSavedMsg(null);
+    try {
+      const res = await authFetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          paymentMethods: profileForm.paymentMethods,
+          paymentInstructions: profileForm.paymentInstructions.trim(),
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setCoaches((prev) =>
+          prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+        );
+        setPaymentsSavedMsg(
+          "Saved! Direct payment instructions are updated for future bookings."
+        );
+      }
+    } finally {
+      setSavingPayments(false);
+    }
+  }
+
+  async function handleSaveNotificationSettings() {
+    setSavingNotifications(true);
+    setNotificationsSavedMsg(null);
+    setNotificationsErrorMsg(null);
+    try {
+      const res = await authFetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          replyToEmail: profileForm.replyToEmail.trim() || activeCoach.email,
+          notificationSettings: profileForm.notificationSettings,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNotificationsErrorMsg(
+          data.error || "Could not save notification preferences."
+        );
+        return;
+      }
+      setCoaches((prev) =>
+        prev.map((c) => (c.id === activeCoach.id ? data.coach : c))
+      );
+      setNotificationsSavedMsg(
+        "Saved! Automated booking email preferences updated."
+      );
+    } finally {
+      setSavingNotifications(false);
+    }
+  }
+
+  async function handleStripeConnectOnboarding() {
+    setStripeConnectLoading(true);
+    setStripeConnectMsg(null);
+    setStripeConnectError(null);
+    try {
+      const res = await authFetch("/api/stripe/connect/onboarding", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coachId: activeCoach.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStripeConnectError(
+          data.error || "Could not start Stripe Connect setup."
+        );
+        return;
+      }
+      setStripeConnectMsg(
+        data.message || "Stripe Connect coming soon — pilot setup in progress."
+      );
+    } catch {
+      setStripeConnectError("Network error contacting Stripe Connect stub.");
+    } finally {
+      setStripeConnectLoading(false);
+    }
+  }
+
+  async function handleOpenBillingPortal() {
+    setBillingPortalLoading(true);
+    setBillingPortalMsg(null);
+    setBillingPortalError(null);
+    try {
+      const res = await authFetch("/api/stripe/billing/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coachId: activeCoach.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setBillingPortalError(
+          data.error || "Could not open Stripe Billing Portal."
+        );
+        return;
+      }
+      setBillingPortalMsg(
+        data.message ||
+          "Stripe Billing Portal coming soon — subscription management is being wired up."
+      );
+    } catch {
+      setBillingPortalError("Network error contacting billing portal stub.");
+    } finally {
+      setBillingPortalLoading(false);
+    }
+  }
+
+  function handleRefundStub(athleteName: string) {
+    setRefundToastMsg(
+      `Stripe refunds coming soon — refund for ${athleteName} will process automatically once Stripe Connect is active.`
+    );
+    setTimeout(() => {
+      setRefundToastMsg((curr) =>
+        curr && curr.includes(athleteName) ? null : curr
+      );
+    }, 6000);
   }
 
   async function handleAddScheduleRule(e: React.FormEvent) {
@@ -1594,7 +1770,8 @@ export default function CoachDashboardPage() {
                 type="button"
                 onClick={() => {
                   setViewMode("coach");
-                  setCoachTab("events");
+                  setCoachTab("schedule");
+                  setAvailabilitySubTab("events");
                 }}
                 className="text-xs font-semibold text-brand-600 hover:underline shrink-0 self-start sm:self-auto"
               >
@@ -1717,73 +1894,108 @@ export default function CoachDashboardPage() {
       )}
 
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
-      {effectiveViewMode === "coach" && (
+      {effectiveViewMode === "coach" && (() => {
+        const coachIsPro = isProCoach(activeCoach);
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const upcomingBookings = coachBookings.filter(
+          (b) => b.status === "confirmed" && b.date >= todayIso
+        );
+        const pastBookings = coachBookings.filter(
+          (b) => b.status === "cancelled" || b.date < todayIso
+        );
+        const visibleBookings =
+          bookingsFilter === "upcoming" ? upcomingBookings : pastBookings;
+
+        const renderPaymentBadge = (b: Booking) => {
+          if (b.paymentStatus === "refunded") {
+            return (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-50 text-purple-700 border border-purple-200 whitespace-nowrap">
+                Refunded
+              </span>
+            );
+          }
+          if (b.paidDirectly || b.paymentStatus === "paid") {
+            return (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                Paid
+              </span>
+            );
+          }
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+              Direct Pay
+            </span>
+          );
+        };
+
+        return (
         <div className="space-y-4 sm:space-y-5 animate-page-flow">
-          {/* Coach Hub Sub-Navigation — directly under header for immediate access */}
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+          {/* Responsive 4-Tab Bar — horizontally scrollable pill bar on mobile (<768px) */}
+          <div
+            role="tablist"
+            aria-label="Coach Hub sections"
+            className="flex flex-nowrap overflow-x-auto gap-2 pb-1 -mx-1 px-1 md:overflow-visible md:flex-wrap md:mx-0 md:px-0 md:pb-0"
+          >
             <button
               type="button"
-              onClick={() => setCoachTab("bookings")}
-              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
-                coachTab === "bookings"
+              role="tab"
+              aria-selected={coachTab === "overview"}
+              onClick={() => setCoachTab("overview")}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "overview"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
               <Calendar className="w-4 h-4 shrink-0" />
-              <span>Bookings ({coachBookings.length})</span>
+              <span>Overview / Bookings</span>
             </button>
             <button
               type="button"
-              onClick={() => setCoachTab("lessons")}
-              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
-                coachTab === "lessons"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <Tag className="w-4 h-4 shrink-0" />
-              <span>Lessons ({activeCoachServices.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setCoachTab("availability")}
-              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
-                coachTab === "availability"
+              role="tab"
+              aria-selected={coachTab === "schedule"}
+              onClick={() => setCoachTab("schedule")}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "schedule"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
               <CalendarClock className="w-4 h-4 shrink-0" />
-              <span>Availability ({activeCoach.schedule?.length || 0})</span>
+              <span>Schedule &amp; Calendar</span>
+              {!coachIsPro && <Lock className="w-3.5 h-3.5 opacity-70 shrink-0" />}
             </button>
             <button
               type="button"
-              onClick={() => setCoachTab("events")}
-              className={`inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
-                coachTab === "events"
+              role="tab"
+              aria-selected={coachTab === "payments"}
+              onClick={() => setCoachTab("payments")}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "payments"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
-              <Sparkles className="w-4 h-4 shrink-0" />
-              <span>Pop-Up Events</span>
+              <CreditCard className="w-4 h-4 shrink-0" />
+              <span>Payments &amp; Payouts</span>
             </button>
             <button
               type="button"
-              onClick={() => setCoachTab("profile")}
-              className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center sm:justify-start gap-1.5 px-3 py-2.5 sm:px-4 rounded-xl text-xs sm:text-sm font-semibold transition-all border whitespace-nowrap ${
-                coachTab === "profile"
+              role="tab"
+              aria-selected={coachTab === "notifications"}
+              onClick={() => setCoachTab("notifications")}
+              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+                coachTab === "notifications"
                   ? "bg-brand-600 text-white border-brand-600 shadow-sm"
                   : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
               }`}
             >
               <Settings2 className="w-4 h-4 shrink-0" />
-              <span>Profile &amp; settings</span>
+              <span>Notifications &amp; Billing</span>
             </button>
           </div>
 
-          {/* Compact Coach Utility Bar (Admin Switcher + Copy Profile Link + Install) */}
+          {/* Compact Coach Utility Bar (Admin Switcher + Tier Badge + Copy Profile Link + Install) */}
           <div className="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0">
               {isAdmin ? (
@@ -1810,13 +2022,28 @@ export default function CoachDashboardPage() {
                   </span>
                 </>
               )}
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  coachIsPro
+                    ? activeCoach.pro_override
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-brand-50 text-brand-700 border-brand-200"
+                    : "bg-slate-100 text-slate-600 border-slate-200"
+                }`}
+              >
+                {coachIsPro
+                  ? activeCoach.pro_override
+                    ? "Pro Pilot"
+                    : "Pro"
+                  : "Free"}
+              </span>
             </div>
 
             <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleCopyBioLink}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
+                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
               >
                 {copiedLink ? (
                   <>
@@ -1834,492 +2061,617 @@ export default function CoachDashboardPage() {
             </div>
           </div>
 
-          {/* ---- TAB 1: SCHEDULE & BOOKINGS ---- */}
-          {coachTab === "bookings" && (
+          {/* ---- TAB 1: OVERVIEW / BOOKINGS ---- */}
+          {coachTab === "overview" && (
             <div className="space-y-4">
-              {/* Upcoming Bookings FIRST — grouped by date + clinic */}
-              <div
-                ref={scheduleSectionRef}
-                className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden scroll-mt-20"
-              >
-                <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                  <h2 className="font-display font-bold text-base text-slate-900">
-                    Upcoming bookings ({coachBookings.length})
-                  </h2>
-                  <Link
-                    href={`/coaches/${activeCoach.slug}`}
-                    className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
-                  >
-                    Public profile →
-                  </Link>
-                </div>
+              {!coachIsPro ? (
+                <>
+                  <ProEarlyAccessBanner
+                    coachName={activeCoach.name}
+                    coachEmail={activeCoach.email}
+                  />
 
-                {coachBookings.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-slate-500">
-                    No lessons booked for {activeCoach.name} yet.
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-display font-bold text-base sm:text-lg text-slate-900">
+                          Basic Profile Stats
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Your public CheerSphere coach profile is live for
+                          parents to view.
+                        </p>
+                      </div>
+                      <Link
+                        href={`/coaches/${activeCoach.slug}`}
+                        className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
+                      >
+                        View public profile →
+                      </Link>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Profile Status
+                        </p>
+                        <p className="font-display font-extrabold text-xl text-emerald-700 mt-1">
+                          Active (Free)
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {activeCoach.city}, {activeCoach.state}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Lessons Listed
+                        </p>
+                        <p className="font-display font-extrabold text-xl text-slate-900 mt-1 tabular-nums">
+                          {activeCoachServices.length}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setCoachTab("payments")}
+                          className="text-xs font-semibold text-brand-600 hover:underline mt-0.5"
+                        >
+                          Manage rates →
+                        </button>
+                      </div>
+                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Payment Methods
+                        </p>
+                        <p className="font-display font-extrabold text-xl text-slate-900 mt-1 tabular-nums">
+                          {activeCoach.paymentMethods?.length || 0}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5 truncate">
+                          {(activeCoach.paymentMethods || []).join(", ") ||
+                            "Add Venmo / Zelle"}
+                        </p>
+                      </div>
+                    </div>
                   </div>
-                ) : (
-                  (() => {
-                    const popupTitleById = new Map(
-                      popupEvents.map((ev) => [ev.id, ev.title])
-                    );
-                    const dateGroups: {
-                      date: string;
-                      subGroups: {
-                        key: string;
-                        label: string;
-                        isClinic: boolean;
-                        items: Booking[];
-                      }[];
-                    }[] = [];
+                </>
+              ) : (
+                <>
+                  {refundToastMsg && (
+                    <div className="rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 text-xs sm:text-sm font-semibold text-brand-900 flex items-center justify-between gap-2 shadow-sm">
+                      <span>{refundToastMsg}</span>
+                      <button
+                        type="button"
+                        onClick={() => setRefundToastMsg(null)}
+                        className="text-brand-700 hover:text-brand-950 p-1 shrink-0"
+                        aria-label="Dismiss refund notice"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
 
-                    for (const b of coachBookings) {
-                      let dGroup = dateGroups.find((g) => g.date === b.date);
-                      if (!dGroup) {
-                        dGroup = { date: b.date, subGroups: [] };
-                        dateGroups.push(dGroup);
-                      }
-                      const subKey = b.eventId || "__regular__";
-                      const clinicTitle = b.eventId
-                        ? popupTitleById.get(b.eventId) ||
-                          b.locationName ||
-                          "Pop-Up Clinic"
-                        : "Regular lessons";
-                      let sub = dGroup.subGroups.find((s) => s.key === subKey);
-                      if (!sub) {
-                        sub = {
-                          key: subKey,
-                          label: clinicTitle,
-                          isClinic: Boolean(b.eventId),
-                          items: [],
-                        };
-                        dGroup.subGroups.push(sub);
-                      }
-                      sub.items.push(b);
-                    }
+                  {/* Pro KPI Summary Strip */}
+                  <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+                    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
+                          Sessions
+                        </span>
+                        <Calendar className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                      </div>
+                      <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
+                        {coachStats.confirmedCount}
+                      </p>
+                      <p className="text-[10px] sm:text-xs text-slate-500 truncate">
+                        {coachStats.totalHours}h booked
+                      </p>
+                    </div>
 
-                    return (
-                      <div className="divide-y divide-slate-200/80">
-                        {dateGroups.map((dg) => {
-                          const [y, m, d] = dg.date.split("-").map(Number);
-                          const dateHeading = new Date(
-                            y,
-                            (m || 1) - 1,
-                            d || 1
-                          ).toLocaleDateString("en-US", {
-                            weekday: "long",
-                            month: "short",
-                            day: "numeric",
-                          });
+                    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
+                          Direct Pay
+                        </span>
+                        <Wallet className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                      </div>
+                      <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
+                        {formatPrice(coachStats.dueAtLessonCents)}
+                      </p>
+                      <p className="text-[10px] sm:text-xs text-slate-500 truncate">
+                        Due at lesson
+                      </p>
+                    </div>
 
-                          return (
-                            <div key={dg.date}>
-                              <div className="px-4 sm:px-6 py-2 bg-slate-50/90 border-b border-slate-100">
-                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                                  {dateHeading}
-                                </p>
-                              </div>
+                    <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
+                          Paid
+                        </span>
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      </div>
+                      <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
+                        {formatPrice(coachStats.paidDirectlyCents)}
+                      </p>
+                      <p className="text-[10px] sm:text-xs text-slate-500 truncate">
+                        Collected
+                      </p>
+                    </div>
+                  </div>
 
-                              {dg.subGroups.map((sg) => (
-                                <div key={`${dg.date}_${sg.key}`}>
-                                  <div className="px-4 sm:px-6 py-1.5 bg-white border-b border-slate-100 flex items-center gap-1.5">
-                                    {sg.isClinic ? (
-                                      <Sparkles className="w-3 h-3 text-brand-600 shrink-0" />
-                                    ) : (
-                                      <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
-                                    )}
-                                    <span
-                                      className={`text-xs font-bold ${
-                                        sg.isClinic
-                                          ? "text-brand-800"
-                                          : "text-slate-600"
-                                      }`}
-                                    >
-                                      {sg.label}
-                                    </span>
-                                    <span className="text-[11px] text-slate-400 font-semibold">
-                                      ({sg.items.length})
-                                    </span>
-                                  </div>
+                  {/* Bookings Container (Upcoming / Past Toggle + Desktop Table + Mobile Cards) */}
+                  <div
+                    ref={scheduleSectionRef}
+                    className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden scroll-mt-20"
+                  >
+                    <div className="px-4 sm:px-6 py-3.5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <h2 className="font-display font-bold text-base text-slate-900">
+                          Bookings
+                        </h2>
+                        <SegmentedGlide
+                          size="sm"
+                          value={bookingsFilter}
+                          onChange={setBookingsFilter}
+                          options={[
+                            {
+                              value: "upcoming",
+                              label: (
+                                <span>Upcoming ({upcomingBookings.length})</span>
+                              ),
+                            },
+                            {
+                              value: "past",
+                              label: <span>Past ({pastBookings.length})</span>,
+                            },
+                          ]}
+                        />
+                      </div>
+                      <Link
+                        href={`/coaches/${activeCoach.slug}`}
+                        className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
+                      >
+                        Public profile →
+                      </Link>
+                    </div>
 
-                                  <div className="divide-y divide-slate-100">
-                                    {sg.items.map((b) => {
-                                      const actionsOpen =
-                                        expandedBookingActionsId === b.id ||
-                                        reschedulingBookingId === b.id;
-
-                                      return (
-                                        <div key={b.id} className="px-4 sm:px-6 py-3 space-y-2 hover:bg-slate-50/50">
-                                          {b.priorUnpaidFlags &&
-                                          b.priorUnpaidFlags > 0 ? (
-                                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-semibold">
-                                              <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
-                                              {b.priorUnpaidFlags} prior unpaid
-                                              flag
-                                              {b.priorUnpaidFlags > 1 ? "s" : ""}{" "}
-                                              for {b.contactEmail}
-                                            </div>
-                                          ) : null}
-
-                                          {/* Row 1: Time + Status + Price */}
-                                          <div className="flex items-center justify-between gap-2">
-                                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                                              <span className="text-xs sm:text-sm font-extrabold text-slate-900 tabular-nums">
-                                                {formatTime12h(b.startTime)} –{" "}
-                                                {formatTime12h(b.endTime)}
-                                              </span>
-                                              {b.status === "cancelled" ? (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700">
-                                                  Cancelled
-                                                </span>
-                                              ) : b.paidDirectly ? (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700">
-                                                  Paid ✓
-                                                </span>
-                                              ) : null}
-                                              {b.nonPaymentFlagged && (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
-                                                  Flagged
-                                                </span>
-                                              )}
-                                            </div>
-                                            <span className="font-display font-extrabold text-sm sm:text-base text-slate-900 tabular-nums shrink-0">
-                                              {formatPrice(b.priceCents)}
-                                            </span>
+                    {visibleBookings.length === 0 ? (
+                      <div className="p-8 text-center text-sm text-slate-500">
+                        No {bookingsFilter} bookings for {activeCoach.name} yet.
+                      </div>
+                    ) : (
+                      <>
+                        {/* Desktop Scannable Table View (md+) */}
+                        <div className="hidden md:block overflow-x-auto">
+                          <table className="w-full text-left border-collapse">
+                            <thead>
+                              <tr className="bg-slate-50 border-b border-slate-200/80 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                <th className="px-5 py-3">Date &amp; Time</th>
+                                <th className="px-5 py-3">Athlete &amp; Lesson</th>
+                                <th className="px-5 py-3">Payment</th>
+                                <th className="px-5 py-3 text-right">Amount</th>
+                                <th className="px-5 py-3 text-right">Actions</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-sm">
+                              {visibleBookings.map((b) => {
+                                const isPaid =
+                                  Boolean(b.paidDirectly) ||
+                                  b.paymentStatus === "paid";
+                                const isRescheduling =
+                                  reschedulingBookingId === b.id;
+                                return (
+                                  <tr
+                                    key={b.id}
+                                    className="align-top hover:bg-slate-50/60"
+                                  >
+                                    <td className="px-5 py-3.5 whitespace-nowrap">
+                                      <p className="text-xs font-extrabold text-slate-900 tabular-nums">
+                                        {b.date}
+                                      </p>
+                                      <p className="text-xs text-slate-600 tabular-nums">
+                                        {formatTime12h(b.startTime)}–
+                                        {formatTime12h(b.endTime)}
+                                      </p>
+                                      {b.status === "cancelled" && (
+                                        <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700">
+                                          Cancelled
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="px-5 py-3.5">
+                                      <p className="font-bold text-slate-900 text-sm">
+                                        {b.athleteName}{" "}
+                                        <span className="text-xs font-medium text-slate-500">
+                                          (Age {b.athleteAge} · {b.athleteLevel})
+                                        </span>
+                                      </p>
+                                      <p className="text-xs text-slate-600">
+                                        {b.serviceTitle} ({b.durationMinutes}m) ·{" "}
+                                        {b.locationName}
+                                      </p>
+                                      <p className="text-[11px] text-slate-500 mt-0.5">
+                                        <a
+                                          href={`mailto:${b.contactEmail}`}
+                                          className="text-brand-700 hover:underline"
+                                        >
+                                          {b.contactEmail}
+                                        </a>
+                                        {b.contactPhone
+                                          ? ` · ${b.contactPhone}`
+                                          : ""}{" "}
+                                        · #{b.confirmationCode}
+                                      </p>
+                                      {b.priorUnpaidFlags &&
+                                      b.priorUnpaidFlags > 0 ? (
+                                        <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-semibold">
+                                          <AlertTriangle className="w-3 h-3 text-amber-600" />
+                                          {b.priorUnpaidFlags} prior unpaid flag
+                                          {b.priorUnpaidFlags > 1 ? "s" : ""}
+                                        </span>
+                                      ) : null}
+                                      {isRescheduling && (
+                                        <div className="mt-2.5 rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2 max-w-md">
+                                          <p className="text-xs font-bold text-brand-900">
+                                            Reschedule {b.athleteName}
+                                          </p>
+                                          <div className="grid grid-cols-2 gap-2">
+                                            <input
+                                              type="date"
+                                              value={rescheduleDate}
+                                              onChange={(e) =>
+                                                setRescheduleDate(e.target.value)
+                                              }
+                                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                            />
+                                            <input
+                                              type="time"
+                                              step={60}
+                                              value={rescheduleTime}
+                                              onChange={(e) =>
+                                                setRescheduleTime(e.target.value)
+                                              }
+                                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
+                                            />
                                           </div>
-
-                                          {/* Row 2: Athlete + Lesson */}
-                                          <div className="space-y-0.5">
-                                            <p className="font-display font-bold text-sm text-slate-900 leading-snug">
-                                              {b.athleteName}{" "}
-                                              <span className="text-slate-500 font-medium text-xs">
-                                                (Age {b.athleteAge} ·{" "}
-                                                {b.athleteLevel})
-                                              </span>
-                                            </p>
-                                            <p className="text-xs text-slate-600 font-medium">
-                                              {b.serviceTitle} ({b.durationMinutes}
-                                              m) · {b.locationName}
-                                            </p>
-                                            {b.notes && (
-                                              <p className="text-[11px] text-slate-500 italic">
-                                                Goal: &ldquo;{b.notes}&rdquo;
-                                              </p>
-                                            )}
-                                          </div>
-
-                                          {/* Row 3: Primary Mark Paid + Expandable Booking Actions */}
-                                          <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                                            {b.status === "confirmed" && (
-                                              <button
-                                                type="button"
-                                                onClick={() =>
-                                                  handleTogglePaid(b.id)
-                                                }
-                                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                                                  b.paidDirectly
-                                                    ? "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                                                    : "bg-brand-600 border-brand-600 text-white hover:bg-brand-700 shadow-xs"
-                                                }`}
-                                              >
-                                                <Check className="w-3.5 h-3.5" />
-                                                {b.paidDirectly
-                                                  ? "Paid ✓"
-                                                  : "Mark paid"}
-                                              </button>
-                                            )}
+                                          <div className="flex items-center gap-2">
+                                            <button
+                                              type="button"
+                                              disabled={savingReschedule}
+                                              onClick={() =>
+                                                handleRescheduleBooking(b.id)
+                                              }
+                                              className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
+                                            >
+                                              {savingReschedule
+                                                ? "Saving..."
+                                                : "Save"}
+                                            </button>
                                             <button
                                               type="button"
                                               onClick={() =>
-                                                setExpandedBookingActionsId(
-                                                  actionsOpen ? null : b.id
-                                                )
+                                                setReschedulingBookingId(null)
                                               }
-                                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors"
+                                              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
                                             >
-                                              Booking actions
-                                              {actionsOpen ? (
-                                                <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-                                              ) : (
-                                                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                                              )}
+                                              Cancel
                                             </button>
                                           </div>
-
-                                          {/* Expanded Booking Actions & Parent Contact Drawer */}
-                                          {actionsOpen && (
-                                            <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
-                                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-                                                <a
-                                                  href={`mailto:${b.contactEmail}`}
-                                                  className="inline-flex items-center gap-1 text-brand-700 hover:underline font-medium"
-                                                >
-                                                  <Mail className="w-3.5 h-3.5 shrink-0" />
-                                                  {b.contactEmail}
-                                                </a>
-                                                {b.contactPhone && (
-                                                  <a
-                                                    href={`tel:${b.contactPhone}`}
-                                                    className="inline-flex items-center gap-1 text-brand-700 hover:underline font-medium"
-                                                  >
-                                                    <Phone className="w-3.5 h-3.5 shrink-0" />
-                                                    {b.contactPhone}
-                                                  </a>
-                                                )}
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    setCodeHelpBookingId(
-                                                      codeHelpBookingId === b.id
-                                                        ? null
-                                                        : b.id
-                                                    )
-                                                  }
-                                                  className="inline-flex items-center gap-0.5 font-mono text-[11px] text-slate-500 hover:text-brand-600"
-                                                  aria-label="What is this confirmation code?"
-                                                >
-                                                  #{b.confirmationCode}
-                                                  <HelpCircle className="w-3 h-3" />
-                                                </button>
-                                              </div>
-
-                                              {codeHelpBookingId === b.id && (
-                                                <div className="rounded-lg bg-brand-50/80 border border-brand-200 px-2.5 py-1.5 text-[11px] text-brand-950 flex items-start justify-between gap-2">
-                                                  <span>
-                                                    <strong>
-                                                      Confirmation Code (#
-                                                      {b.confirmationCode}):
-                                                    </strong>{" "}
-                                                    Unique booking reference sent
-                                                    to the parent for{" "}
-                                                    <strong>
-                                                      Manage Booking
-                                                    </strong>
-                                                    .
-                                                  </span>
-                                                  <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                      setCodeHelpBookingId(null)
-                                                    }
-                                                    className="text-[10px] font-bold text-brand-700 hover:underline shrink-0"
-                                                  >
-                                                    Got it
-                                                  </button>
-                                                </div>
-                                              )}
-
-                                              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70">
-                                                {b.status === "confirmed" && (
-                                                  <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                      setReschedulingBookingId(
-                                                        reschedulingBookingId ===
-                                                          b.id
-                                                          ? null
-                                                          : b.id
-                                                      );
-                                                      setRescheduleDate(b.date);
-                                                      setRescheduleTime(
-                                                        b.startTime
-                                                      );
-                                                    }}
-                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-brand-200 bg-white text-brand-700 hover:bg-brand-50"
-                                                  >
-                                                    <Clock className="w-3.5 h-3.5" />
-                                                    Move time
-                                                  </button>
-                                                )}
-                                                <button
-                                                  type="button"
-                                                  onClick={() =>
-                                                    handleToggleFlag(b.id)
-                                                  }
-                                                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                                                    b.nonPaymentFlagged
-                                                      ? "bg-red-50 border-red-300 text-red-700"
-                                                      : "bg-white border-slate-200 text-slate-600 hover:border-red-300 hover:text-red-700"
-                                                  }`}
-                                                >
-                                                  <Flag className="w-3.5 h-3.5" />
-                                                  {b.nonPaymentFlagged
-                                                    ? "Flagged unpaid"
-                                                    : "Flag unpaid"}
-                                                </button>
-                                                {b.status === "confirmed" && (
-                                                  <HoldToConfirmButton
-                                                    label="Cancel booking"
-                                                    holdingLabel="Hold..."
-                                                    ariaLabel={`Hold to cancel ${b.athleteName}'s lesson`}
-                                                    onConfirm={() =>
-                                                      handleCancelBooking(b.id)
-                                                    }
-                                                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
-                                                  />
-                                                )}
-                                              </div>
-
-                                              {reschedulingBookingId === b.id && (
-                                                <div className="rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2.5">
-                                                  <p className="text-xs font-bold text-brand-900">
-                                                    Move {b.athleteName}&apos;s
-                                                    Reservation (frees old slot
-                                                    automatically)
-                                                  </p>
-                                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                    <div>
-                                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                                        New Date
-                                                      </label>
-                                                      <input
-                                                        type="date"
-                                                        value={rescheduleDate}
-                                                        onChange={(e) =>
-                                                          setRescheduleDate(
-                                                            e.target.value
-                                                          )
-                                                        }
-                                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                                                      />
-                                                    </div>
-                                                    <div>
-                                                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                                        New Start Time
-                                                      </label>
-                                                      <input
-                                                        type="time"
-                                                        step={60}
-                                                        value={rescheduleTime}
-                                                        onChange={(e) =>
-                                                          setRescheduleTime(
-                                                            e.target.value
-                                                          )
-                                                        }
-                                                        className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs"
-                                                      />
-                                                    </div>
-                                                  </div>
-                                                  <div className="flex items-center gap-2">
-                                                    <button
-                                                      type="button"
-                                                      disabled={savingReschedule}
-                                                      onClick={() =>
-                                                        handleRescheduleBooking(
-                                                          b.id
-                                                        )
-                                                      }
-                                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
-                                                    >
-                                                      <Save className="w-3.5 h-3.5" />
-                                                      {savingReschedule
-                                                        ? "Moving..."
-                                                        : "Save New Time"}
-                                                    </button>
-                                                    <button
-                                                      type="button"
-                                                      onClick={() =>
-                                                        setReschedulingBookingId(
-                                                          null
-                                                        )
-                                                      }
-                                                      className="px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-                                                    >
-                                                      Discard
-                                                    </button>
-                                                  </div>
-                                                </div>
-                                              )}
-                                            </div>
-                                          )}
                                         </div>
-                                      );
-                                    })}
+                                      )}
+                                    </td>
+                                    <td className="px-5 py-3.5 whitespace-nowrap">
+                                      <div className="flex flex-col items-start gap-1">
+                                        {renderPaymentBadge(b)}
+                                        {b.nonPaymentFlagged && (
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                            Flagged
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right whitespace-nowrap font-display font-extrabold text-slate-900 tabular-nums">
+                                      {formatPrice(b.priceCents)}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                      <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                                        {b.status === "confirmed" && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleTogglePaid(b.id)}
+                                            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
+                                              isPaid
+                                                ? "bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                                                : "bg-brand-600 border-brand-600 text-white hover:bg-brand-700"
+                                            }`}
+                                          >
+                                            {isPaid ? "Paid ✓" : "Mark paid"}
+                                          </button>
+                                        )}
+                                        {isPaid && b.paymentStatus !== "refunded" && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleRefundStub(b.athleteName)
+                                            }
+                                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors"
+                                          >
+                                            Refund
+                                          </button>
+                                        )}
+                                        {b.status === "confirmed" && (
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setReschedulingBookingId(
+                                                isRescheduling ? null : b.id
+                                              );
+                                              setRescheduleDate(b.date);
+                                              setRescheduleTime(b.startTime);
+                                            }}
+                                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                                          >
+                                            Reschedule
+                                          </button>
+                                        )}
+                                        {b.status === "confirmed" && (
+                                          <HoldToConfirmButton
+                                            label="Cancel"
+                                            holdingLabel="Hold..."
+                                            ariaLabel={`Hold to cancel ${b.athleteName}'s lesson`}
+                                            onConfirm={() =>
+                                              handleCancelBooking(b.id)
+                                            }
+                                            className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-red-600 border border-transparent hover:border-red-200 hover:bg-red-50"
+                                          />
+                                        )}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Mobile Stacked Cards (<768px — zero horizontal scroll) */}
+                        <div className="md:hidden divide-y divide-slate-100">
+                          {visibleBookings.map((b) => {
+                            const isPaid =
+                              Boolean(b.paidDirectly) ||
+                              b.paymentStatus === "paid";
+                            const actionsOpen =
+                              expandedBookingActionsId === b.id ||
+                              reschedulingBookingId === b.id;
+
+                            return (
+                              <div key={b.id} className="p-4 space-y-2.5">
+                                {b.priorUnpaidFlags && b.priorUnpaidFlags > 0 ? (
+                                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-semibold">
+                                    <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                                    {b.priorUnpaidFlags} prior unpaid flag
+                                    {b.priorUnpaidFlags > 1 ? "s" : ""} for{" "}
+                                    {b.contactEmail}
                                   </div>
+                                ) : null}
+
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                                    <span className="text-xs font-extrabold text-slate-900 tabular-nums">
+                                      {b.date} · {formatTime12h(b.startTime)}–
+                                      {formatTime12h(b.endTime)}
+                                    </span>
+                                    {renderPaymentBadge(b)}
+                                    {b.status === "cancelled" && (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700">
+                                        Cancelled
+                                      </span>
+                                    )}
+                                    {b.nonPaymentFlagged && (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                                        Flagged
+                                      </span>
+                                    )}
+                                  </div>
+                                  <span className="font-display font-extrabold text-base text-slate-900 tabular-nums shrink-0">
+                                    {formatPrice(b.priceCents)}
+                                  </span>
                                 </div>
-                              ))}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()
-                )}
-              </div>
 
-              {/* Compact Financial Summary Strip (Below Upcoming Bookings) */}
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
-                      Sessions
-                    </span>
-                    <Calendar className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                                <div className="space-y-0.5">
+                                  <p className="font-display font-bold text-sm text-slate-900 leading-snug">
+                                    {b.athleteName}{" "}
+                                    <span className="text-slate-500 font-medium text-xs">
+                                      (Age {b.athleteAge} · {b.athleteLevel})
+                                    </span>
+                                  </p>
+                                  <p className="text-xs text-slate-600 font-medium">
+                                    {b.serviceTitle} ({b.durationMinutes}m) ·{" "}
+                                    {b.locationName}
+                                  </p>
+                                  {b.notes && (
+                                    <p className="text-[11px] text-slate-500 italic">
+                                      Goal: &ldquo;{b.notes}&rdquo;
+                                    </p>
+                                  )}
+                                </div>
+
+                                <div className="flex flex-col gap-2 pt-1">
+                                  {b.status === "confirmed" && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleTogglePaid(b.id)}
+                                      className={`w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold border transition-colors ${
+                                        isPaid
+                                          ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                          : "bg-brand-600 border-brand-600 text-white"
+                                      }`}
+                                    >
+                                      <Check className="w-4 h-4" />
+                                      {isPaid ? "Paid ✓" : "Mark paid"}
+                                    </button>
+                                  )}
+                                  {isPaid && b.paymentStatus !== "refunded" && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRefundStub(b.athleteName)
+                                      }
+                                      className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-bold border border-purple-200 bg-purple-50 text-purple-700"
+                                    >
+                                      Refund
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedBookingActionsId(
+                                        actionsOpen ? null : b.id
+                                      )
+                                    }
+                                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 bg-white text-slate-700"
+                                  >
+                                    Booking actions
+                                    {actionsOpen ? (
+                                      <ChevronUp className="w-4 h-4 text-slate-400" />
+                                    ) : (
+                                      <ChevronDown className="w-4 h-4 text-slate-400" />
+                                    )}
+                                  </button>
+                                </div>
+
+                                {actionsOpen && (
+                                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                                      <a
+                                        href={`mailto:${b.contactEmail}`}
+                                        className="inline-flex items-center gap-1 text-brand-700 hover:underline font-medium"
+                                      >
+                                        <Mail className="w-3.5 h-3.5 shrink-0" />
+                                        {b.contactEmail}
+                                      </a>
+                                      {b.contactPhone && (
+                                        <a
+                                          href={`tel:${b.contactPhone}`}
+                                          className="inline-flex items-center gap-1 text-brand-700 hover:underline font-medium"
+                                        >
+                                          <Phone className="w-3.5 h-3.5 shrink-0" />
+                                          {b.contactPhone}
+                                        </a>
+                                      )}
+                                      <span className="font-mono text-[11px] text-slate-500">
+                                        #{b.confirmationCode}
+                                      </span>
+                                    </div>
+
+                                    <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/70">
+                                      {b.status === "confirmed" && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setReschedulingBookingId(
+                                              reschedulingBookingId === b.id
+                                                ? null
+                                                : b.id
+                                            );
+                                            setRescheduleDate(b.date);
+                                            setRescheduleTime(b.startTime);
+                                          }}
+                                          className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-brand-200 bg-white text-brand-700"
+                                        >
+                                          <Clock className="w-3.5 h-3.5" />
+                                          Reschedule
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleFlag(b.id)}
+                                        className={`w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border ${
+                                          b.nonPaymentFlagged
+                                            ? "bg-red-50 border-red-300 text-red-700"
+                                            : "bg-white border-slate-200 text-slate-600"
+                                        }`}
+                                      >
+                                        <Flag className="w-3.5 h-3.5" />
+                                        {b.nonPaymentFlagged
+                                          ? "Flagged unpaid"
+                                          : "Flag unpaid"}
+                                      </button>
+                                      {b.status === "confirmed" && (
+                                        <HoldToConfirmButton
+                                          label="Cancel"
+                                          holdingLabel="Hold to cancel..."
+                                          ariaLabel={`Hold to cancel ${b.athleteName}'s lesson`}
+                                          onConfirm={() =>
+                                            handleCancelBooking(b.id)
+                                          }
+                                          className="w-full min-h-[44px] inline-flex items-center justify-center px-3 py-2 rounded-xl text-xs font-bold text-red-600 bg-white border border-red-200 hover:bg-red-50"
+                                        />
+                                      )}
+                                    </div>
+
+                                    {reschedulingBookingId === b.id && (
+                                      <div className="rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2.5">
+                                        <p className="text-xs font-bold text-brand-900">
+                                          Reschedule {b.athleteName}
+                                        </p>
+                                        <div className="grid grid-cols-1 gap-2">
+                                          <input
+                                            type="date"
+                                            value={rescheduleDate}
+                                            onChange={(e) =>
+                                              setRescheduleDate(e.target.value)
+                                            }
+                                            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm"
+                                          />
+                                          <input
+                                            type="time"
+                                            step={60}
+                                            value={rescheduleTime}
+                                            onChange={(e) =>
+                                              setRescheduleTime(e.target.value)
+                                            }
+                                            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm"
+                                          />
+                                        </div>
+                                        <div className="flex gap-2">
+                                          <button
+                                            type="button"
+                                            disabled={savingReschedule}
+                                            onClick={() =>
+                                              handleRescheduleBooking(b.id)
+                                            }
+                                            className="flex-1 min-h-[44px] rounded-lg bg-brand-600 text-white text-xs font-bold"
+                                          >
+                                            {savingReschedule
+                                              ? "Moving..."
+                                              : "Save New Time"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setReschedulingBookingId(null)
+                                            }
+                                            className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                                          >
+                                            Discard
+                                          </button>
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
-                  <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
-                    {coachStats.confirmedCount}
-                  </p>
-                  <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-                    {coachStats.totalHours}h booked
-                  </p>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
-                      At lesson
-                    </span>
-                    <Wallet className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  </div>
-                  <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
-                    {formatPrice(coachStats.dueAtLessonCents)}
-                  </p>
-                  <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-                    Due directly
-                  </p>
-                </div>
-
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 truncate">
-                      Collected
-                    </span>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  </div>
-                  <p className="font-display font-extrabold text-lg sm:text-2xl text-slate-900 mt-0.5 tabular-nums">
-                    {formatPrice(coachStats.paidDirectlyCents)}
-                  </p>
-                  <p className="text-[10px] sm:text-xs text-slate-500 truncate">
-                    Marked paid
-                  </p>
-                </div>
-              </div>
-
-              <CoachHowToGuide
-                title="How to use Bookings"
-                steps={[
-                  {
-                    label: "Share Your Profile Link",
-                    detail:
-                      "Tap 'Copy profile link' above and put it in your Instagram bio or text it to parents so they can book your open slots directly.",
-                  },
-                  {
-                    label: "Track Direct Payments",
-                    detail:
-                      "Families pay you directly (Venmo, Zelle, or Cash). Tap 'Mark paid' after a lesson to keep your personal earnings tally up to date.",
-                  },
-                  {
-                    label: "Move, Flag, or Cancel",
-                    detail:
-                      "Tap 'Booking actions' on any row to contact the parent, move a time slot, flag unpaid/no-shows, or cancel and reopen the slot.",
-                  },
-                ]}
-              />
+                </>
+              )}
             </div>
           )}
 
-          {/* ---- TAB 1B: MY LESSONS & PRICING ---- */}
-          {coachTab === "lessons" && (() => {
+          {/* ---- TAB 3: PAYMENTS & PAYOUTS (Stripe Connect + Calculator + Direct Pay + Lessons & Rates) ---- */}
+          {coachTab === "payments" && (() => {
             const renderLessonFields = (heading: string, onCancel: () => void) => (
               <form
                 ref={lessonFormRef}
@@ -2567,7 +2919,112 @@ export default function CoachDashboardPage() {
             );
 
             return (
-              <div className="space-y-4">
+              <div className="space-y-5">
+                {coachIsPro ? (
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <StripeConnectStatusCard
+                      coach={activeCoach}
+                      onTriggerOnboarding={handleStripeConnectOnboarding}
+                      loading={stripeConnectLoading}
+                      toastMsg={stripeConnectMsg}
+                      errorMsg={stripeConnectError}
+                    />
+                    <NetPayoutCalculator services={activeCoachServices} />
+                  </div>
+                ) : (
+                  <ProEarlyAccessBanner
+                    compact
+                    coachName={activeCoach.name}
+                    coachEmail={activeCoach.email}
+                    title="Online Card & Apple Pay Checkout"
+                    description="Accept cards and Apple Pay directly at booking with automatic bank payouts through Stripe Connect. Direct Pay (Venmo, Zelle & Cash) stays free below."
+                  />
+                )}
+
+                {/* Direct Payment Instructions (Fallback for Pro / Primary for Free) */}
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h2 className="font-display font-bold text-base text-slate-900">
+                        Direct Payment Instructions
+                        {coachIsPro ? " (Fallback)" : ""}
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Shown to parents booking via Venmo, Zelle, Apple Cash,
+                        or cash at lesson.
+                      </p>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                      No processing fee
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {PAYMENT_OPTIONS.map((method) => {
+                      const active = profileForm.paymentMethods.includes(method);
+                      return (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() =>
+                            setProfileForm((p) => ({
+                              ...p,
+                              paymentMethods: active
+                                ? p.paymentMethods.filter((m) => m !== method)
+                                : [...p.paymentMethods, method],
+                            }))
+                          }
+                          className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                            active
+                              ? "bg-brand-50 border-brand-500 text-brand-700"
+                              : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
+                          }`}
+                        >
+                          {active ? "✓ " : "+ "}
+                          {method}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                      Instructions Sent to Parents
+                    </label>
+                    <input
+                      type="text"
+                      value={profileForm.paymentInstructions}
+                      onChange={(e) =>
+                        setProfileForm((p) => ({
+                          ...p,
+                          paymentInstructions: e.target.value,
+                        }))
+                      }
+                      placeholder="e.g., Venmo @ZachCheer · Zelle zach@cheersphere.net · Cash due at start of lesson"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      disabled={savingPayments}
+                      onClick={handleSavePaymentInstructions}
+                      className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold disabled:opacity-70 transition-colors"
+                    >
+                      <Save className="w-4 h-4" />
+                      {savingPayments
+                        ? "Saving..."
+                        : "Save payment instructions"}
+                    </button>
+                    {paymentsSavedMsg && (
+                      <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                        ✓ {paymentsSavedMsg}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 {/* Top Header Row: Lessons & prices + "+ Add lesson" */}
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -2769,9 +3226,168 @@ export default function CoachDashboardPage() {
             );
           })()}
 
-          {/* ---- TAB 2: PROFILE & SETTINGS ---- */}
-          {coachTab === "profile" && (
-            <div className="space-y-4">
+          {/* ---- TAB 4: NOTIFICATIONS & BILLING (plus Public Profile & Rules) ---- */}
+          {coachTab === "notifications" && (
+            <div className="space-y-5">
+              {coachIsPro ? (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Automated Email Notification Controls */}
+                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                          <Bell className="w-4 h-4 text-brand-600 shrink-0" />
+                          Email Notifications
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Automated Resend booking emails for you and parents
+                        </p>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-brand-200 text-[10px] font-bold">
+                        Pro
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200/80 overflow-hidden">
+                      {(
+                        [
+                          {
+                            key: "bookingConfirmation",
+                            title: "Booking confirmation",
+                            desc: "Send confirmation & payment notes to parents.",
+                          },
+                          {
+                            key: "coachAlert",
+                            title: "Coach alert",
+                            desc: "Email you immediately when an athlete books.",
+                          },
+                          {
+                            key: "cancellation",
+                            title: "Cancellation notice",
+                            desc: "Notify both sides if a reservation is cancelled.",
+                          },
+                          {
+                            key: "reminder24h",
+                            title: "24-hour reminder",
+                            desc: "Scheduled reminder email before each lesson.",
+                          },
+                        ] as {
+                          key: keyof CoachNotificationSettings;
+                          title: string;
+                          desc: string;
+                        }[]
+                      ).map((item) => {
+                        const checked = Boolean(
+                          profileForm.notificationSettings[item.key]
+                        );
+                        return (
+                          <label
+                            key={item.key}
+                            className="flex items-center justify-between gap-3 px-3.5 py-3 bg-white hover:bg-slate-50/70 cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-slate-900">
+                                {item.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {item.desc}
+                              </p>
+                            </div>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) =>
+                                setProfileForm((p) => ({
+                                  ...p,
+                                  notificationSettings: {
+                                    ...p.notificationSettings,
+                                    [item.key]: e.target.checked,
+                                  },
+                                }))
+                              }
+                              className="w-5 h-5 rounded border-slate-300 text-brand-600 focus:ring-brand-500 shrink-0"
+                            />
+                          </label>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Reply-To email (where parent replies go)
+                      </label>
+                      <input
+                        type="email"
+                        value={profileForm.replyToEmail}
+                        onChange={(e) =>
+                          setProfileForm((p) => ({
+                            ...p,
+                            replyToEmail: e.target.value,
+                          }))
+                        }
+                        placeholder={activeCoach.email}
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        disabled={savingNotifications}
+                        onClick={handleSaveNotificationSettings}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm disabled:opacity-70 transition-colors"
+                      >
+                        <Save className="w-4 h-4" />
+                        {savingNotifications
+                          ? "Saving..."
+                          : "Save notification settings"}
+                      </button>
+                      {notificationsSavedMsg && (
+                        <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                          ✓ {notificationsSavedMsg}
+                        </p>
+                      )}
+                      {notificationsErrorMsg && (
+                        <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-xl">
+                          {notificationsErrorMsg}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Plan & Billing Card */}
+                  <ProBillingCard
+                    coach={activeCoach}
+                    onOpenBillingPortal={handleOpenBillingPortal}
+                    loading={billingPortalLoading}
+                    toastMsg={billingPortalMsg}
+                    errorMsg={billingPortalError}
+                  />
+                </div>
+              ) : (
+                <ProLockedSection
+                  title="Automated Email Notifications & Billing"
+                  description="Upgrade to CheerSphere Pro to automatically email parents and athletes confirmations, coach alerts, cancellations, and 24-hour reminders with your custom Reply-To address."
+                  features={[
+                    "Booking confirmation emails with payment notes",
+                    "Instant new-booking & unpaid-flag coach alerts",
+                    "Automatic cancellation emails to both sides",
+                    "24-hour lesson reminders & custom Reply-To",
+                  ]}
+                  coachName={activeCoach.name}
+                  coachEmail={activeCoach.email}
+                />
+              )}
+
+              <div className="space-y-3">
+                <div>
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    Public Profile &amp; Account Settings
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Photo, bio, credentials, booking lead time, and alert email.
+                  </p>
+                </div>
               <form
                 onSubmit={handleSaveCoachProfile}
                 className="space-y-3.5"
@@ -3068,103 +3684,7 @@ export default function CoachDashboardPage() {
                   )}
                 </div>
 
-                {/* Section 3: Payment Instructions (Visible to Parents) */}
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenProfileSections((s) => ({
-                        ...s,
-                        payment: !s.payment,
-                      }))
-                    }
-                    className="w-full px-5 py-4 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
-                          Payment instructions
-                        </h2>
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                          Visible to parents
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        Accepted direct payment methods &amp; Venmo/Zelle/cash
-                        notes
-                      </p>
-                    </div>
-                    {openProfileSections.payment ? (
-                      <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                    )}
-                  </button>
-
-                  {openProfileSections.payment && (
-                    <div className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-2">
-                          Accepted Direct Payment Methods
-                        </label>
-                        <div className="flex flex-wrap gap-2">
-                          {PAYMENT_OPTIONS.map((method) => {
-                            const active =
-                              profileForm.paymentMethods.includes(method);
-                            return (
-                              <button
-                                key={method}
-                                type="button"
-                                onClick={() =>
-                                  setProfileForm((p) => ({
-                                    ...p,
-                                    paymentMethods: active
-                                      ? p.paymentMethods.filter(
-                                          (m) => m !== method
-                                        )
-                                      : [...p.paymentMethods, method],
-                                  }))
-                                }
-                                className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
-                                  active
-                                    ? "bg-brand-50 border-brand-500 text-brand-700"
-                                    : "bg-white border-slate-200 text-slate-600 hover:border-slate-300"
-                                }`}
-                              >
-                                {active ? "✓ " : "+ "}
-                                {method}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          Payment Instructions Sent to Parents
-                        </label>
-                        <input
-                          type="text"
-                          value={profileForm.paymentInstructions}
-                          onChange={(e) =>
-                            setProfileForm((p) => ({
-                              ...p,
-                              paymentInstructions: e.target.value,
-                            }))
-                          }
-                          placeholder="e.g., Venmo @ZachCheer · Zelle zach@cheersphere.net · Cash due at start of lesson"
-                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                        />
-                        <p className="text-[11px] text-slate-500 mt-1">
-                          Included automatically on booking confirmation screens
-                          and emails sent to parents.
-                        </p>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Section 4: Booking Notifications (Private) */}
+                {/* Section 3: Account Alert Email (Private) */}
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
                   <button
                     type="button"
@@ -3179,7 +3699,7 @@ export default function CoachDashboardPage() {
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
                         <h2 className="font-display font-bold text-sm sm:text-base text-slate-900">
-                          Booking notifications
+                          Account email
                         </h2>
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
                           <Lock className="w-2.5 h-2.5" />
@@ -3187,7 +3707,7 @@ export default function CoachDashboardPage() {
                         </span>
                       </div>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Where new booking &amp; cancellation alerts are emailed
+                        Primary contact email for your coach account
                       </p>
                     </div>
                     {openProfileSections.notifications ? (
@@ -3201,7 +3721,7 @@ export default function CoachDashboardPage() {
                     <div className="px-5 pb-5 pt-2 border-t border-slate-100 space-y-2">
                       <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                         <Bell className="w-3.5 h-3.5 text-brand-600" />
-                        Notification Email
+                        Coach Email
                       </label>
                       <input
                         type="email"
@@ -3212,11 +3732,10 @@ export default function CoachDashboardPage() {
                             email: e.target.value,
                           }))
                         }
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                       />
                       <p className="text-[11px] text-slate-500">
-                        Used only for coach booking alerts — not displayed on
-                        your public profile.
+                        Not displayed on your public profile.
                       </p>
                     </div>
                   )}
@@ -3227,7 +3746,7 @@ export default function CoachDashboardPage() {
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm disabled:opacity-75 transition-all active:scale-[0.98]"
+                    className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm disabled:opacity-75 transition-all active:scale-[0.98]"
                   >
                     {savingProfile ? (
                       <>
@@ -3248,45 +3767,42 @@ export default function CoachDashboardPage() {
                   )}
                 </div>
               </form>
-
-              <CoachHowToGuide
-                title="How to use Profile & settings"
-                steps={[
-                  {
-                    label: "Public Profile",
-                    detail:
-                      "Upload a headshot or action photo and short bio — this is what parents see on /coaches and your profile link.",
-                  },
-                  {
-                    label: "Payment Instructions",
-                    detail:
-                      "Select the payment methods you accept and paste your Venmo, Zelle, or cash rules so parents get them automatically.",
-                  },
-                  {
-                    label: "Booking Rules & Notifications",
-                    detail:
-                      "Set your booking lead time, cancellation policy, and private alert email, then tap 'Save coach settings'.",
-                  },
-                ]}
-              />
+              </div>
             </div>
           )}
 
-          {/* ---- TAB 3: AVAILABILITY (Weekly hours | Time off | Calendar sync) ---- */}
-          {coachTab === "availability" && (
+          {/* ---- TAB 2: SCHEDULE & CALENDAR (Pro-gated: Weekly hours | Time off | Calendar sync | Pop-Up Events) ---- */}
+          {coachTab === "schedule" && !coachIsPro && (
+            <ProLockedSection
+              title="Schedule & Calendar Sync"
+              description="Upgrade to CheerSphere Pro to control your recurring weekly hours, add rented/custom gyms, block time off, host multi-coach pop-up clinics, and sync with Apple or Google Calendar."
+              features={[
+                "Weekly Availability Builder with custom gym locks",
+                "Add custom & rented training spaces",
+                "One-tap Time Off & blocked date ranges",
+                "2-way Apple & Google (.ics) Calendar Sync",
+                "Multi-coach Pop-Up Clinics & travel trips",
+              ]}
+              coachName={activeCoach.name}
+              coachEmail={activeCoach.email}
+            />
+          )}
+
+          {coachTab === "schedule" && coachIsPro && (
             <div className="space-y-4">
-              {/* 3-Way Gliding Sub-Tab Switcher */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* 4-Way Gliding Sub-Tab Switcher */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="overflow-x-auto -mx-1 px-1 pb-0.5 md:overflow-visible md:mx-0 md:px-0 md:pb-0">
                 <SegmentedGlide
                   value={availabilitySubTab}
                   onChange={setAvailabilitySubTab}
-                  className="w-full sm:w-auto"
+                  className="min-w-max sm:min-w-0 sm:w-auto"
                   options={[
                     {
                       value: "weekly",
                       label: (
                         <span>
-                          Weekly hours ({activeCoach.schedule?.length || 0})
+                          Weekly ({activeCoach.schedule?.length || 0})
                         </span>
                       ),
                     },
@@ -3305,8 +3821,13 @@ export default function CoachDashboardPage() {
                       value: "calendar",
                       label: <span>Calendar sync</span>,
                     },
+                    {
+                      value: "events",
+                      label: <span>Pop-Ups</span>,
+                    },
                   ]}
                 />
+                </div>
 
                 {availabilitySubTab === "weekly" && (
                   <button
@@ -3905,10 +4426,10 @@ export default function CoachDashboardPage() {
                       what they can book.{" "}
                       <button
                         type="button"
-                        onClick={() => setCoachTab("lessons")}
+                        onClick={() => setCoachTab("payments")}
                         className="font-bold underline text-amber-950"
                       >
-                        Go to My Lessons &amp; Pricing →
+                        Go to Payments &amp; Lesson Rates →
                       </button>
                     </div>
                   ) : (
@@ -3944,7 +4465,7 @@ export default function CoachDashboardPage() {
                         offer another skill?{" "}
                         <button
                           type="button"
-                          onClick={() => setCoachTab("lessons")}
+                          onClick={() => setCoachTab("payments")}
                           className="font-semibold text-brand-600 hover:underline"
                         >
                           Add a lesson &amp; price →
@@ -4084,8 +4605,17 @@ export default function CoachDashboardPage() {
             </div>
             )}
 
+            {availabilitySubTab === "events" && (
+              <CoachPopUpEventsTab
+                activeCoach={activeCoach}
+                allCoaches={coaches}
+                allLocations={locations}
+                isAdmin={isAdmin}
+              />
+            )}
+
             <CoachHowToGuide
-              title="How to use Availability & Calendar Sync"
+              title="How to use Schedule & Calendar"
               steps={[
                 {
                   label: "Weekly Hours",
@@ -4102,22 +4632,18 @@ export default function CoachDashboardPage() {
                   detail:
                     "Switch to 'Calendar sync' to push CheerSphere lessons to Apple/Google Calendar or auto-block Busy events from Google Calendar.",
                 },
+                {
+                  label: "Pop-Ups & Travel Trips",
+                  detail:
+                    "Switch to 'Pop-Ups' to create multi-coach clinics or travel lesson days with their own shareable parent booking link.",
+                },
               ]}
             />
             </div>
           )}
-
-          {/* ---- TAB 4: MULTI-COACH POP-UP CLINICS & EVENTS ---- */}
-          {coachTab === "events" && (
-            <CoachPopUpEventsTab
-              activeCoach={activeCoach}
-              allCoaches={coaches}
-              allLocations={locations}
-              isAdmin={isAdmin}
-            />
-          )}
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

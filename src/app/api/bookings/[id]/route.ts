@@ -1,5 +1,7 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
+  dbCreateLessonCredit,
   dbGetBookingById,
   dbGetCoachById,
   dbListBookings,
@@ -97,6 +99,7 @@ export async function PATCH(
 
   const body = (await request.json()) as {
     action?: string;
+    cancelMode?: "issue_credit" | "coach_refund_stub";
     note?: string;
     date?: string;
     startTime?: string;
@@ -121,19 +124,79 @@ export async function PATCH(
         { status: 403 }
       );
     }
+
+    const cancelMode = body.cancelMode || "issue_credit";
+
+    if (cancelMode === "coach_refund_stub") {
+      if (!access.isCoachOrAdmin) {
+        return NextResponse.json(
+          {
+            error:
+              "Forbidden: only the assigned coach or admin can issue a coach-cancellation refund.",
+          },
+          { status: 403 }
+        );
+      }
+
+      const updated = await dbUpdateBooking(existing.id, {
+        status: "cancelled",
+        paymentStatus: "refunded",
+        cancelledBy: "coach",
+      });
+      try {
+        const coach = await dbGetCoachById(existing.coachId);
+        if (coach && isProCoach(coach)) {
+          await sendCancellationEmail(updated || existing, coach, {
+            isCoachRefund: true,
+          });
+        }
+      } catch (err) {
+        console.error("Cancellation email warning:", err);
+      }
+      return NextResponse.json({
+        booking: updated,
+        refundStubMessage:
+          "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active.",
+      });
+    }
+
+    // Default: Parent-initiated cancellation -> issue coach-specific lesson credit (no cash refund)
+    let issuedCredit = null;
+    if (!existing.creditIssuedId) {
+      issuedCredit = await dbCreateLessonCredit({
+        id: `crd_${Date.now().toString(36)}_${crypto
+          .randomBytes(3)
+          .toString("hex")}`,
+        parentEmail: existing.contactEmail.trim().toLowerCase(),
+        coachId: existing.coachId,
+        amountCents: existing.priceCents,
+        originalBookingId: existing.id,
+        status: "available",
+        createdAt: new Date().toISOString(),
+        expiresAt: null,
+      });
+    }
+
     const updated = await dbUpdateBooking(existing.id, {
       status: "cancelled",
       paymentStatus: "cancelled",
+      cancelledBy: "parent",
+      creditIssuedId: existing.creditIssuedId || issuedCredit?.id || null,
+      creditIssuedCents:
+        existing.creditIssuedCents ?? issuedCredit?.amountCents ?? existing.priceCents,
     });
     try {
       const coach = await dbGetCoachById(existing.coachId);
       if (coach && isProCoach(coach)) {
-        await sendCancellationEmail(updated || existing, coach);
+        await sendCancellationEmail(updated || existing, coach, {
+          creditAmountCents:
+            updated?.creditIssuedCents ?? existing.priceCents,
+        });
       }
     } catch (err) {
       console.error("Cancellation email warning:", err);
     }
-    return NextResponse.json({ booking: updated });
+    return NextResponse.json({ booking: updated, credit: issuedCredit });
   }
 
   if (

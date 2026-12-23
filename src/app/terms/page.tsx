@@ -3,120 +3,170 @@ import Link from "next/link";
 export const metadata = {
   title: "Terms of Service | CheerSphere",
   description:
-    "Terms of Service, marketplace disclaimer, and independent coach/gym policies for CheerSphere LLC.",
+    "Terms of Service, marketplace disclaimer, Coach Pro subscription terms, and independent coach/gym policies for CheerSphere LLC.",
 };
 
 export default function TermsPage() {
   return (
-    <div className="max-w-3xl mx-auto px-6 sm:px-8 py-12">
+    <div className="max-w-3xl mx-auto px-4 sm:px-8 py-8 sm:py-12">
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 space-y-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
             Legal &amp; Marketplace Policies
           </p>
-          <h1 className="font-display font-extrabold text-3xl text-slate-900 mt-1">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-1">
             Terms of Service
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Effective Date: December 1, 2026 · CheerSphere LLC
+            Effective Date: December 23, 2026 · CheerSphere LLC
           </p>
         </div>
 
         <div className="space-y-5 text-sm text-slate-700 leading-relaxed">
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              1. Marketplace &amp; Directory Role
+              1. Marketplace Software Disclaimer
             </h2>
             <p>
               CheerSphere LLC (&ldquo;CheerSphere&rdquo;) operates an online
-              discovery and scheduling marketplace connecting athletes and
-              parents/guardians with independent cheerleading coaches, training
-              facilities, and third-party gym booking portals. CheerSphere does
-              not employ coaches, operate training facilities, supervise in-person
-              training, or guarantee specific athletic outcomes.
+              discovery and booking software platform connecting athletes and
+              families with independent cheerleading coaches, training
+              facilities, and third-party gym booking portals.{" "}
+              <strong className="text-slate-900">
+                CheerSphere is not an employer, gym operator, or event sponsor,
+                and is not responsible for in-person supervision, coaching
+                instruction, facility safety, or injuries.
+              </strong>
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              2. Independent Coaches &amp; Third-Party Gyms
+              2. Parent &amp; Guardian Account Requirement (18+)
+            </h2>
+            <p>
+              Cheerleading, tumbling, stunting, jumps, and acro involve inherent
+              physical risks.{" "}
+              <strong className="text-slate-900">
+                Parents or legal guardians aged 18 or older must create accounts
+                and book lessons on behalf of minor athletes.
+              </strong>{" "}
+              Required gym or coach liability waivers must be completed before
+              participating in any in-person session.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="font-display font-bold text-base text-slate-900">
+              3. Independent Coaches &amp; Third-Party Gyms
             </h2>
             <p>
               Each coach listed on CheerSphere is an independent service
               provider solely responsible for their certifications, coaching
-              methods, safety practices, scheduling, cancellation policies, and
-              pricing. Links to third-party gym portals (such as Acuity,
-              iClassPro, Jackrabbit, or GoMotion) direct you to external websites
-              governed by those gyms&apos; own terms and privacy policies.
+              methods, safety practices, scheduling, and pricing. External links
+              to third-party gym portals (such as Acuity, iClassPro, Jackrabbit,
+              or GoMotion) direct you to third-party sites governed by their own
+              terms and privacy policies.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              3. Direct-to-Coach Payments &amp; Cancellations
+              4. Payments, Coach Pro Subscriptions &amp; Platform Fees
             </h2>
             <p>
-              Unless expressly stated otherwise, reserving a private lesson on
-              CheerSphere is free online and payment is settled directly between
-              the parent/athlete and the coach (e.g., Venmo, Zelle, or cash).
-              Cancellations, rescheduling, and no-show policies are set by each
-              individual coach and displayed during booking and in confirmation
-              emails. Coaches may flag unpaid or no-show reservations within
-              their personal coach dashboard for future booking reminders.
+              For direct-pay bookings, families settle payment directly with the
+              coach (e.g., Venmo, Zelle, or cash). When online card or Apple Pay
+              checkout is enabled for a coach, payment processing and coach
+              payouts are powered by <strong className="text-slate-900">Stripe</strong>.
             </p>
+            <ul className="list-disc list-inside space-y-1.5 pl-1">
+              <li>
+                <strong className="text-slate-900">
+                  Coach Pro Subscription:
+                </strong>{" "}
+                Optional Pro tools are billed at{" "}
+                <strong className="text-slate-900">
+                  $[Pro Price] USD/month
+                </strong>{" "}
+                (unless granted complimentary pilot access) and may be cancelled
+                anytime via the Stripe Customer Portal.
+              </li>
+              <li>
+                <strong className="text-slate-900">
+                  Platform Booking Fee:
+                </strong>{" "}
+                For online Stripe bookings, a{" "}
+                <strong className="text-slate-900">1.5% platform fee</strong>{" "}
+                plus standard Stripe processing fees (2.9% + $0.30) are deducted
+                from the coach&apos;s payout.
+              </li>
+              <li>
+                <strong className="text-slate-900">
+                  Stripe Data Sharing:
+                </strong>{" "}
+                By using online checkout or Coach Pro payouts, you authorize
+                CheerSphere to share necessary transaction, identity, and
+                payout data with Stripe in accordance with Stripe&apos;s
+                Services Agreement and Privacy Policy.
+              </li>
+            </ul>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              4. Minor Athletes, Guardian Consent &amp; Assumption of Risk
+              5. Cancellations &amp; Lesson Credits
             </h2>
             <p>
-              Cheerleading, tumbling, stunting, jumps, and acro involve inherent
-              physical risks. For any athlete under 18 years of age, a parent or
-              legal guardian must create or approve the reservation and complete
-              any required facility or coach liability waivers prior to
-              participating. By using CheerSphere, you agree that CheerSphere LLC
-              is not liable for injuries, property damage, or disputes arising
-              from in-person training sessions or facility rentals.
+              Parent-initiated cancellations are issued as a coach-specific{" "}
+              <strong className="text-slate-900">lesson credit</strong> (no cash
+              refunds). Full refunds apply only when a coach cancels or does not
+              show up. See our full{" "}
+              <Link
+                href="/cancellation-policy"
+                className="text-brand-600 font-semibold hover:underline"
+              >
+                Cancellation &amp; Credit Policy
+              </Link>{" "}
+              for details.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              5. Accounts &amp; Acceptable Use
-            </h2>
-            <p>
-              You agree to provide accurate contact and profile information and
-              not to misuse scheduling tools, spam coaches or gyms, or attempt
-              unauthorized access to other users&apos; accounts. CheerSphere may
-              suspend or remove accounts or listings that violate these terms.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="font-display font-bold text-base text-slate-900">
-              6. Contact
+              6. Contact &amp; Business Information
             </h2>
             <p>
               Questions about these Terms? Email{" "}
               <a
-                href="mailto:cheerspheresupport@gmail.com"
+                href="mailto:support@cheersphere.net"
                 className="text-brand-600 font-semibold hover:underline"
               >
-                cheerspheresupport@gmail.com
+                support@cheersphere.net
               </a>
               .
+            </p>
+            <p className="text-xs text-slate-500">
+              CheerSphere LLC · [CheerSphere Business Address]
             </p>
           </section>
         </div>
 
-        <div className="pt-4 border-t border-slate-100 flex items-center justify-between text-xs">
-          <Link
-            href="/privacy"
-            className="font-semibold text-brand-600 hover:underline"
-          >
-            Read Privacy Policy →
-          </Link>
+        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            <Link
+              href="/privacy"
+              className="font-semibold text-brand-600 hover:underline"
+            >
+              Privacy Policy →
+            </Link>
+            <Link
+              href="/cancellation-policy"
+              className="font-semibold text-brand-600 hover:underline"
+            >
+              Cancellation &amp; Credit Policy →
+            </Link>
+          </div>
           <Link href="/" className="text-slate-500 hover:text-slate-800">
             Back to Home
           </Link>

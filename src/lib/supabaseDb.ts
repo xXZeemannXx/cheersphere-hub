@@ -38,6 +38,8 @@ import {
   GymLocation,
   GymSource,
   ImportedListing,
+  LessonCredit,
+  LessonCreditStatus,
   PopUpEvent,
   Service,
 } from "./types";
@@ -361,6 +363,50 @@ export async function dbGetBookingById(
   );
 }
 
+function isMissingBookingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === "42703" ||
+    Boolean(
+      e.message &&
+        /accepted_cancellation_policy_at|credit_id_used|reminder_24h_sent_at|column.*does not exist/i.test(
+          e.message
+        )
+    )
+  );
+}
+
+function isMissingCreditsTableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  return (
+    e.code === "42P01" ||
+    e.code === "PGRST205" ||
+    Boolean(e.message && /lesson_credits.*does not exist|schema cache/i.test(e.message))
+  );
+}
+
+function buildBookingUpsertRow(booking: Booking, includeExtraCols: boolean) {
+  const base = {
+    id: booking.id,
+    confirmation_code: booking.confirmationCode,
+    coach_id: booking.coachId,
+    contact_email: booking.contactEmail,
+    status: booking.status,
+    data: booking,
+    created_at: booking.createdAt,
+  };
+  if (!includeExtraCols) return base;
+  return {
+    ...base,
+    accepted_cancellation_policy_at:
+      booking.acceptedCancellationPolicyAt ?? null,
+    credit_id_used: booking.creditIdUsed ?? null,
+    reminder_24h_sent_at: booking.reminder24hSentAt ?? null,
+  };
+}
+
 export async function dbCreateBooking(booking: Booking): Promise<Booking> {
   const admin = getSupabaseServerAdmin();
   if (!admin) {
@@ -368,18 +414,15 @@ export async function dbCreateBooking(booking: Booking): Promise<Booking> {
     return booking;
   }
 
-  const { error } = await admin.from("bookings").upsert(
-    {
-      id: booking.id,
-      confirmation_code: booking.confirmationCode,
-      coach_id: booking.coachId,
-      contact_email: booking.contactEmail,
-      status: booking.status,
-      data: booking,
-      created_at: booking.createdAt,
-    },
-    { onConflict: "id" }
-  );
+  let { error } = await admin
+    .from("bookings")
+    .upsert(buildBookingUpsertRow(booking, true), { onConflict: "id" });
+  if (error && isMissingBookingColumnError(error)) {
+    const retry = await admin
+      .from("bookings")
+      .upsert(buildBookingUpsertRow(booking, false), { onConflict: "id" });
+    error = retry.error;
+  }
   if (error) {
     console.error("Supabase dbCreateBooking error:", error);
     throw new Error(`Failed to persist booking: ${error.message}`);
@@ -400,23 +443,215 @@ export async function dbUpdateBooking(
     const existing = await dbGetBookingById(id);
     if (!existing) return localUpdated;
     const merged: Booking = { ...existing, ...patch };
-    await admin.from("bookings").upsert(
-      {
-        id: merged.id,
-        confirmation_code: merged.confirmationCode,
-        coach_id: merged.coachId,
-        contact_email: merged.contactEmail,
-        status: merged.status,
-        data: merged,
-        created_at: merged.createdAt,
-      },
-      { onConflict: "id" }
-    );
+    const { error } = await admin
+      .from("bookings")
+      .upsert(buildBookingUpsertRow(merged, true), { onConflict: "id" });
+    if (error && isMissingBookingColumnError(error)) {
+      await admin
+        .from("bookings")
+        .upsert(buildBookingUpsertRow(merged, false), { onConflict: "id" });
+    }
     return merged;
   } catch (err) {
     console.error("Supabase dbUpdateBooking fallback:", err);
     return localUpdated;
   }
+}
+
+/**
+ * Lesson Credits — Supabase Postgres with graceful local fallback
+ */
+const globalCreditsStore = globalThis as typeof globalThis & {
+  __cheersphereLessonCredits?: LessonCredit[];
+};
+
+function getLocalCredits(): LessonCredit[] {
+  if (!globalCreditsStore.__cheersphereLessonCredits) {
+    globalCreditsStore.__cheersphereLessonCredits = [];
+  }
+  return globalCreditsStore.__cheersphereLessonCredits;
+}
+
+interface LessonCreditRow {
+  id: string;
+  parent_email: string;
+  coach_id: string;
+  amount_cents: number;
+  original_booking_id: string | null;
+  status: string;
+  created_at: string;
+  expires_at: string | null;
+}
+
+function rowToLessonCredit(row: LessonCreditRow): LessonCredit {
+  return {
+    id: row.id,
+    parentEmail: row.parent_email,
+    coachId: row.coach_id,
+    amountCents: row.amount_cents,
+    originalBookingId: row.original_booking_id,
+    status: (row.status === "redeemed" || row.status === "expired"
+      ? row.status
+      : "available") as LessonCreditStatus,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+function isUnexpired(credit: LessonCredit): boolean {
+  if (!credit.expiresAt) return true;
+  return new Date(credit.expiresAt).getTime() > Date.now();
+}
+
+export async function dbListLessonCredits(filter?: {
+  parentEmail?: string;
+  coachId?: string;
+  status?: LessonCreditStatus;
+}): Promise<LessonCredit[]> {
+  const emailNorm = filter?.parentEmail?.trim().toLowerCase();
+  const applyFilter = (list: LessonCredit[]) =>
+    list.filter((c) => {
+      if (emailNorm && c.parentEmail.trim().toLowerCase() !== emailNorm) {
+        return false;
+      }
+      if (filter?.coachId && c.coachId !== filter.coachId) {
+        return false;
+      }
+      if (filter?.status && c.status !== filter.status) {
+        return false;
+      }
+      if (filter?.status === "available" && !isUnexpired(c)) {
+        return false;
+      }
+      return true;
+    });
+
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return applyFilter(getLocalCredits());
+
+  try {
+    let query = admin
+      .from("lesson_credits")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (filter?.coachId) query = query.eq("coach_id", filter.coachId);
+    if (filter?.status) query = query.eq("status", filter.status);
+    const { data, error } = await query;
+    if (error) {
+      if (isMissingCreditsTableError(error)) {
+        return applyFilter(getLocalCredits());
+      }
+      throw error;
+    }
+    return applyFilter(((data || []) as LessonCreditRow[]).map(rowToLessonCredit));
+  } catch (err) {
+    console.error("Supabase dbListLessonCredits fallback:", err);
+    return applyFilter(getLocalCredits());
+  }
+}
+
+export async function dbCreateLessonCredit(
+  credit: LessonCredit
+): Promise<LessonCredit> {
+  const normalized: LessonCredit = {
+    ...credit,
+    parentEmail: credit.parentEmail.trim().toLowerCase(),
+  };
+
+  const localList = getLocalCredits();
+  if (!localList.some((c) => c.id === normalized.id)) {
+    localList.unshift(normalized);
+  }
+
+  const admin = getSupabaseServerAdmin();
+  if (!admin) return normalized;
+
+  try {
+    const { error } = await admin.from("lesson_credits").upsert(
+      {
+        id: normalized.id,
+        parent_email: normalized.parentEmail,
+        coach_id: normalized.coachId,
+        amount_cents: normalized.amountCents,
+        original_booking_id: normalized.originalBookingId,
+        status: normalized.status,
+        created_at: normalized.createdAt,
+        expires_at: normalized.expiresAt ?? null,
+      },
+      { onConflict: "id" }
+    );
+    if (error && !isMissingCreditsTableError(error)) {
+      console.error("Supabase dbCreateLessonCredit error:", error);
+    }
+  } catch (err) {
+    console.error("Supabase dbCreateLessonCredit fallback:", err);
+  }
+  return normalized;
+}
+
+export async function dbRedeemLessonCredit(
+  creditId: string,
+  parentEmail: string,
+  coachId: string
+): Promise<LessonCredit | null> {
+  const emailNorm = parentEmail.trim().toLowerCase();
+  const admin = getSupabaseServerAdmin();
+
+  if (admin) {
+    try {
+      const { data: existingRow, error: fetchErr } = await admin
+        .from("lesson_credits")
+        .select("*")
+        .eq("id", creditId)
+        .eq("coach_id", coachId)
+        .eq("status", "available")
+        .maybeSingle();
+
+      if (fetchErr) {
+        if (!isMissingCreditsTableError(fetchErr)) {
+          throw fetchErr;
+        }
+      } else if (existingRow) {
+        const credit = rowToLessonCredit(existingRow as LessonCreditRow);
+        if (
+          credit.parentEmail.trim().toLowerCase() !== emailNorm ||
+          !isUnexpired(credit)
+        ) {
+          return null;
+        }
+        const { data: updatedRows, error: updateErr } = await admin
+          .from("lesson_credits")
+          .update({ status: "redeemed" })
+          .eq("id", creditId)
+          .eq("status", "available")
+          .select("*");
+        if (updateErr) throw updateErr;
+        if (!updatedRows || updatedRows.length === 0) return null;
+
+        const redeemed = rowToLessonCredit(updatedRows[0] as LessonCreditRow);
+        const localHit = getLocalCredits().find((c) => c.id === creditId);
+        if (localHit) localHit.status = "redeemed";
+        return redeemed;
+      } else {
+        return null;
+      }
+    } catch (err) {
+      console.error("Supabase dbRedeemLessonCredit fallback:", err);
+    }
+  }
+
+  // Local fallback
+  const local = getLocalCredits().find(
+    (c) =>
+      c.id === creditId &&
+      c.coachId === coachId &&
+      c.status === "available" &&
+      c.parentEmail.trim().toLowerCase() === emailNorm &&
+      isUnexpired(c)
+  );
+  if (!local) return null;
+  local.status = "redeemed";
+  return { ...local };
 }
 
 /**

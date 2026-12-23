@@ -65,6 +65,28 @@ export function Footer() {
             >
               Coach Hub
             </Link>
+            <Link href="/terms" className="hover:text-white transition-colors text-slate-400">
+              Terms
+            </Link>
+            <Link href="/privacy" className="hover:text-white transition-colors text-slate-400">
+              Privacy
+            </Link>
+            <Link
+              href="/cancellation-policy"
+              className="hover:text-white transition-colors text-slate-400"
+            >
+              Cancellation Policy
+            </Link>
+          </div>
+          <div className="text-[11px] text-slate-400 space-y-0.5">
+            <a
+              href="mailto:support@cheersphere.net"
+              className="inline-flex items-center gap-1 text-brand-300 hover:text-white transition-colors"
+            >
+              <Mail className="w-3 h-3" />
+              support@cheersphere.net
+            </a>
+            <p>[CheerSphere Business Address]</p>
           </div>
         </div>
 
@@ -182,12 +204,15 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href="mailto:cheerspheresupport@gmail.com"
+                  href="mailto:support@cheersphere.net"
                   className="inline-flex items-center gap-1.5 text-brand-300 hover:text-white transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  cheerspheresupport@gmail.com
+                  support@cheersphere.net
                 </a>
+              </li>
+              <li className="text-[11px] text-slate-400">
+                [CheerSphere Business Address]
               </li>
             </ul>
           </div>
@@ -202,10 +227,19 @@ export function Footer() {
             <Link href="/privacy" className="hover:text-white transition-colors">
               Privacy
             </Link>
+            <Link
+              href="/cancellation-policy"
+              className="hover:text-white transition-colors"
+            >
+              Cancellation &amp; Credit Policy
+            </Link>
           </div>
-          <p className="hidden sm:block">
-            Free cancellation or reschedule up to 24 hours before your session.
-          </p>
+          <Link
+            href="/cancellation-policy"
+            className="hidden sm:block hover:text-white transition-colors"
+          >
+            Parent cancellations issue coach credits · Full refund if coach cancels
+          </Link>
         </div>
       </div>
     </footer>

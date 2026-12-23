@@ -7,6 +7,7 @@ import {
   dbGetServiceById,
   dbListBookings,
   dbListPopUpEvents,
+  dbRedeemLessonCredit,
 } from "@/lib/supabaseDb";
 import {
   addMinutes,
@@ -38,6 +39,9 @@ interface ReservationPayload {
   notes?: string;
   guardianAttested: boolean;
   waiverAcknowledged: boolean;
+  acceptedCancellationPolicy?: boolean;
+  acceptedCancellationPolicyAt?: string;
+  creditIdToUse?: string;
 }
 
 function addDaysIso(isoDate: string, days: number): string {
@@ -200,6 +204,22 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    if (!body.acceptedCancellationPolicy) {
+      return NextResponse.json(
+        {
+          error:
+            "Please accept the credit-only cancellation policy before confirming your booking.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const acceptedPolicyTimestamp =
+      body.acceptedCancellationPolicyAt &&
+      !Number.isNaN(Date.parse(body.acceptedCancellationPolicyAt))
+        ? new Date(body.acceptedCancellationPolicyAt).toISOString()
+        : new Date().toISOString();
 
     if (Number(body.athleteAge) < 18 && !body.guardianAttested) {
       return NextResponse.json(
@@ -399,6 +419,22 @@ export async function POST(request: NextRequest) {
         .filter(Boolean)
         .join(" · ");
 
+      // Redeem an available lesson credit atomically on the primary booking (i === 0)
+      let creditIdUsed: string | null = null;
+      let creditAppliedCents = 0;
+      if (i === 0 && body.creditIdToUse?.trim()) {
+        const redeemed = await dbRedeemLessonCredit(
+          body.creditIdToUse.trim(),
+          body.contactEmail,
+          coach.id
+        );
+        if (redeemed) {
+          creditIdUsed = redeemed.id;
+          creditAppliedCents = Math.min(redeemed.amountCents, option.priceCents);
+        }
+      }
+      const coveredInFull = creditAppliedCents >= option.priceCents;
+
       const confirmedBooking: Booking = {
         id: bookingId,
         confirmationCode,
@@ -431,8 +467,12 @@ export async function POST(request: NextRequest) {
         notes: combinedNotes || undefined,
         guardianAttested: Boolean(body.guardianAttested),
         waiverAcknowledged: Boolean(body.waiverAcknowledged),
+        acceptedCancellationPolicyAt: acceptedPolicyTimestamp,
+        creditIdUsed,
+        creditAppliedCents: creditAppliedCents > 0 ? creditAppliedCents : undefined,
         status: "confirmed",
-        paymentStatus: "pay_at_lesson",
+        paymentStatus: coveredInFull ? "paid" : "pay_at_lesson",
+        paidDirectly: coveredInFull ? true : undefined,
         priorUnpaidFlags,
         createdAt: new Date().toISOString(),
       };
@@ -444,7 +484,8 @@ export async function POST(request: NextRequest) {
       if (i === 0) {
         confirmedBooking.emailNotificationPreview = await sendBookingEmails(
           confirmedBooking,
-          coach
+          coach,
+          location
         );
       }
 

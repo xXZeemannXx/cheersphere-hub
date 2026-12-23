@@ -271,6 +271,19 @@ export interface PopUpEvent {
 
 export type BookingStatus = "confirmed" | "cancelled";
 
+export type LessonCreditStatus = "available" | "redeemed" | "expired";
+
+export interface LessonCredit {
+  id: string;
+  parentEmail: string;
+  coachId: string;
+  amountCents: number;
+  originalBookingId: string | null;
+  status: LessonCreditStatus;
+  createdAt: string;
+  expiresAt?: string | null;
+}
+
 export interface Booking {
   id: string;
   confirmationCode: string;
@@ -302,6 +315,13 @@ export interface Booking {
   notes?: string;
   guardianAttested: boolean;
   waiverAcknowledged: boolean;
+  acceptedCancellationPolicyAt?: string;
+  creditIdUsed?: string | null;
+  creditAppliedCents?: number;
+  creditIssuedId?: string | null;
+  creditIssuedCents?: number;
+  cancelledBy?: "parent" | "coach";
+  reminder24hSentAt?: string | null;
   status: BookingStatus;
   paymentStatus: "pay_at_lesson" | "paid" | "refunded" | "cancelled";
   paidDirectly?: boolean;

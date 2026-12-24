@@ -7,7 +7,6 @@ import {
   dbUpdateCoach,
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
-import { isProCoach } from "@/lib/coachTier";
 import {
   calculatePlatformFeeCents,
   getAppBaseUrl,
@@ -187,11 +186,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Coach not found." }, { status: 404 });
     }
 
-    if (
-      !isProCoach(coach) ||
-      !coach.stripe_account_id ||
-      !coach.stripe_charges_enabled
-    ) {
+    if (!coach.stripe_account_id || !coach.stripe_charges_enabled) {
       return NextResponse.json(
         {
           error:

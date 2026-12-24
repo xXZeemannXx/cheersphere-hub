@@ -87,7 +87,7 @@ export function renderAllPreviewTemplates(
   const confirmation = renderBookingConfirmationEmail(sample, c, loc);
   const coachAlert = renderCoachBookingAlertEmail(sample, c);
   const cancellation = renderCancellationCreditEmail(sample, c, {
-    creditAmountCents: sample.priceCents,
+    isCoachRefund: false,
   });
   const reminder = renderLessonReminder24hEmail(sample, c, loc);
 
@@ -108,7 +108,7 @@ export function renderAllPreviewTemplates(
     },
     {
       key: "cancellation",
-      label: "3. Cancellation & Credit Issued",
+      label: "3. Cancellation Notice",
       shortLabel: "Cancellation",
       subject: cancellation.parentSubject,
       html: cancellation.html,

@@ -39,15 +39,15 @@ function wrapEmailShell(title: string, subtitle: string, bodyHtml: string): stri
           </tr>
           <tr>
             <td style="padding:16px 24px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
-              <p style="margin:0;">Questions? Reply directly to this email or contact <a href="mailto:support@cheersphere.net" style="color:#1d4ed8;text-decoration:none;font-weight:600;">support@cheersphere.net</a>.</p>
+              <p style="margin:0;">Questions? Reply directly to this email or contact <a href="mailto:cheerspheresupport@gmail.com" style="color:#1d4ed8;text-decoration:none;font-weight:600;">cheerspheresupport@gmail.com</a>.</p>
               <p style="margin:6px 0 0;">
-                <a href="${BASE_SITE_URL}/cancellation-policy" style="color:#475569;text-decoration:underline;">Cancellation &amp; Credit Policy</a>
+                <a href="${BASE_SITE_URL}/cancellation-policy" style="color:#475569;text-decoration:underline;">Cancellation Policy</a>
                 &nbsp;·&nbsp;
                 <a href="${BASE_SITE_URL}/terms" style="color:#475569;text-decoration:underline;">Terms</a>
                 &nbsp;·&nbsp;
                 <a href="${BASE_SITE_URL}/privacy" style="color:#475569;text-decoration:underline;">Privacy</a>
               </p>
-              <p style="margin:6px 0 0;color:#94a3b8;">CheerSphere LLC · [CheerSphere Business Address]</p>
+              <p style="margin:6px 0 0;color:#94a3b8;">CheerSphere LLC · New Jersey</p>
             </td>
           </tr>
         </table>
@@ -121,7 +121,7 @@ export function renderBookingConfirmationEmail(
         <p style="margin:0;font-size:12px;color:#475569;">${escapeHtml(checkInNote)}</p>
       </div>
       <p style="margin:0 0 16px;font-size:12px;color:#475569;background:#fefce8;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;">
-        <strong>Cancellation Policy:</strong> Parent-initiated cancellations are issued as a lesson credit with ${escapeHtml(coach.name)} (no cash refunds). Full refunds apply only if the coach cancels.
+        <strong>Cancellation Policy:</strong> There are no refunds or credits for parent cancellations or no-shows. Full refunds apply if the coach cancels, the lesson cannot take place, or a refund is otherwise required (coaches may agree to reschedule instead).
         <a href="${BASE_SITE_URL}/cancellation-policy" style="color:#1d4ed8;font-weight:600;">View policy</a>.
       </p>
       <a href="${BASE_SITE_URL}/booking/${encodeURIComponent(booking.id)}?code=${encodeURIComponent(booking.confirmationCode)}&email=${encodeURIComponent(booking.contactEmail)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 18px;border-radius:10px;">
@@ -202,30 +202,28 @@ export function renderCancellationCreditEmail(
     booking.endTime
   )} ET`;
   const isCoachRefund = Boolean(opts?.isCoachRefund);
-  const creditCents = opts?.creditAmountCents ?? booking.priceCents;
 
   const parentSubject = isCoachRefund
     ? `Lesson Cancelled by Coach (Full Refund): ${booking.serviceTitle} (${booking.date})`
-    : `Lesson Cancelled & ${formatPrice(creditCents)} Credit Issued: ${coach.name}`;
+    : `Lesson Cancelled: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
 
   const coachSubject = isCoachRefund
     ? `[Coach Cancelled] ${booking.athleteName} · ${booking.date} (Full Refund)`
-    : `[Cancelled · Credit Issued] ${booking.athleteName} · ${booking.date}`;
+    : `[Cancelled] ${booking.athleteName} · ${booking.date}`;
 
   const outcomeBox = isCoachRefund
     ? `<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:12px;padding:14px;margin:16px 0;">
         <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#5b21b6;text-transform:uppercase;letter-spacing:0.04em;">Full Refund Guarantee</p>
         <p style="margin:0;font-size:14px;font-weight:700;color:#1e293b;">${formatPrice(booking.priceCents)} full refund applies</p>
-        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Because this session was cancelled by the coach, you are entitled to a full refund rather than a credit.</p>
+        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Because the coach cancelled or the lesson could not take place, you will receive a full refund unless you agree to reschedule.</p>
       </div>`
-    : `<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:12px;padding:14px;margin:16px 0;">
-        <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#065f46;text-transform:uppercase;letter-spacing:0.04em;">Lesson Credit Issued</p>
-        <p style="margin:0;font-size:18px;font-weight:800;color:#064e3b;">${formatPrice(creditCents)} available with ${escapeHtml(coach.name)}</p>
-        <p style="margin:6px 0 0;font-size:12px;color:#047857;">Enter <strong>${escapeHtml(booking.contactEmail)}</strong> on your next booking with ${escapeHtml(coach.name)} and toggle &ldquo;Apply Lesson Credit&rdquo; before confirming.</p>
+    : `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:16px 0;">
+        <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:0.04em;">Cancellation Policy Applied — No Refund or Credit</p>
+        <p style="margin:0;font-size:12px;color:#475569;line-height:1.5;">Per CheerSphere&apos;s cancellation policy, parent cancellations and no-shows are not eligible for refunds or credits. If you and ${escapeHtml(coach.name)} agree to reschedule, your coach can move your session directly.</p>
       </div>`;
 
   const html = wrapEmailShell(
-    isCoachRefund ? "Lesson Cancelled — Full Refund" : "Lesson Cancelled & Credit Issued",
+    isCoachRefund ? "Lesson Cancelled — Full Refund" : "Lesson Cancelled",
     `Confirmation Code: ${booking.confirmationCode}`,
     `
       <p style="margin:0 0 12px;">This reservation has been cancelled and the time slot has been reopened.</p>

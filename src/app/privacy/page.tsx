@@ -94,15 +94,15 @@ export default function PrivacyPage() {
               To access, correct, or request deletion of your personal data or
               booking records, email{" "}
               <a
-                href="mailto:support@cheersphere.net"
+                href="mailto:cheerspheresupport@gmail.com"
                 className="text-brand-600 font-semibold hover:underline"
               >
-                support@cheersphere.net
-              </a>
-              .
+                cheerspheresupport@gmail.com
+              </a>{" "}
+              (email support only at this time).
             </p>
             <p className="text-xs text-slate-500">
-              CheerSphere LLC · [CheerSphere Business Address]
+              CheerSphere LLC · New Jersey
             </p>
           </section>
         </div>
@@ -119,7 +119,7 @@ export default function PrivacyPage() {
               href="/cancellation-policy"
               className="font-semibold text-brand-600 hover:underline"
             >
-              Cancellation &amp; Credit Policy →
+              Cancellation Policy →
             </Link>
           </div>
           <Link href="/" className="text-slate-500 hover:text-slate-800">

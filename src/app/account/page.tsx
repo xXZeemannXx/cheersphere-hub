@@ -25,10 +25,6 @@ import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
-import {
-  AccountLessonCredit,
-  ParentLessonCreditsCard,
-} from "@/components/ParentLessonCreditsCard";
 import { Booking } from "@/lib/types";
 import { formatTime12h } from "@/lib/availability";
 
@@ -170,16 +166,10 @@ function AccountPortalInner() {
   }, []);
 
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
-  const [myCredits, setMyCredits] = useState<AccountLessonCredit[]>([]);
-  const [totalAvailableCreditCents, setTotalAvailableCreditCents] = useState(0);
-  const [creditsLoading, setCreditsLoading] = useState(false);
 
   useEffect(() => {
     if (!account?.email) {
       setMyBookings([]);
-      setMyCredits([]);
-      setTotalAvailableCreditCents(0);
-      setCreditsLoading(false);
       return;
     }
     authFetch("/api/bookings")
@@ -190,30 +180,6 @@ function AccountPortalInner() {
         }
       })
       .catch(() => {});
-
-    let active = true;
-    setCreditsLoading(true);
-    authFetch("/api/credits?mine=1")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.credits)) {
-          setMyCredits(data.credits as AccountLessonCredit[]);
-        }
-        setTotalAvailableCreditCents(
-          typeof data.totalAvailableCents === "number"
-            ? data.totalAvailableCents
-            : 0
-        );
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setCreditsLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
   }, [account?.email]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
@@ -713,13 +679,6 @@ function AccountPortalInner() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
-
-            <ParentLessonCreditsCard
-              credits={myCredits}
-              totalAvailableCents={totalAvailableCreditCents}
-              loading={creditsLoading}
-              email={account.email}
-            />
           </div>
         )}
 

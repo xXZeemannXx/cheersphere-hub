@@ -1,7 +1,5 @@
-import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
-  dbCreateLessonCredit,
   dbGetBookingById,
   dbGetCoachById,
   dbListBookings,
@@ -100,7 +98,11 @@ export async function PATCH(
 
   const body = (await request.json()) as {
     action?: string;
-    cancelMode?: "issue_credit" | "coach_refund_stub";
+    cancelMode?:
+      | "parent_cancel"
+      | "issue_credit"
+      | "coach_refund"
+      | "coach_refund_stub";
     note?: string;
     date?: string;
     startTime?: string;
@@ -126,9 +128,9 @@ export async function PATCH(
       );
     }
 
-    const cancelMode = body.cancelMode || "issue_credit";
+    const cancelMode = body.cancelMode || "parent_cancel";
 
-    if (cancelMode === "coach_refund_stub") {
+    if (cancelMode === "coach_refund_stub" || cancelMode === "coach_refund") {
       if (!access.isCoachOrAdmin) {
         return NextResponse.json(
           {
@@ -191,43 +193,23 @@ export async function PATCH(
       });
     }
 
-    // Default: Parent-initiated cancellation -> issue coach-specific lesson credit (no cash refund)
-    let issuedCredit = null;
-    if (!existing.creditIssuedId) {
-      issuedCredit = await dbCreateLessonCredit({
-        id: `crd_${Date.now().toString(36)}_${crypto
-          .randomBytes(3)
-          .toString("hex")}`,
-        parentEmail: existing.contactEmail.trim().toLowerCase(),
-        coachId: existing.coachId,
-        amountCents: existing.priceCents,
-        originalBookingId: existing.id,
-        status: "available",
-        createdAt: new Date().toISOString(),
-        expiresAt: null,
-      });
-    }
-
+    // Default: Parent cancellation or no-show -> no refunds or credits per unified policy
     const updated = await dbUpdateBooking(existing.id, {
       status: "cancelled",
-      paymentStatus: "cancelled",
+      paymentStatus: existing.paymentStatus === "paid" ? "paid" : "cancelled",
       cancelledBy: "parent",
-      creditIssuedId: existing.creditIssuedId || issuedCredit?.id || null,
-      creditIssuedCents:
-        existing.creditIssuedCents ?? issuedCredit?.amountCents ?? existing.priceCents,
     });
     try {
       const coach = await dbGetCoachById(existing.coachId);
       if (coach && isProCoach(coach)) {
         await sendCancellationEmail(updated || existing, coach, {
-          creditAmountCents:
-            updated?.creditIssuedCents ?? existing.priceCents,
+          isCoachRefund: false,
         });
       }
     } catch (err) {
       console.error("Cancellation email warning:", err);
     }
-    return NextResponse.json({ booking: updated, credit: issuedCredit });
+    return NextResponse.json({ booking: updated });
   }
 
   if (

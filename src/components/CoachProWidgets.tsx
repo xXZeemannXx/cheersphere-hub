@@ -27,8 +27,8 @@ function formatExactUsd(cents: number): string {
 export function ProEarlyAccessBanner({
   coachName,
   coachEmail,
-  title = "Pro Beta — Early Access",
-  description = "Unlock automated scheduling, Apple/Google calendar sync, custom/rented gyms, online card & Apple Pay checkout, and automated Resend booking emails.",
+  title = "CheerSphere Pro — $10/month",
+  description = "Upgrade to CheerSphere Pro ($10/month) for automated parent & coach booking emails, 24-hour reminders, custom Reply-To, and 2-way Apple & Google Calendar sync. Basic scheduling and accepting payments are always free.",
   compact = false,
 }: {
   coachName: string;
@@ -408,16 +408,16 @@ export function ProBillingCard({
           }`}
         >
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
-          {isComplimentary ? "Pro Pilot — Complimentary" : "Pro Plan"}
+          {isComplimentary ? "Pro Pilot — Complimentary" : "Pro Plan ($10/month)"}
         </span>
       </div>
 
       {isComplimentary ? (
         <div className="space-y-3">
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            You have complimentary Pro access during the CheerSphere pilot — all
-            scheduling, calendar sync, payout previews, and email notification
-            controls are unlocked at no charge.
+            You have complimentary Pro access — automated booking emails, 24-hour
+            reminders, and Apple/Google Calendar sync are unlocked at no charge.
+            Basic scheduling and accepting payments are always free.
           </p>
           <button
             type="button"

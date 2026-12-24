@@ -231,6 +231,7 @@ export default function CoachDashboardPage() {
   const [billingPortalError, setBillingPortalError] = useState<string | null>(
     null
   );
+  const [togglingProOverride, setTogglingProOverride] = useState(false);
   const [expandedBookingActionsId, setExpandedBookingActionsId] = useState<
     string | null
   >(null);
@@ -1104,9 +1105,35 @@ export default function CoachDashboardPage() {
     }
   }
 
+  async function handleToggleAdminProOverride() {
+    if (!activeCoach) return;
+    setTogglingProOverride(true);
+    try {
+      const nextVal = !activeCoach.pro_override;
+      const res = await authFetch("/api/coaches", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: activeCoach.id,
+          pro_override: nextVal,
+        }),
+      });
+      if (res.ok) {
+        await loadAll();
+        setRefundToastMsg(
+          nextVal
+            ? `Granted complimentary Pro access to ${activeCoach.name}.`
+            : `Revoked complimentary Pro override for ${activeCoach.name}.`
+        );
+      }
+    } finally {
+      setTogglingProOverride(false);
+    }
+  }
+
   async function handleCancelBooking(
     id: string,
-    cancelMode: "issue_credit" | "coach_refund_stub" = "issue_credit"
+    cancelMode: "parent_cancel" | "coach_refund_stub" = "parent_cancel"
   ) {
     const res = await authFetch(`/api/bookings/${id}`, {
       method: "PATCH",
@@ -1122,12 +1149,8 @@ export default function CoachDashboardPage() {
             "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active."
         );
       } else {
-        const creditAmt =
-          data.credit?.amountCents ?? data.booking?.creditIssuedCents ?? 0;
         setRefundToastMsg(
-          `Booking cancelled & ${formatPrice(
-            creditAmt
-          )} lesson credit issued to parent for future bookings with this coach.`
+          "Booking cancelled (no refund/credit per cancellation policy)."
         );
       }
       loadAll();
@@ -1994,7 +2017,6 @@ export default function CoachDashboardPage() {
             >
               <CalendarClock className="w-4 h-4 shrink-0" />
               <span>Schedule &amp; Calendar</span>
-              {!coachIsPro && <Lock className="w-3.5 h-3.5 opacity-70 shrink-0" />}
             </button>
             <button
               type="button"
@@ -2068,6 +2090,20 @@ export default function CoachDashboardPage() {
                     : "Pro"
                   : "Free"}
               </span>
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={togglingProOverride}
+                  onClick={handleToggleAdminProOverride}
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-60 transition-colors"
+                >
+                  {togglingProOverride
+                    ? "Saving..."
+                    : activeCoach.pro_override
+                    ? "Revoke Free Pro"
+                    : "Grant Free Pro"}
+                </button>
+              )}
             </div>
 
             <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
@@ -2095,76 +2131,14 @@ export default function CoachDashboardPage() {
           {/* ---- TAB 1: OVERVIEW / BOOKINGS ---- */}
           {coachTab === "overview" && (
             <div className="space-y-4">
-              {!coachIsPro ? (
-                <>
-                  <ProEarlyAccessBanner
-                    coachName={activeCoach.name}
-                    coachEmail={activeCoach.email}
-                  />
-
-                  <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h2 className="font-display font-bold text-base sm:text-lg text-slate-900">
-                          Basic Profile Stats
-                        </h2>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Your public CheerSphere coach profile is live for
-                          parents to view.
-                        </p>
-                      </div>
-                      <Link
-                        href={`/coaches/${activeCoach.slug}`}
-                        className="text-xs font-semibold text-brand-600 hover:underline shrink-0"
-                      >
-                        View public profile →
-                      </Link>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Profile Status
-                        </p>
-                        <p className="font-display font-extrabold text-xl text-emerald-700 mt-1">
-                          Active (Free)
-                        </p>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {activeCoach.city}, {activeCoach.state}
-                        </p>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Lessons Listed
-                        </p>
-                        <p className="font-display font-extrabold text-xl text-slate-900 mt-1 tabular-nums">
-                          {activeCoachServices.length}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setCoachTab("payments")}
-                          className="text-xs font-semibold text-brand-600 hover:underline mt-0.5"
-                        >
-                          Manage rates →
-                        </button>
-                      </div>
-                      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                          Payment Methods
-                        </p>
-                        <p className="font-display font-extrabold text-xl text-slate-900 mt-1 tabular-nums">
-                          {activeCoach.paymentMethods?.length || 0}
-                        </p>
-                        <p className="text-xs text-slate-500 mt-0.5 truncate">
-                          {(activeCoach.paymentMethods || []).join(", ") ||
-                            "Add Venmo / Zelle"}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <>
+              {!coachIsPro && (
+                <ProEarlyAccessBanner
+                  compact
+                  coachName={activeCoach.name}
+                  coachEmail={activeCoach.email}
+                />
+              )}
+              <>
                   {refundToastMsg && (
                     <div className="rounded-xl bg-brand-50 border border-brand-200 px-4 py-3 text-xs sm:text-sm font-semibold text-brand-900 flex items-center justify-between gap-2 shadow-sm">
                       <span>{refundToastMsg}</span>
@@ -2479,13 +2453,12 @@ export default function CoachDashboardPage() {
                                             onClick={() =>
                                               handleCancelBooking(
                                                 b.id,
-                                                "issue_credit"
+                                                "parent_cancel"
                                               )
                                             }
-                                            className="w-full px-2.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-[11px] font-bold text-center"
+                                            className="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold text-center"
                                           >
-                                            Cancel &amp; Issue Credit (
-                                            {formatPrice(b.priceCents)})
+                                            Parent Cancelled / No-Show (No Refund)
                                           </button>
                                           <button
                                             type="button"
@@ -2497,8 +2470,12 @@ export default function CoachDashboardPage() {
                                             }
                                             className="w-full px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-[11px] font-bold text-center"
                                           >
-                                            Coach Cancelled (Full Refund)
+                                            Coach Cancelled / Refund Required (Full Refund)
                                           </button>
+                                          <p className="text-[10px] text-slate-500 text-center">
+                                            Agreeing to reschedule instead? Close
+                                            this and tap Move.
+                                          </p>
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -2717,13 +2694,12 @@ export default function CoachDashboardPage() {
                                                 onClick={() =>
                                                   handleCancelBooking(
                                                     b.id,
-                                                    "issue_credit"
+                                                    "parent_cancel"
                                                   )
                                                 }
-                                                className="w-full min-h-[44px] rounded-xl bg-brand-600 text-white text-xs font-bold px-3"
+                                                className="w-full min-h-[44px] rounded-xl bg-slate-800 text-white text-xs font-bold px-3"
                                               >
-                                                Cancel &amp; Issue Credit (
-                                                {formatPrice(b.priceCents)})
+                                                Parent Cancelled / No-Show (No Refund)
                                               </button>
                                               <button
                                                 type="button"
@@ -2735,8 +2711,12 @@ export default function CoachDashboardPage() {
                                                 }
                                                 className="w-full min-h-[44px] rounded-xl bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold px-3"
                                               >
-                                                Coach Cancelled (Full Refund)
+                                                Coach Cancelled / Refund Required (Full Refund)
                                               </button>
+                                              <p className="text-[10px] text-slate-500 text-center">
+                                                Agreeing to reschedule instead?
+                                                Close this and tap Move.
+                                              </p>
                                               <button
                                                 type="button"
                                                 onClick={() =>
@@ -2810,8 +2790,7 @@ export default function CoachDashboardPage() {
                       </>
                     )}
                   </div>
-                </>
-              )}
+              </>
             </div>
           )}
 
@@ -3065,34 +3044,23 @@ export default function CoachDashboardPage() {
 
             return (
               <div className="space-y-5">
-                {coachIsPro ? (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                    <StripeConnectStatusCard
-                      coach={activeCoach}
-                      onTriggerOnboarding={handleStripeConnectOnboarding}
-                      loading={stripeConnectLoading}
-                      toastMsg={stripeConnectMsg}
-                      errorMsg={stripeConnectError}
-                    />
-                    <NetPayoutCalculator services={activeCoachServices} />
-                  </div>
-                ) : (
-                  <ProEarlyAccessBanner
-                    compact
-                    coachName={activeCoach.name}
-                    coachEmail={activeCoach.email}
-                    title="Online Card & Apple Pay Checkout"
-                    description="Accept cards and Apple Pay directly at booking with automatic bank payouts through Stripe Connect. Direct Pay (Venmo, Zelle & Cash) stays free below."
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  <StripeConnectStatusCard
+                    coach={activeCoach}
+                    onTriggerOnboarding={handleStripeConnectOnboarding}
+                    loading={stripeConnectLoading}
+                    toastMsg={stripeConnectMsg}
+                    errorMsg={stripeConnectError}
                   />
-                )}
+                  <NetPayoutCalculator services={activeCoachServices} />
+                </div>
 
-                {/* Direct Payment Instructions (Fallback for Pro / Primary for Free) */}
+                {/* Direct Payment Instructions (Fallback) */}
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="font-display font-bold text-base text-slate-900">
-                        Direct Payment Instructions
-                        {coachIsPro ? " (Fallback)" : ""}
+                        Direct Payment Instructions (Fallback)
                       </h2>
                       <p className="text-xs text-slate-500 mt-0.5">
                         Shown to parents booking via Venmo, Zelle, Apple Cash,
@@ -3511,8 +3479,8 @@ export default function CoachDashboardPage() {
                 </div>
               ) : (
                 <ProLockedSection
-                  title="Automated Email Notifications & Billing"
-                  description="Upgrade to CheerSphere Pro to automatically email parents and athletes confirmations, coach alerts, cancellations, and 24-hour reminders with your custom Reply-To address."
+                  title="Automated Email Notifications ($10/month Pro)"
+                  description="Upgrade to CheerSphere Pro ($10/month) to automatically email parents and athletes confirmations, coach alerts, cancellations, and 24-hour reminders with your custom Reply-To address."
                   features={[
                     "Booking confirmation emails with payment notes",
                     "Instant new-booking & unpaid-flag coach alerts",
@@ -3925,24 +3893,8 @@ export default function CoachDashboardPage() {
             </div>
           )}
 
-          {/* ---- TAB 2: SCHEDULE & CALENDAR (Pro-gated: Weekly hours | Time off | Calendar sync | Pop-Up Events) ---- */}
-          {coachTab === "schedule" && !coachIsPro && (
-            <ProLockedSection
-              title="Schedule & Calendar Sync"
-              description="Upgrade to CheerSphere Pro to control your recurring weekly hours, add rented/custom gyms, block time off, host multi-coach pop-up clinics, and sync with Apple or Google Calendar."
-              features={[
-                "Weekly Availability Builder with custom gym locks",
-                "Add custom & rented training spaces",
-                "One-tap Time Off & blocked date ranges",
-                "2-way Apple & Google (.ics) Calendar Sync",
-                "Multi-coach Pop-Up Clinics & travel trips",
-              ]}
-              coachName={activeCoach.name}
-              coachEmail={activeCoach.email}
-            />
-          )}
-
-          {coachTab === "schedule" && coachIsPro && (
+          {/* ---- TAB 2: SCHEDULE & CALENDAR (Weekly hours, Time off & Pop-Ups free; Calendar sync Pro $10/mo) ---- */}
+          {coachTab === "schedule" && (
             <div className="space-y-4">
               {/* 4-Way Gliding Sub-Tab Switcher */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -3973,7 +3925,12 @@ export default function CoachDashboardPage() {
                     },
                     {
                       value: "calendar",
-                      label: <span>Calendar sync</span>,
+                      label: (
+                        <span className="inline-flex items-center gap-1">
+                          Calendar sync
+                          {!coachIsPro && <Lock className="w-3 h-3 opacity-70" />}
+                        </span>
+                      ),
                     },
                     {
                       value: "events",
@@ -4009,7 +3966,22 @@ export default function CoachDashboardPage() {
               </div>
 
               {/* SUB-TAB 3: CALENDAR SYNC */}
-              {availabilitySubTab === "calendar" && (
+              {availabilitySubTab === "calendar" && !coachIsPro && (
+                <ProLockedSection
+                  title="Apple & Google Calendar Sync ($10/month Pro)"
+                  description="Upgrade to CheerSphere Pro ($10/month) to auto-sync CheerSphere lessons to Apple or Google Calendar and block off busy times automatically. Weekly hours, time off, and pop-ups are always free."
+                  features={[
+                    "1-tap Apple Calendar & Google Calendar (.ics) feed",
+                    "2-way busy-time sync to prevent double-bookings",
+                    "Automated booking & 24-hour reminder emails included",
+                    "Cancel anytime via Stripe Customer Portal",
+                  ]}
+                  coachName={activeCoach.name}
+                  coachEmail={activeCoach.email}
+                />
+              )}
+
+              {availabilitySubTab === "calendar" && coachIsPro && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {/* 1. Show CheerSphere bookings on my calendar */}
                 <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-5 space-y-3">

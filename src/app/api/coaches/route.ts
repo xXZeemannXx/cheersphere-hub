@@ -238,8 +238,6 @@ export async function PATCH(request: NextRequest) {
       delete sanitizedPatch.stripe_payouts_enabled;
 
       const PRO_ONLY_KEYS: (keyof Coach)[] = [
-        "schedule",
-        "blockedDates",
         "externalCalendarIcsUrl",
         "notificationSettings",
         "replyToEmail",
@@ -251,7 +249,7 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json(
           {
             error:
-              "CheerSphere Pro is required for scheduling, calendar sync, and automated email notification controls.",
+              "CheerSphere Pro ($10/month) is required for Apple/Google calendar sync and automated email notifications.",
           },
           { status: 403 }
         );

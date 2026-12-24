@@ -7,8 +7,8 @@ import {
   dbGetServiceById,
   dbListBookings,
   dbListPopUpEvents,
-  dbRedeemLessonCredit,
 } from "@/lib/supabaseDb";
+import { isStripeConfigured } from "@/lib/stripe";
 import {
   addMinutes,
   getAvailableSlots,
@@ -209,7 +209,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Please accept the credit-only cancellation policy before confirming your booking.",
+            "Please accept the cancellation policy before confirming your booking.",
         },
         { status: 400 }
       );
@@ -419,21 +419,10 @@ export async function POST(request: NextRequest) {
         .filter(Boolean)
         .join(" · ");
 
-      // Redeem an available lesson credit atomically on the primary booking (i === 0)
-      let creditIdUsed: string | null = null;
-      let creditAppliedCents = 0;
-      if (i === 0 && body.creditIdToUse?.trim()) {
-        const redeemed = await dbRedeemLessonCredit(
-          body.creditIdToUse.trim(),
-          body.contactEmail,
-          coach.id
-        );
-        if (redeemed) {
-          creditIdUsed = redeemed.id;
-          creditAppliedCents = Math.min(redeemed.amountCents, option.priceCents);
-        }
-      }
-      const coveredInFull = creditAppliedCents >= option.priceCents;
+      // Unified no-credits policy: new bookings do not redeem lesson credits
+      const creditIdUsed: string | null = null;
+      const creditAppliedCents = 0;
+      const coveredInFull = false;
 
       const confirmedBooking: Booking = {
         id: bookingId,
@@ -493,12 +482,18 @@ export async function POST(request: NextRequest) {
     }
 
     const primaryBooking = createdBookings[0];
+    const stripeOnlineEligible = Boolean(
+      isStripeConfigured() &&
+        coach.stripe_account_id &&
+        coach.stripe_charges_enabled
+    );
 
     return NextResponse.json({
       bookingId: primaryBooking.id,
       booking: primaryBooking,
       bookings: createdBookings,
       skippedDates,
+      stripeOnlineEligible,
       redirectUrl: `/booking/${primaryBooking.id}?code=${encodeURIComponent(
         primaryBooking.confirmationCode
       )}&email=${encodeURIComponent(primaryBooking.contactEmail)}`,

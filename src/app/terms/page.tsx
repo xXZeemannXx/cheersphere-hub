@@ -75,31 +75,35 @@ export default function TermsPage() {
               4. Payments, Coach Pro Subscriptions &amp; Platform Fees
             </h2>
             <p>
-              For direct-pay bookings, families settle payment directly with the
+              Basic scheduling and accepting payments are free for coaches. For
+              direct-pay bookings, families settle payment directly with the
               coach (e.g., Venmo, Zelle, or cash). When online card or Apple Pay
-              checkout is enabled for a coach, payment processing and coach
-              payouts are powered by <strong className="text-slate-900">Stripe</strong>.
+              checkout is enabled for a coach, bookings confirm instantly with
+              full payment upfront and payment processing and coach payouts are
+              powered by <strong className="text-slate-900">Stripe</strong>.
+              Coaches set their own minimum booking notice.
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-1">
               <li>
                 <strong className="text-slate-900">
                   Coach Pro Subscription:
                 </strong>{" "}
-                Optional Pro tools are billed at{" "}
-                <strong className="text-slate-900">
-                  $[Pro Price] USD/month
-                </strong>{" "}
-                (unless granted complimentary pilot access) and may be cancelled
-                anytime via the Stripe Customer Portal.
+                Optional Pro tools (automated booking emails and Apple/Google
+                calendar sync) are billed at{" "}
+                <strong className="text-slate-900">$10 USD/month</strong>{" "}
+                (unless granted complimentary Pro access by CheerSphere) and may
+                be cancelled anytime via the Stripe Customer Portal.
               </li>
               <li>
                 <strong className="text-slate-900">
-                  Platform Booking Fee:
+                  Online Booking Fees &amp; Refunds:
                 </strong>{" "}
-                For online Stripe bookings, a{" "}
-                <strong className="text-slate-900">1.5% platform fee</strong>{" "}
-                plus standard Stripe processing fees (2.9% + $0.30) are deducted
-                from the coach&apos;s payout.
+                On online Stripe bookings, the coach pays standard Stripe
+                processing fees (2.9% + $0.30) and CheerSphere&apos;s{" "}
+                <strong className="text-slate-900">1.5% booking fee</strong>.
+                If a refund is issued, CheerSphere refunds its 1.5% fee on the
+                amount refunded; the coach covers the original Stripe processing
+                fee.
               </li>
               <li>
                 <strong className="text-slate-900">
@@ -115,18 +119,20 @@ export default function TermsPage() {
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              5. Cancellations &amp; Lesson Credits
+              5. Cancellations &amp; Refunds
             </h2>
             <p>
-              Parent-initiated cancellations are issued as a coach-specific{" "}
-              <strong className="text-slate-900">lesson credit</strong> (no cash
-              refunds). Full refunds apply only when a coach cancels or does not
-              show up. See our full{" "}
+              There are{" "}
+              <strong className="text-slate-900">no refunds or credits</strong>{" "}
+              when a parent cancels or does not show up. If the coach cancels,
+              the lesson cannot take place, or a refund is otherwise required,
+              we will refund the booking (coaches may agree to reschedule
+              instead). See our full{" "}
               <Link
                 href="/cancellation-policy"
                 className="text-brand-600 font-semibold hover:underline"
               >
-                Cancellation &amp; Credit Policy
+                Cancellation Policy
               </Link>{" "}
               for details.
             </p>
@@ -139,15 +145,15 @@ export default function TermsPage() {
             <p>
               Questions about these Terms? Email{" "}
               <a
-                href="mailto:support@cheersphere.net"
+                href="mailto:cheerspheresupport@gmail.com"
                 className="text-brand-600 font-semibold hover:underline"
               >
-                support@cheersphere.net
-              </a>
-              .
+                cheerspheresupport@gmail.com
+              </a>{" "}
+              (email support only — no phone support line at this time).
             </p>
             <p className="text-xs text-slate-500">
-              CheerSphere LLC · [CheerSphere Business Address]
+              CheerSphere LLC · New Jersey
             </p>
           </section>
         </div>
@@ -164,7 +170,7 @@ export default function TermsPage() {
               href="/cancellation-policy"
               className="font-semibold text-brand-600 hover:underline"
             >
-              Cancellation &amp; Credit Policy →
+              Cancellation Policy →
             </Link>
           </div>
           <Link href="/" className="text-slate-500 hover:text-slate-800">

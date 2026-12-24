@@ -423,50 +423,11 @@ export function BookingWizard() {
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
   const [acceptedCancellationPolicy, setAcceptedCancellationPolicy] =
     useState(false);
-  const [availableCredits, setAvailableCredits] = useState<
-    { id: string; amountCents: number; createdAt: string; expiresAt: string | null }[]
-  >([]);
-  const [applyCredit, setApplyCredit] = useState(true);
-  const [loadingCredits, setLoadingCredits] = useState(false);
 
   // Reset facility waiver acknowledgement whenever the selected gym changes
   useEffect(() => {
     setWaiverAcknowledged(false);
   }, [locationId]);
-
-  // Look up coach-specific available lesson credits when parent enters email
-  useEffect(() => {
-    const emailClean = contactEmail.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailClean) || !coach?.id) {
-      setAvailableCredits([]);
-      return;
-    }
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setLoadingCredits(true);
-      try {
-        const res = await fetch(
-          `/api/credits?email=${encodeURIComponent(
-            emailClean
-          )}&coachId=${encodeURIComponent(coach.id)}`
-        );
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled && Array.isArray(data.credits)) {
-          setAvailableCredits(data.credits);
-          if (data.credits.length > 0) setApplyCredit(true);
-        }
-      } catch {
-        // non-blocking
-      } finally {
-        if (!cancelled) setLoadingCredits(false);
-      }
-    }, 350);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [contactEmail, coach?.id]);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -532,15 +493,7 @@ export function BookingWizard() {
   ]);
 
   const isMinor = athleteAge.trim() === "" ? true : Number(athleteAge) < 18;
-  const activeCredit = availableCredits[0] || null;
-  const appliedCreditCents =
-    activeCredit && applyCredit
-      ? Math.min(activeCredit.amountCents, selectedOption.priceCents)
-      : 0;
-  const balanceDueCents = Math.max(
-    0,
-    selectedOption.priceCents - appliedCreditCents
-  );
+  const balanceDueCents = selectedOption.priceCents;
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -579,7 +532,7 @@ export function BookingWizard() {
 
     if (!acceptedCancellationPolicy) {
       setErrorMsg(
-        "Please accept the credit-only cancellation policy before confirming your booking."
+        "Please accept the cancellation policy before confirming your booking."
       );
       return;
     }
@@ -608,8 +561,6 @@ export function BookingWizard() {
           waiverAcknowledged,
           acceptedCancellationPolicy,
           acceptedCancellationPolicyAt: new Date().toISOString(),
-          creditIdToUse:
-            activeCredit && applyCredit ? activeCredit.id : undefined,
         }),
       });
 
@@ -618,6 +569,33 @@ export function BookingWizard() {
         setErrorMsg(data.error || "Unable to confirm reservation.");
         setSubmitting(false);
         return;
+      }
+
+      if (data.stripeOnlineEligible && data.bookingId) {
+        try {
+          const stripeRes = await fetch("/api/stripe/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "payment",
+              bookingId: data.bookingId,
+              confirmationCode: data.booking?.confirmationCode,
+              contactEmail,
+            }),
+          });
+          const stripeData = await stripeRes.json().catch(() => ({}));
+          if (
+            stripeRes.ok &&
+            !stripeData.stub &&
+            typeof stripeData.url === "string" &&
+            stripeData.url
+          ) {
+            window.location.href = stripeData.url;
+            return;
+          }
+        } catch {
+          // Fall through cleanly to confirmation page if Stripe session could not start
+        }
       }
 
       if (data.redirectUrl) {
@@ -1670,66 +1648,33 @@ export function BookingWizard() {
               </div>
             </div>
 
-            {/* Available Lesson Credit Banner */}
-            {loadingCredits && (
-              <p className="text-xs text-slate-500">
-                Checking for available lesson credits with {coach.name}...
-              </p>
-            )}
-            {activeCredit && (
-              <div className="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5">
-                  <p className="text-sm font-bold text-indigo-950">
-                    Lesson Credit Available:{" "}
-                    {formatPrice(activeCredit.amountCents)} with {coach.name}
-                  </p>
-                  <p className="text-xs text-indigo-800">
-                    {applyCredit
-                      ? `Applying −${formatPrice(
-                          appliedCreditCents
-                        )} to this session. Remaining balance: ${formatPrice(
-                          balanceDueCents
-                        )}.`
-                      : "Toggle on to apply this credit to your booking."}
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-bold text-indigo-900 bg-white border border-indigo-200 rounded-xl px-3.5 py-2.5 min-h-[44px] cursor-pointer shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={applyCredit}
-                    onChange={(e) => setApplyCredit(e.target.checked)}
-                    className="w-4 h-4 rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
-                  />
-                  Apply Lesson Credit
-                </label>
-              </div>
-            )}
-
-            {/* Direct-to-Coach Payment Info Card */}
+            {/* Payment Info Card */}
             <div className="rounded-2xl border border-brand-200/80 bg-brand-50/60 p-5 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-display font-bold text-base text-slate-900">
                   <Wallet className="w-5 h-5 text-brand-600" />
-                  {appliedCreditCents > 0 && balanceDueCents === 0
-                    ? "Covered by Lesson Credit"
+                  {coach.stripe_account_id && coach.stripe_charges_enabled
+                    ? `Full Payment Upfront (${formatPrice(balanceDueCents)})`
                     : `Pay Coach Directly (${formatPrice(balanceDueCents)})`}
                 </div>
                 <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  $0 due now
+                  {coach.stripe_account_id && coach.stripe_charges_enabled
+                    ? "Instant Booking"
+                    : "$0 due now"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {appliedCreditCents > 0 && balanceDueCents === 0 ? (
+                {coach.stripe_account_id && coach.stripe_charges_enabled ? (
                   <>
-                    Your{" "}
-                    <strong className="text-indigo-900">
-                      {formatPrice(appliedCreditCents)} lesson credit
+                    Your booking confirms instantly with full payment of{" "}
+                    <strong className="text-slate-900">
+                      {formatPrice(balanceDueCents)}
                     </strong>{" "}
-                    covers this session in full — nothing due at check-in.
+                    upfront via secure Stripe checkout (card or Apple Pay).
                   </>
                 ) : (
                   <>
-                    CheerSphere does not collect or hold payments. Settle{" "}
+                    Settle{" "}
                     <strong className="text-slate-900">
                       {formatPrice(balanceDueCents)}
                     </strong>{" "}
@@ -1798,7 +1743,7 @@ export function BookingWizard() {
                 </span>
               </label>
 
-              {/* Required Pre-Checkout Credit-Only Cancellation Policy Disclosure */}
+              {/* Required Pre-Checkout Cancellation Policy Disclosure */}
               <label className="flex items-start gap-3 cursor-pointer rounded-xl bg-amber-50/70 border border-amber-200 p-3.5">
                 <input
                   type="checkbox"
@@ -1810,9 +1755,10 @@ export function BookingWizard() {
                   className="mt-0.5 w-4 h-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500 shrink-0"
                 />
                 <span className="text-xs text-slate-800 leading-relaxed font-medium">
-                  I understand that parent-initiated cancellations are issued as
-                  a lesson credit with this coach, not a cash refund. Full
-                  refunds apply only if the coach cancels.{" "}
+                  I understand there are no refunds or credits if I cancel or do
+                  not show up. Full refunds apply only if the coach cancels, the
+                  lesson cannot take place, or a refund is otherwise required
+                  (coaches may agree to reschedule instead).{" "}
                   <a
                     href="/cancellation-policy"
                     target="_blank"
@@ -1857,8 +1803,8 @@ export function BookingWizard() {
                 ) : (
                   <>
                     <CalendarCheck className="w-4 h-4" />
-                    {appliedCreditCents > 0 && balanceDueCents === 0
-                      ? "Confirm Reservation (Apply Credit)"
+                    {coach.stripe_account_id && coach.stripe_charges_enabled
+                      ? `Confirm & Pay ${formatPrice(balanceDueCents)}`
                       : "Confirm Reservation (Pay Coach Directly)"}
                   </>
                 )}
@@ -1923,13 +1869,11 @@ export function BookingWizard() {
               <p className="text-xs text-slate-500">
                 {repeatWeeks > 1
                   ? `Coach Rate (per lesson × ${repeatWeeks})`
-                  : appliedCreditCents > 0
-                  ? `Balance Due (${formatPrice(appliedCreditCents)} credit applied)`
                   : "Coach Rate"}
               </p>
               <p className="text-[11px] text-emerald-600 font-semibold">
-                {appliedCreditCents > 0 && balanceDueCents === 0
-                  ? "Covered by lesson credit"
+                {coach.stripe_account_id && coach.stripe_charges_enabled
+                  ? "Full payment upfront · instant booking"
                   : "Pay coach directly · $0 due online"}
               </p>
             </div>
@@ -1955,8 +1899,8 @@ export function BookingWizard() {
             <p className="font-display font-extrabold text-lg leading-none text-slate-900">
               {formatPrice(balanceDueCents)}{" "}
               <span className="text-[11px] font-semibold text-emerald-600">
-                {appliedCreditCents > 0 && balanceDueCents === 0
-                  ? "credit applied"
+                {coach.stripe_account_id && coach.stripe_charges_enabled
+                  ? "upfront"
                   : "at lesson"}
               </span>
             </p>

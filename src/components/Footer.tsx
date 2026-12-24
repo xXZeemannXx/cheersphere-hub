@@ -80,13 +80,13 @@ export function Footer() {
           </div>
           <div className="text-[11px] text-slate-400 space-y-0.5">
             <a
-              href="mailto:support@cheersphere.net"
+              href="mailto:cheerspheresupport@gmail.com"
               className="inline-flex items-center gap-1 text-brand-300 hover:text-white transition-colors"
             >
               <Mail className="w-3 h-3" />
-              support@cheersphere.net
+              cheerspheresupport@gmail.com
             </a>
-            <p>[CheerSphere Business Address]</p>
+            <p>CheerSphere LLC · New Jersey</p>
           </div>
         </div>
 
@@ -204,15 +204,15 @@ export function Footer() {
               </li>
               <li>
                 <a
-                  href="mailto:support@cheersphere.net"
+                  href="mailto:cheerspheresupport@gmail.com"
                   className="inline-flex items-center gap-1.5 text-brand-300 hover:text-white transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5" />
-                  support@cheersphere.net
+                  cheerspheresupport@gmail.com
                 </a>
               </li>
               <li className="text-[11px] text-slate-400">
-                [CheerSphere Business Address]
+                CheerSphere LLC · New Jersey
               </li>
             </ul>
           </div>
@@ -231,14 +231,14 @@ export function Footer() {
               href="/cancellation-policy"
               className="hover:text-white transition-colors"
             >
-              Cancellation &amp; Credit Policy
+              Cancellation Policy
             </Link>
           </div>
           <Link
             href="/cancellation-policy"
             className="hidden sm:block hover:text-white transition-colors"
           >
-            Parent cancellations issue coach credits · Full refund if coach cancels
+            No refunds/credits on parent cancels · Full refund if coach cancels
           </Link>
         </div>
       </div>

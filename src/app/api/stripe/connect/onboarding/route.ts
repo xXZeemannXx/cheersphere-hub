@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { dbGetCoachById, dbListCoaches, dbUpdateCoach } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
-import { isProCoach } from "@/lib/coachTier";
 import { getAppBaseUrl, getStripeServer } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -40,13 +39,6 @@ export async function POST(request: NextRequest) {
     if (!ownsCoach) {
       return NextResponse.json(
         { error: "Forbidden: you can only set up payouts for your own coach profile." },
-        { status: 403 }
-      );
-    }
-
-    if (!isProCoach(coach)) {
-      return NextResponse.json(
-        { error: "Stripe Connect payouts require CheerSphere Pro." },
         { status: 403 }
       );
     }

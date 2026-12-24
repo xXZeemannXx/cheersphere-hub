@@ -84,6 +84,7 @@ import { SegmentedGlide } from "@/components/SegmentedGlide";
 import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
+import { AdminEmailTesterCard } from "@/components/AdminEmailTesterCard";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 
 const DAY_NAMES = [
@@ -3520,6 +3521,15 @@ export default function CoachDashboardPage() {
                   ]}
                   coachName={activeCoach.name}
                   coachEmail={activeCoach.email}
+                />
+              )}
+
+              {isAdmin && (
+                <AdminEmailTesterCard
+                  coachId={activeCoach.id}
+                  coachName={activeCoach.name}
+                  defaultRecipient={authEmail || "sorriv@gmail.com"}
+                  authFetch={authFetch}
                 />
               )}
 

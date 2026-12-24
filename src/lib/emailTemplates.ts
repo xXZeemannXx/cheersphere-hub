@@ -245,12 +245,15 @@ export function renderCancellationCreditEmail(
 }
 
 /**
- * 4. 24-Hour Lesson Reminder (to Parent)
+ * 4. Smart Lesson Reminder (to Parent/Athlete)
+ * - Afternoon/evening lessons (>= 12:00 ET): sent the morning of the lesson.
+ * - Morning lessons (< 12:00 ET): sent the night before.
  */
 export function renderLessonReminder24hEmail(
   booking: Booking,
   coach: Coach,
-  location?: GymLocation
+  location?: GymLocation,
+  opts?: { timing?: "same_day_afternoon" | "night_before_morning" }
 ): { subject: string; html: string } {
   const timeRange = `${formatTime12h(booking.startTime)}–${formatTime12h(
     booking.endTime
@@ -259,13 +262,39 @@ export function renderLessonReminder24hEmail(
     location?.waiverNote ||
     "Please arrive 10 minutes early and confirm any required gym waiver is signed before stepping on the floor.";
 
-  const subject = `Reminder: ${booking.athleteName}'s lesson with ${coach.name} is tomorrow (${booking.date})`;
+  const isMorningLesson = opts?.timing
+    ? opts.timing === "night_before_morning"
+    : booking.startTime < "12:00";
+
+  const subject = isMorningLesson
+    ? `Reminder: ${booking.athleteName}'s lesson with ${coach.name} is tomorrow morning (${formatTime12h(
+        booking.startTime
+      )} ET)`
+    : `Reminder: ${booking.athleteName}'s lesson with ${coach.name} is today (${formatTime12h(
+        booking.startTime
+      )} ET)`;
+
+  const shellTitle = isMorningLesson
+    ? "Lesson Reminder — Tomorrow Morning!"
+    : "Lesson Reminder — Today!";
+
+  const introHtml = isMorningLesson
+    ? `Just a friendly reminder that <strong>${escapeHtml(
+        booking.athleteName
+      )}</strong> has a morning cheer lesson tomorrow with <strong>${escapeHtml(
+        coach.name
+      )}</strong>.`
+    : `Just a friendly reminder that <strong>${escapeHtml(
+        booking.athleteName
+      )}</strong> has a cheer lesson today with <strong>${escapeHtml(
+        coach.name
+      )}</strong>.`;
 
   const html = wrapEmailShell(
-    "Lesson Reminder — See You Soon!",
+    shellTitle,
     `${booking.date} · ${timeRange}`,
     `
-      <p style="margin:0 0 12px;">Just a friendly reminder that <strong>${escapeHtml(booking.athleteName)}</strong> has a cheer lesson coming up with <strong>${escapeHtml(coach.name)}</strong>.</p>
+      <p style="margin:0 0 12px;">${introHtml}</p>
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:8px 0;margin:0 0 14px;">
         ${detailRow("Confirmation", escapeHtml(booking.confirmationCode))}
         ${detailRow("Lesson", `${escapeHtml(booking.serviceTitle)} (${booking.durationMinutes} min)`)}
@@ -280,6 +309,87 @@ export function renderLessonReminder24hEmail(
       <a href="${BASE_SITE_URL}/booking/${encodeURIComponent(booking.id)}?code=${encodeURIComponent(booking.confirmationCode)}&email=${encodeURIComponent(booking.contactEmail)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 18px;border-radius:10px;">
         View Booking Details
       </a>
+    `
+  );
+
+  return { subject, html };
+}
+
+/**
+ * 5. Coach Morning Schedule Digest (day-of morning summary of confirmed lessons)
+ */
+export function renderCoachDailyScheduleEmail(
+  coach: Coach,
+  dateIso: string,
+  bookings: Booking[]
+): { subject: string; html: string } {
+  const sorted = [...bookings].sort((a, b) =>
+    a.startTime.localeCompare(b.startTime)
+  );
+  const countLabel = `${sorted.length} ${
+    sorted.length === 1 ? "lesson" : "lessons"
+  }`;
+  const sessionLabel = `${sorted.length} confirmed ${
+    sorted.length === 1 ? "session" : "sessions"
+  }`;
+
+  const subject = `Today's Schedule (${dateIso}): ${countLabel} booked`;
+
+  const rowsHtml = sorted
+    .map((b) => {
+      const timeRange = `${formatTime12h(b.startTime)}–${formatTime12h(
+        b.endTime
+      )} ET`;
+      const paymentLabel =
+        b.paymentStatus === "paid"
+          ? b.paidDirectly
+            ? "Paid Directly"
+            : "Paid Online"
+          : `Pay at Lesson · ${formatPrice(b.priceCents)}`;
+      const paymentBadgeStyle =
+        b.paymentStatus === "paid"
+          ? "background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;"
+          : "background:#fefce8;color:#854d0e;border:1px solid #fde68a;";
+      const flagHtml =
+        (b.priorUnpaidFlags || 0) > 0
+          ? `<div style="margin-top:8px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:6px 10px;font-size:11px;font-weight:700;color:#991b1b;">Heads up: ${b.priorUnpaidFlags} prior unpaid/no-show flag(s) on file.</div>`
+          : "";
+      const notesHtml = b.notes
+        ? `<p style="margin:6px 0 0;font-size:12px;color:#475569;"><strong>Notes:</strong> ${escapeHtml(b.notes)}</p>`
+        : "";
+
+      return `
+        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;margin:0 0 12px;">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="font-size:13px;font-weight:800;color:#1d4ed8;">${escapeHtml(timeRange)}</td>
+              <td align="right">
+                <span style="display:inline-block;font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;${paymentBadgeStyle}">${escapeHtml(paymentLabel)}</span>
+              </td>
+            </tr>
+          </table>
+          <p style="margin:6px 0 2px;font-size:14px;font-weight:700;color:#0f172a;">${escapeHtml(b.athleteName)} <span style="font-weight:500;color:#64748b;font-size:12px;">(Age ${b.athleteAge} · ${escapeHtml(b.athleteLevel)})</span></p>
+          <p style="margin:0 0 4px;font-size:12px;color:#334155;">${escapeHtml(b.serviceTitle)} (${b.durationMinutes} min) · ${escapeHtml(b.locationName)}</p>
+          <p style="margin:0;font-size:12px;color:#475569;">${escapeHtml(b.contactEmail)} · ${escapeHtml(b.contactPhone)}</p>
+          ${notesHtml}
+          ${flagHtml}
+        </div>`;
+    })
+    .join("");
+
+  const html = wrapEmailShell(
+    "Your Schedule for Today",
+    `${dateIso} · ${sessionLabel}`,
+    `
+      <p style="margin:0 0 14px;">Good morning ${escapeHtml(
+        coach.name.split(" ")[0] || coach.name
+      )}! Here is your confirmed lesson lineup for today:</p>
+      ${rowsHtml}
+      <div style="padding-top:4px;">
+        <a href="${BASE_SITE_URL}/dashboard?view=coach" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 18px;border-radius:10px;">
+          Open Coach Hub
+        </a>
+      </div>
     `
   );
 

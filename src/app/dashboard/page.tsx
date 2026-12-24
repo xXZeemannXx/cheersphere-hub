@@ -3380,9 +3380,14 @@ export default function CoachDashboardPage() {
                             desc: "Notify both sides if a reservation is cancelled.",
                           },
                           {
+                            key: "dailyScheduleDigest",
+                            title: "Morning schedule digest",
+                            desc: "Receive your full day's lesson lineup each morning when you have sessions.",
+                          },
+                          {
                             key: "reminder24h",
-                            title: "24-hour reminder",
-                            desc: "Scheduled reminder email before each lesson.",
+                            title: "Smart athlete reminders",
+                            desc: "Afternoon lessons reminded that morning; morning lessons reminded the night before.",
                           },
                         ] as {
                           key: keyof CoachNotificationSettings;
@@ -3390,9 +3395,8 @@ export default function CoachDashboardPage() {
                           desc: string;
                         }[]
                       ).map((item) => {
-                        const checked = Boolean(
-                          profileForm.notificationSettings[item.key]
-                        );
+                        const checked =
+                          profileForm.notificationSettings[item.key] ?? true;
                         return (
                           <label
                             key={item.key}

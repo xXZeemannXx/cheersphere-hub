@@ -4,6 +4,7 @@ import {
   renderBookingConfirmationEmail,
   renderCancellationCreditEmail,
   renderCoachBookingAlertEmail,
+  renderCoachDailyScheduleEmail,
   renderLessonReminder24hEmail,
 } from "./emailTemplates";
 
@@ -11,7 +12,8 @@ export type EmailTemplateKey =
   | "confirmation"
   | "coach_alert"
   | "cancellation"
-  | "reminder";
+  | "reminder"
+  | "coach_daily_schedule";
 
 export interface RenderedPreviewTemplate {
   key: EmailTemplateKey;
@@ -89,7 +91,27 @@ export function renderAllPreviewTemplates(
   const cancellation = renderCancellationCreditEmail(sample, c, {
     isCoachRefund: false,
   });
-  const reminder = renderLessonReminder24hEmail(sample, c, loc);
+  const reminder = renderLessonReminder24hEmail(sample, c, loc, {
+    timing: "same_day_afternoon",
+  });
+  const morningSample: Booking = {
+    ...sample,
+    id: "bk_preview_morning",
+    confirmationCode: "CS-7102",
+    athleteName: "Jordan Lee",
+    athleteAge: 12,
+    athleteLevel: "Level 3",
+    startTime: "09:30",
+    endTime: "10:30",
+    paymentStatus: "paid",
+    paidDirectly: false,
+    priorUnpaidFlags: 0,
+    notes: "Back handspring series & jumps.",
+  };
+  const coachDigest = renderCoachDailyScheduleEmail(c, sample.date, [
+    morningSample,
+    sample,
+  ]);
 
   return [
     {
@@ -115,10 +137,17 @@ export function renderAllPreviewTemplates(
     },
     {
       key: "reminder",
-      label: "4. 24-Hour Lesson Reminder",
-      shortLabel: "24h Reminder",
+      label: "4. Lesson Reminder (Smart Timing)",
+      shortLabel: "Reminder",
       subject: reminder.subject,
       html: reminder.html,
+    },
+    {
+      key: "coach_daily_schedule",
+      label: "5. Coach Morning Schedule Digest",
+      shortLabel: "Morning Schedule",
+      subject: coachDigest.subject,
+      html: coachDigest.html,
     },
   ];
 }

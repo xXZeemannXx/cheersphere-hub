@@ -11,6 +11,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: CoachNotificationSettings = {
   coachAlert: true,
   cancellation: true,
   reminder24h: true,
+  dailyScheduleDigest: true,
 };
 
 /**

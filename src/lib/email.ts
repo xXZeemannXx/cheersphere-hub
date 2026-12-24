@@ -4,6 +4,7 @@ import {
   renderBookingConfirmationEmail,
   renderCancellationCreditEmail,
   renderCoachBookingAlertEmail,
+  renderCoachDailyScheduleEmail,
   renderLessonReminder24hEmail,
 } from "./emailTemplates";
 
@@ -236,18 +237,19 @@ export async function sendCancellationEmail(
 }
 
 /**
- * 4. Sends 24-Hour Lesson Reminder (to Parent).
+ * 4. Sends Smart Lesson Reminder (to Parent/Athlete).
  * Enforces isProCoach(coach) on the server.
  */
 export async function sendLessonReminderEmail(
   booking: Booking,
   coach: Coach,
-  location?: GymLocation
+  location?: GymLocation,
+  opts?: { timing?: "same_day_afternoon" | "night_before_morning" }
 ): Promise<{
   deliveredVia: "resend_live" | "preview_mode" | "pro_required";
   subject: string;
 }> {
-  const tpl = renderLessonReminder24hEmail(booking, coach, location);
+  const tpl = renderLessonReminder24hEmail(booking, coach, location, opts);
 
   if (!isProCoach(coach)) {
     return { deliveredVia: "pro_required", subject: tpl.subject };
@@ -283,13 +285,75 @@ export async function sendLessonReminderEmail(
     });
 
     if (!res.ok) {
-      console.error("Resend rejected 24h reminder:", res.status);
+      console.error("Resend rejected lesson reminder:", res.status);
       return { deliveredVia: "preview_mode", subject: tpl.subject };
     }
 
     return { deliveredVia: "resend_live", subject: tpl.subject };
   } catch (err) {
-    console.error("Resend 24h reminder failed:", err);
+    console.error("Resend lesson reminder failed:", err);
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+}
+
+/**
+ * 5. Sends Coach Morning Schedule Digest (to Coach).
+ * Enforces isProCoach(coach) on the server.
+ */
+export async function sendCoachDailyScheduleEmail(
+  coach: Coach,
+  dateIso: string,
+  bookings: Booking[]
+): Promise<{
+  deliveredVia: "resend_live" | "preview_mode" | "pro_required" | "skipped_empty";
+  subject: string;
+}> {
+  if (bookings.length === 0) {
+    return { deliveredVia: "skipped_empty", subject: "" };
+  }
+
+  const tpl = renderCoachDailyScheduleEmail(coach, dateIso, bookings);
+
+  if (!isProCoach(coach)) {
+    return { deliveredVia: "pro_required", subject: tpl.subject };
+  }
+
+  const prefs = {
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    ...(coach.notificationSettings || {}),
+  };
+  if (prefs.dailyScheduleDigest === false) {
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) {
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: getFromAddress(),
+        to: [coach.email],
+        subject: tpl.subject,
+        html: tpl.html,
+      }),
+    });
+
+    if (!res.ok) {
+      console.error("Resend rejected coach daily schedule digest:", res.status);
+      return { deliveredVia: "preview_mode", subject: tpl.subject };
+    }
+
+    return { deliveredVia: "resend_live", subject: tpl.subject };
+  } catch (err) {
+    console.error("Resend coach daily schedule digest failed:", err);
     return { deliveredVia: "preview_mode", subject: tpl.subject };
   }
 }

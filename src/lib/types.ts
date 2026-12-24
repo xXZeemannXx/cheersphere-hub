@@ -75,6 +75,7 @@ export interface CoachNotificationSettings {
   coachAlert: boolean;
   cancellation: boolean;
   reminder24h: boolean;
+  dailyScheduleDigest?: boolean;
 }
 
 export interface Coach {
@@ -119,6 +120,7 @@ export interface Coach {
   stripe_payouts_enabled?: boolean;
   replyToEmail?: string;
   notificationSettings?: CoachNotificationSettings;
+  lastDailyDigestDate?: string;
 }
 
 export interface ServiceOption {

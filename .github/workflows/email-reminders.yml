@@ -1,0 +1,49 @@
+name: Email Reminders & Coach Schedule Digest
+
+on:
+  schedule:
+    # Morning (~7:15 AM EST / 8:15 AM EDT): coach day-of schedule + afternoon/evening athlete reminders
+    - cron: "15 12 * * *"
+    # Evening (~7:00 PM EST / 8:00 PM EDT): night-before reminders for next morning's lessons
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+    inputs:
+      window:
+        description: "Reminder window to run (auto, morning, or evening)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - morning
+          - evening
+
+jobs:
+  trigger-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger CheerSphere reminder cron
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          INPUT_WINDOW: ${{ github.event.inputs.window }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured in GitHub repository Secrets yet — skipping."
+            exit 0
+          fi
+
+          WINDOW="$INPUT_WINDOW"
+          if [ -z "$WINDOW" ]; then
+            if [ "$EVENT_SCHEDULE" = "0 0 * * *" ]; then
+              WINDOW="evening"
+            else
+              WINDOW="morning"
+            fi
+          fi
+
+          echo "Triggering /api/cron/reminders?window=$WINDOW"
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "https://www.cheersphere.net/api/cron/reminders?window=$WINDOW"
+          echo ""

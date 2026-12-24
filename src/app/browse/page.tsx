@@ -1,11 +1,7 @@
 import { Suspense } from "react";
 import { BrowseCatalog } from "@/components/BrowseCatalog";
-import {
-  dbListAllServices,
-  dbListCoaches,
-  dbListGymSources,
-  dbListImportedListings,
-} from "@/lib/supabaseDb";
+import { dbListAllServices, dbListCoaches } from "@/lib/supabaseDb";
+import { queryBrowsePage } from "@/lib/catalogQuery";
 
 export const dynamic = "force-dynamic";
 
@@ -15,19 +11,62 @@ export const metadata = {
     "Filter private coed stunting, tumbling, flyer flexibility, and conditioning lessons by coach or gym.",
 };
 
-export default async function BrowsePage() {
-  const [rawCoaches, services, sources, listings] = await Promise.all([
+export default async function BrowsePage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    q?: string;
+    category?: string;
+    type?: string;
+    location?: string;
+    state?: string;
+    page?: string;
+  }>;
+}) {
+  const sp = await searchParams;
+  const page = Math.max(1, Number(sp.page) || 1);
+
+  const [rawCoaches, services, initialBrowsePage] = await Promise.all([
     dbListCoaches(),
     dbListAllServices(),
-    dbListGymSources(),
-    dbListImportedListings(true),
+    queryBrowsePage({
+      q: sp.q || undefined,
+      category: sp.category || undefined,
+      type: sp.type || undefined,
+      locationId: sp.location || undefined,
+      state: sp.state || undefined,
+      page,
+      pageSize: 20,
+      includeMapPins: true,
+    }),
   ]);
 
-  // Strip private calendar URLs before passing to client component
-  const coaches = rawCoaches.map(({ externalCalendarIcsUrl: _omit, ...c }) => {
-    void _omit;
-    return c;
-  });
+  // Strip private secrets & billing fields before passing to client component
+  const coaches = rawCoaches.map(
+    ({
+      externalCalendarIcsUrl: _omitIcs,
+      stripe_customer_id: _omitCust,
+      stripe_account_id: _omitAcct,
+      stripe_charges_enabled: _omitCharges,
+      stripe_payouts_enabled: _omitPayouts,
+      replyToEmail: _omitReply,
+      notificationSettings: _omitNotif,
+      plan_tier: _omitTier,
+      pro_override: _omitOverride,
+      ...c
+    }) => {
+      void _omitIcs;
+      void _omitCust;
+      void _omitAcct;
+      void _omitCharges;
+      void _omitPayouts;
+      void _omitReply;
+      void _omitNotif;
+      void _omitTier;
+      void _omitOverride;
+      return c;
+    }
+  );
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-4 sm:py-10">
@@ -49,8 +88,7 @@ export default async function BrowsePage() {
         <BrowseCatalog
           initialCoaches={coaches}
           initialServices={services}
-          initialSources={sources}
-          initialListings={listings}
+          initialBrowsePage={initialBrowsePage}
         />
       </Suspense>
     </div>

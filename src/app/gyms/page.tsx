@@ -1,9 +1,6 @@
 import Link from "next/link";
 import { GymsDirectory } from "@/components/GymsDirectory";
-import {
-  dbListGymSources,
-  dbListImportedListings,
-} from "@/lib/supabaseDb";
+import { queryGymsPage } from "@/lib/catalogQuery";
 
 export const dynamic = "force-dynamic";
 
@@ -13,21 +10,29 @@ export const metadata = {
     "Explore cheer gyms, browse coaches and auto-synced portals, or rent spring floor space.",
 };
 
-export default async function GymsPage() {
-  const [allSources, listings] = await Promise.all([
-    dbListGymSources(),
-    dbListImportedListings(true),
-  ]);
+export default async function GymsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{
+    tab?: string;
+    q?: string;
+    state?: string;
+    page?: string;
+  }>;
+}) {
+  const sp = await searchParams;
+  const tab = sp.tab === "clinics" ? "clinics" : "gyms";
+  const q = sp.q || "";
+  const state = sp.state || "";
+  const page = Math.max(1, Number(sp.page) || 1);
 
-  // Exclude missing-address sources currently held for review from public directory
-  const publicSources = allSources.filter(
-    (s) =>
-      s.status !== "needs_review" &&
-      s.city &&
-      s.city.trim().toLowerCase() !== "united states" &&
-      s.state &&
-      s.state.trim().toUpperCase() !== "US"
-  );
+  const initialPageData = await queryGymsPage({
+    tab,
+    q,
+    state,
+    page,
+    pageSize: 24,
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-10">
@@ -60,7 +65,12 @@ export default async function GymsPage() {
         </div>
       </div>
 
-      <GymsDirectory initialSources={publicSources} initialListings={listings} />
+      <GymsDirectory
+        initialPageData={initialPageData}
+        initialTab={tab}
+        initialQuery={q}
+        initialState={state}
+      />
     </div>
   );
 }

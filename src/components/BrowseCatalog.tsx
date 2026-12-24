@@ -28,11 +28,15 @@ import {
 } from "@/lib/data";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { getAvailableSlots } from "@/lib/availability";
+import type {
+  BrowseGymGroup,
+  BrowseMapPin,
+  BrowsePageResponse,
+} from "@/lib/catalogQuery";
 import {
   Booking,
   Coach,
   GymLocation,
-  GymSource,
   ImportedListing,
   OfferingType,
   Service,
@@ -74,26 +78,30 @@ function platformDisplayName(platform: ImportedListing["platform"]): string {
   }
 }
 
+const RADIUS_OPTIONS = [0, 25, 50, 100];
+
 interface BrowseCatalogProps {
   initialCoaches?: Coach[];
   initialServices?: Service[];
-  initialSources?: GymSource[];
-  initialListings?: ImportedListing[];
+  initialBrowsePage?: BrowsePageResponse;
 }
 
 export function BrowseCatalog({
   initialCoaches,
   initialServices,
-  initialSources,
-  initialListings,
+  initialBrowsePage,
 }: BrowseCatalogProps = {}) {
   const searchParams = useSearchParams();
   const listingsRef = useRef<HTMLDivElement>(null);
+  const isInitialExternalMount = useRef(true);
 
   const [viewMode, setViewMode] = useState<"list" | "map">(
     searchParams.get("view") === "map" ? "map" : "list"
   );
   const [query, setQuery] = useState(searchParams.get("q") || "");
+  const [debouncedQuery, setDebouncedQuery] = useState(
+    searchParams.get("q") || ""
+  );
   const [category, setCategory] = useState(searchParams.get("category") || "");
   const [bookingMode, setBookingMode] = useState<
     "all" | "native" | "external"
@@ -105,16 +113,20 @@ export function BrowseCatalog({
   const [locationId, setLocationId] = useState(
     searchParams.get("location") || ""
   );
+  const [stateFilter, setStateFilter] = useState(
+    (searchParams.get("state") || "").toUpperCase()
+  );
   const [dateFilter, setDateFilter] = useState(searchParams.get("date") || "");
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [expandedGyms, setExpandedGyms] = useState<Record<string, boolean>>({});
 
-  // Geolocation ("Use my location")
+  // Geolocation ("Use my location") + radius filter
   const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [radiusMiles, setRadiusMiles] = useState<number>(0);
   const [locating, setLocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
-  const hasInitialData = Boolean(initialListings);
+  const hasInitialExternal = Boolean(initialBrowsePage);
   const [liveCoaches, setLiveCoaches] = useState<Coach[]>(
     initialCoaches && initialCoaches.length > 0 ? initialCoaches : COACHES
   );
@@ -122,75 +134,155 @@ export function BrowseCatalog({
     initialServices && initialServices.length > 0 ? initialServices : SERVICES
   );
   const [liveBookings] = useState<Booking[]>([]);
-  const [importedSources, setImportedSources] = useState<GymSource[]>(
-    initialSources || []
-  );
-  const [importedListings, setImportedListings] = useState<ImportedListing[]>(
-    initialListings || []
-  );
-  const [loadingImported, setLoadingImported] = useState(!hasInitialData);
 
+  const [externalGroups, setExternalGroups] = useState<BrowseGymGroup[]>(
+    initialBrowsePage?.groups || []
+  );
+  const [extPage, setExtPage] = useState(initialBrowsePage?.page || 1);
+  const [extTotalGroups, setExtTotalGroups] = useState(
+    initialBrowsePage?.totalGroups || 0
+  );
+  const [extTotalListings, setExtTotalListings] = useState(
+    initialBrowsePage?.totalListings || 0
+  );
+  const [extHasMore, setExtHasMore] = useState(
+    initialBrowsePage?.hasMore || false
+  );
+  const [availableStates, setAvailableStates] = useState<string[]>(
+    initialBrowsePage?.availableStates || []
+  );
+  const [mapPins, setMapPins] = useState<BrowseMapPin[]>(
+    initialBrowsePage?.mapPins || []
+  );
+  const [loadingImported, setLoadingImported] = useState(!hasInitialExternal);
+  const [loadingMoreExt, setLoadingMoreExt] = useState(false);
+
+  // Debounce search text for server queries
   useEffect(() => {
-    if (hasInitialData) return;
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  // Fallback load of native coaches/services if not provided by SSR
+  useEffect(() => {
+    if (initialCoaches && initialServices) return;
     Promise.all([
-      fetch("/api/importer?published=1").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/coaches").then((r) => (r.ok ? r.json() : null)),
       fetch("/api/services").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([impData, cData, sData]) => {
-        if (impData) {
-          setImportedSources(impData.sources || []);
-          setImportedListings(impData.listings || []);
-        }
+      .then(([cData, sData]) => {
         if (Array.isArray(cData?.coaches) && cData.coaches.length > 0) {
           setLiveCoaches(cData.coaches);
         }
         if (Array.isArray(sData?.services) && sData.services.length > 0) {
           setLiveServices(sData.services);
         }
-        setLoadingImported(false);
       })
-      .catch(() => setLoadingImported(false));
-  }, [hasInitialData]);
+      .catch(() => {});
+  }, [initialCoaches, initialServices]);
 
-  // Merge static partner gyms with any newly auto-imported gym portals so dropdown & map update live!
+  async function fetchExternalBrowsePage(targetPage: number, append: boolean) {
+    if (append) setLoadingMoreExt(true);
+    else setLoadingImported(true);
+    try {
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        pageSize: "20",
+      });
+      if (!append) params.set("includeMapPins", "1");
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      if (category) params.set("category", category);
+      if (offeringType) params.set("type", offeringType);
+      if (locationId) params.set("locationId", locationId);
+      if (stateFilter) params.set("state", stateFilter);
+      if (userCoords) {
+        params.set("lat", String(userCoords.lat));
+        params.set("lng", String(userCoords.lng));
+        if (radiusMiles > 0) params.set("radiusMiles", String(radiusMiles));
+      }
+      const res = await fetch(`/api/catalog/browse?${params.toString()}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as BrowsePageResponse;
+      setExternalGroups((prev) =>
+        append ? [...prev, ...data.groups] : data.groups
+      );
+      setExtPage(data.page);
+      setExtTotalGroups(data.totalGroups);
+      setExtTotalListings(data.totalListings);
+      setExtHasMore(data.hasMore);
+      if (Array.isArray(data.availableStates)) {
+        setAvailableStates(data.availableStates);
+      }
+      if (!append && Array.isArray(data.mapPins)) {
+        setMapPins(data.mapPins);
+      }
+    } catch {
+      // non-blocking
+    } finally {
+      setLoadingImported(false);
+      setLoadingMoreExt(false);
+    }
+  }
+
+  useEffect(() => {
+    if (isInitialExternalMount.current) {
+      isInitialExternalMount.current = false;
+      if (hasInitialExternal) return;
+    }
+    if (bookingMode === "native" || coachId) return;
+    fetchExternalBrowsePage(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    debouncedQuery,
+    category,
+    offeringType,
+    locationId,
+    stateFilter,
+    userCoords,
+    radiusMiles,
+    bookingMode,
+    coachId,
+  ]);
+
+  // Merge static partner gyms with lightweight map pins for dropdown & interactive map
   const allLocations = useMemo<GymLocation[]>(() => {
     const merged: GymLocation[] = [...LOCATIONS];
-    for (const src of importedSources) {
+    for (const pin of mapPins) {
       const alreadyExists = merged.some((loc) =>
-        src.gymName
+        pin.name
           .toLowerCase()
           .includes(loc.name.toLowerCase().slice(0, 10))
       );
       if (!alreadyExists) {
         merged.push({
-          id: src.id,
-          slug: src.id,
-          name: src.gymName,
-          shortName: `${src.gymName} (${src.city}, ${src.state})`,
-          address: src.address || `${src.city}, ${src.state}`,
-          city: src.city,
-          state: src.state,
+          id: pin.id,
+          slug: pin.id,
+          name: pin.name,
+          shortName: pin.shortName,
+          address: pin.address,
+          city: pin.city,
+          state: pin.state,
           zip: "",
-          county: `${src.city}, ${src.state}`,
-          lat: src.lat,
-          lng: src.lng,
-          description: src.lastSyncSummary,
+          county: `${pin.city}, ${pin.state}`,
+          lat: pin.lat,
+          lng: pin.lng,
+          description: "",
           amenities: [],
           waiverNote: "",
           googleMapsUrl: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-            `${src.gymName} ${src.city} ${src.state}`
+            `${pin.name} ${pin.city} ${pin.state}`
           )}`,
           coachIds: [],
         });
       }
     }
     return merged;
-  }, [importedSources]);
+  }, [mapPins]);
 
   function handleUseMyLocation() {
     if (userCoords) {
       setUserCoords(null);
+      setRadiusMiles(0);
       setGeoError(null);
       return;
     }
@@ -249,6 +341,21 @@ export function BrowseCatalog({
       if (category && service.category !== category) return false;
       if (coachId && service.coachId !== coachId) return false;
       if (locationId && !service.locationIds.includes(locationId)) return false;
+      if (stateFilter) {
+        const coach =
+          liveCoaches.find((c) => c.id === service.coachId) ||
+          getCoachById(service.coachId);
+        const matchesLocState = (service.locationIds || []).some(
+          (id) => getLocationById(id)?.state.toUpperCase() === stateFilter
+        );
+        const matchesCoachState =
+          coach?.state?.toUpperCase() === stateFilter;
+        if (!matchesLocState && !matchesCoachState) return false;
+      }
+      if (userCoords && radiusMiles > 0) {
+        const nearest = getServiceNearestMiles(service.locationIds);
+        if (nearest === null || nearest > radiusMiles) return false;
+      }
 
       // Filter by exact date availability (for traveling athletes & tight deadlines!)
       if (dateFilter) {
@@ -317,82 +424,34 @@ export function BrowseCatalog({
     coachId,
     locationId,
     dateFilter,
+    stateFilter,
     userCoords,
+    radiusMiles,
     liveServices,
     liveCoaches,
     liveBookings,
   ]);
 
-  const filteredExternal = useMemo(() => {
-    if (bookingMode === "native") return [];
-    if (coachId) return [];
-    const q = query.trim().toLowerCase();
-    const selectedLoc = allLocations.find((l) => l.id === locationId);
+  const visibleExternalGroups =
+    bookingMode === "native" || coachId ? [] : externalGroups;
+  const externalListingsCount =
+    bookingMode === "native" || coachId ? 0 : extTotalListings;
 
-    const list = importedListings.filter((item) => {
-      if (category && item.category !== category) return false;
-      if (offeringType && item.offeringType !== offeringType) return false;
-      if (
-        selectedLoc &&
-        item.sourceId !== selectedLoc.id &&
-        !item.gymName
-          .toLowerCase()
-          .includes(selectedLoc.name.toLowerCase().slice(0, 10))
-      ) {
-        return false;
-      }
-      if (q) {
-        const haystack = [
-          item.title,
-          item.gymName,
-          item.city,
-          item.category,
-          item.offeringType,
-          item.coachLabel || "",
-          item.scheduleNote || "",
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-      return true;
-    });
-
-    if (userCoords) {
-      return [...list].sort((a, b) => {
-        const da = getExternalMiles(a.gymName) ?? 9999;
-        const db = getExternalMiles(b.gymName) ?? 9999;
-        return da - db;
-      });
-    }
-    return list;
-  }, [
-    bookingMode,
-    coachId,
-    importedListings,
-    category,
-    offeringType,
-    locationId,
-    query,
-    userCoords,
-  ]);
-
-  // Gym markers with accurate offering counts for the interactive map
+  // Gym markers with accurate offering counts for the interactive map (capped cleanly via mapPins)
   const mapGyms = useMemo(() => {
+    const pinMap = new Map(mapPins.map((p) => [p.id, p]));
     return allLocations.map((loc) => {
       const nativeCount = SERVICES.filter(
         (s) =>
           s.locationIds.includes(loc.id) &&
           (!category || s.category === category)
       ).length;
-      const externalCount = importedListings.filter(
-        (item) =>
-          (item.sourceId === loc.id ||
-            item.gymName
-              .toLowerCase()
-              .includes(loc.name.toLowerCase().slice(0, 10))) &&
-          (!category || item.category === category)
-      ).length;
+      const pin = pinMap.get(loc.id);
+      const externalCount = pin
+        ? pin.externalCount
+        : mapPins.find((p) =>
+            p.name.toLowerCase().includes(loc.name.toLowerCase().slice(0, 10))
+          )?.externalCount || 0;
       return {
         location: loc,
         nativeCount,
@@ -400,19 +459,25 @@ export function BrowseCatalog({
         totalOfferings: nativeCount + externalCount,
       };
     });
-  }, [allLocations, importedListings, category]);
+  }, [allLocations, mapPins, category]);
 
-  const totalCount = filteredNative.length + filteredExternal.length;
-  const activeDropdownCount = [offeringType, coachId, locationId, dateFilter].filter(
-    Boolean
-  ).length;
+  const totalCount = filteredNative.length + externalListingsCount;
+  const activeDropdownCount = [
+    offeringType,
+    coachId,
+    locationId,
+    stateFilter,
+    dateFilter,
+  ].filter(Boolean).length;
   const hasFilters = Boolean(
     query ||
       category ||
       offeringType ||
       coachId ||
       locationId ||
+      stateFilter ||
       dateFilter ||
+      userCoords ||
       bookingMode !== "all"
   );
 
@@ -423,7 +488,11 @@ export function BrowseCatalog({
     setOfferingType("");
     setCoachId("");
     setLocationId("");
+    setStateFilter("");
     setDateFilter("");
+    setUserCoords(null);
+    setRadiusMiles(0);
+    setGeoError(null);
   }
 
   return (
@@ -457,32 +526,52 @@ export function BrowseCatalog({
           ]}
         />
 
-        {/* Use My Location Button */}
-        <button
-          type="button"
-          onClick={handleUseMyLocation}
-          disabled={locating}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 ${
-            userCoords
-              ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-              : "bg-white border-slate-200 hover:border-brand-300 text-slate-800"
-          }`}
-        >
-          <LocateFixed
-            className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
-              locating
-                ? "animate-spin text-brand-600"
-                : userCoords
-                ? "text-emerald-600"
-                : "text-brand-600"
+        <div className="flex flex-wrap items-center gap-2">
+          {userCoords && (
+            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+              {RADIUS_OPTIONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRadiusMiles(r)}
+                  className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-colors ${
+                    radiusMiles === r
+                      ? "bg-brand-600 text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  {r === 0 ? "Any" : `${r}m`}
+                </button>
+              ))}
+            </div>
+          )}
+          {/* Use My Location Button */}
+          <button
+            type="button"
+            onClick={handleUseMyLocation}
+            disabled={locating}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2.5 rounded-xl border text-xs sm:text-sm font-semibold shadow-sm transition-all active:scale-95 ${
+              userCoords
+                ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                : "bg-white border-slate-200 hover:border-brand-300 text-slate-800"
             }`}
-          />
-          {locating
-            ? "Finding you..."
-            : userCoords
-            ? "Nearest · Clear"
-            : "Near me"}
-        </button>
+          >
+            <LocateFixed
+              className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${
+                locating
+                  ? "animate-spin text-brand-600"
+                  : userCoords
+                  ? "text-emerald-600"
+                  : "text-brand-600"
+              }`}
+            />
+            {locating
+              ? "Finding you..."
+              : userCoords
+              ? "Nearest · Clear"
+              : "Near me"}
+          </button>
+        </div>
       </div>
 
       {geoError && (
@@ -509,15 +598,15 @@ export function BrowseCatalog({
         {[
           {
             id: "all" as const,
-            label: `All (${SERVICES.length + importedListings.length})`,
+            label: `All (${liveServices.length + extTotalListings})`,
           },
           {
             id: "native" as const,
-            label: `CheerSphere (${SERVICES.length})`,
+            label: `CheerSphere (${liveServices.length})`,
           },
           {
             id: "external" as const,
-            label: `Gyms (${importedListings.length})`,
+            label: `Gyms (${extTotalListings})`,
           },
         ].map((tab) => (
           <button
@@ -607,7 +696,7 @@ export function BrowseCatalog({
             mobileFiltersOpen
               ? "grid mt-3 pt-3 border-t border-slate-100"
               : "hidden"
-          } sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center`}
+          } sm:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-center`}
         >
           <div className="relative hidden sm:block">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -668,6 +757,20 @@ export function BrowseCatalog({
           </select>
 
           <select
+            aria-label="Filter by state"
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+            className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white cursor-pointer"
+          >
+            <option value="">All States</option>
+            {availableStates.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
+
+          <select
             aria-label="Filter by CheerSphere coach"
             value={coachId}
             onChange={(e) => setCoachId(e.target.value)}
@@ -686,7 +789,7 @@ export function BrowseCatalog({
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
             <SlidersHorizontal className="w-3.5 h-3.5 text-brand-600" />
             Showing {totalCount} offerings ({filteredNative.length} native ·{" "}
-            {filteredExternal.length} auto-synced)
+            {externalListingsCount} auto-synced)
           </span>
           {hasFilters && (
             <button
@@ -819,158 +922,152 @@ export function BrowseCatalog({
         );
       })()}
 
-      {/* SECTION 2: AUTO-IMPORTED EXTERNAL GYM & TEAM LISTINGS — CONDENSED ROWS */}
-      {filteredExternal.length > 0 && (() => {
-        const gymGroups: {
-          gymName: string;
-          city: string;
-          state: string;
-          platform: ImportedListing["platform"];
-          items: ImportedListing[];
-        }[] = [];
-        const byName = new Map<string, (typeof gymGroups)[number]>();
-        for (const item of filteredExternal) {
-          let group = byName.get(item.gymName);
-          if (!group) {
-            group = {
-              gymName: item.gymName,
-              city: item.city,
-              state: item.state,
-              platform: item.platform,
-              items: [],
-            };
-            byName.set(item.gymName, group);
-            gymGroups.push(group);
-          }
-          group.items.push(item);
-        }
+      {/* SECTION 2: AUTO-IMPORTED EXTERNAL GYM & TEAM LISTINGS — SERVER-PAGINATED */}
+      {loadingImported && bookingMode !== "native" && !coachId && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-sm text-slate-500 animate-pulse">
+          Loading matching gyms &amp; listings...
+        </div>
+      )}
 
-        return (
-          <div className="space-y-3 sm:space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
-                <Globe className="w-3.5 h-3.5 text-brand-600" />
-                Gyms &amp; Teams ({gymGroups.length} · {filteredExternal.length}{" "}
-                options)
-              </span>
-              <span className="text-[11px] text-slate-500 hidden sm:inline">
-                Direct links to each gym or team&apos;s registration page
-              </span>
-            </div>
-
-            {gymGroups.map((group) => {
-              const dist = getExternalMiles(group.gymName);
-              const isExpanded = Boolean(expandedGyms[group.gymName]);
-              const visibleItems = isExpanded
-                ? group.items
-                : group.items.slice(0, 4);
-              const hiddenCount = group.items.length - visibleItems.length;
-
-              return (
-                <div
-                  key={group.gymName}
-                  className="bg-slate-50/80 rounded-2xl border border-slate-200/90 p-3 sm:p-4 space-y-2"
-                >
-                  {/* Compact Gym / Team Header */}
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
-                          {group.gymName}
-                        </h3>
-                        <span className="shrink-0 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">
-                          {group.items.length}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                        <span>
-                          {group.city}, {group.state}
-                        </span>
-                        {dist !== null && (
-                          <span className="font-semibold text-emerald-700">
-                            · {formatDistance(dist)}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                    <span className="text-[10px] font-bold text-brand-700 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-full shrink-0">
-                      {platformDisplayName(group.platform)}
-                    </span>
-                  </div>
-
-                  {/* Ultra-Compact Listing Rows (See 5-6+ at a time on mobile) */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 sm:gap-2">
-                    {visibleItems.map((item) => (
-                      <div
-                        key={item.id}
-                        className="bg-white rounded-xl border border-slate-200/80 hover:border-brand-300 transition-colors px-3 py-2 flex items-center justify-between gap-2.5"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <p className="font-semibold text-xs sm:text-sm text-slate-900 truncate leading-snug">
-                            {item.title}
-                          </p>
-                          <p className="text-[11px] text-slate-500 truncate">
-                            {item.offeringType}
-                            {item.priceLabel ? ` · ${item.priceLabel}` : ""}
-                            {item.durationLabel
-                              ? ` · ${item.durationLabel}`
-                              : ""}
-                          </p>
-                        </div>
-                        <a
-                          href={item.externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={() => {
-                            fetch("/api/analytics", {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({ type: "referral_click" }),
-                              keepalive: true,
-                            }).catch(() => {});
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-brand-700 text-white text-[11px] font-semibold transition-colors shrink-0"
-                        >
-                          Open
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Show All / Collapse Toggle */}
-                  {group.items.length > 4 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedGyms((prev) => ({
-                          ...prev,
-                          [group.gymName]: !prev[group.gymName],
-                        }))
-                      }
-                      className="w-full py-1.5 rounded-lg bg-white hover:bg-brand-50 border border-slate-200 text-[11px] font-semibold text-brand-700 transition-colors"
-                    >
-                      {isExpanded
-                        ? "Show fewer"
-                        : `Show all ${group.items.length} options (+${hiddenCount} more)`}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Single clean footer claim link instead of repeating on every card */}
-            <div className="pt-1 text-center">
-              <a
-                href="/account?role=gym"
-                className="text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors"
-              >
-                Manage a gym or college team? Claim or update your listing →
-              </a>
-            </div>
+      {!loadingImported && visibleExternalGroups.length > 0 && (
+        <div className="space-y-3 sm:space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold">
+              <Globe className="w-3.5 h-3.5 text-brand-600" />
+              Gyms &amp; Teams ({extTotalGroups} · {extTotalListings} options)
+            </span>
+            <span className="text-[11px] text-slate-500 hidden sm:inline">
+              Direct links to each gym or team&apos;s registration page
+            </span>
           </div>
-        );
-      })()}
+
+          {visibleExternalGroups.map((group) => {
+            const dist = group.distanceMiles;
+            const isExpanded = Boolean(expandedGyms[group.gymName]);
+            const visibleItems = isExpanded
+              ? group.items
+              : group.items.slice(0, 4);
+            const hiddenCount = group.items.length - visibleItems.length;
+
+            return (
+              <div
+                key={`${group.sourceId}_${group.gymName}`}
+                className="bg-slate-50/80 rounded-2xl border border-slate-200/90 p-3 sm:p-4 space-y-2"
+              >
+                {/* Compact Gym / Team Header */}
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <h3 className="font-display font-extrabold text-sm sm:text-base text-slate-900 truncate">
+                        {group.gymName}
+                      </h3>
+                      <span className="shrink-0 text-[10px] font-bold text-slate-500 bg-white border border-slate-200 px-1.5 py-0.5 rounded-full">
+                        {group.items.length}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                      <span>
+                        {group.city}, {group.state}
+                      </span>
+                      {dist !== null && (
+                        <span className="font-semibold text-emerald-700">
+                          · {formatDistance(dist)}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-bold text-brand-700 bg-brand-50 border border-brand-200/70 px-2 py-0.5 rounded-full shrink-0">
+                    {platformDisplayName(group.platform)}
+                  </span>
+                </div>
+
+                {/* Ultra-Compact Listing Rows */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 sm:gap-2">
+                  {visibleItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-xl border border-slate-200/80 hover:border-brand-300 transition-colors px-3 py-2 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-xs sm:text-sm text-slate-900 truncate leading-snug">
+                          {item.title}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {item.offeringType}
+                          {item.priceLabel ? ` · ${item.priceLabel}` : ""}
+                          {item.durationLabel
+                            ? ` · ${item.durationLabel}`
+                            : ""}
+                        </p>
+                      </div>
+                      <a
+                        href={item.externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => {
+                          fetch("/api/analytics", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ type: "referral_click" }),
+                            keepalive: true,
+                          }).catch(() => {});
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-brand-700 text-white text-[11px] font-semibold transition-colors shrink-0"
+                      >
+                        Open
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Show All / Collapse Toggle */}
+                {group.items.length > 4 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedGyms((prev) => ({
+                        ...prev,
+                        [group.gymName]: !prev[group.gymName],
+                      }))
+                    }
+                    className="w-full py-1.5 rounded-lg bg-white hover:bg-brand-50 border border-slate-200 text-[11px] font-semibold text-brand-700 transition-colors"
+                  >
+                    {isExpanded
+                      ? "Show fewer"
+                      : `Show all ${group.items.length} options (+${hiddenCount} more)`}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+
+          {extHasMore && (
+            <div className="pt-1 flex justify-center">
+              <button
+                type="button"
+                disabled={loadingMoreExt}
+                onClick={() => fetchExternalBrowsePage(extPage + 1, true)}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm disabled:opacity-70 transition-colors"
+              >
+                {loadingMoreExt
+                  ? "Loading more gyms..."
+                  : `Load More Gyms (Showing ${visibleExternalGroups.length} of ${extTotalGroups})`}
+              </button>
+            </div>
+          )}
+
+          {/* Single clean footer claim link */}
+          <div className="pt-1 text-center">
+            <a
+              href="/account?role=gym"
+              className="text-xs font-semibold text-slate-500 hover:text-brand-600 transition-colors"
+            >
+              Manage a gym or college team? Claim or update your listing →
+            </a>
+          </div>
+        </div>
+      )}
 
       {!loadingImported && totalCount === 0 && (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">

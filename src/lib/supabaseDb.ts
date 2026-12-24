@@ -654,16 +654,46 @@ export async function dbRedeemLessonCredit(
   return { ...local };
 }
 
+const SUPABASE_PAGE_SIZE = 1000;
+const SUPABASE_MAX_PAGES = 25;
+
+async function fetchAllSupabaseRows<T>(
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[]> {
+  const all: T[] = [];
+  for (let page = 0; page < SUPABASE_MAX_PAGES; page += 1) {
+    const from = page * SUPABASE_PAGE_SIZE;
+    const to = from + SUPABASE_PAGE_SIZE - 1;
+    const { data, error } = await fetchPage(from, to);
+    if (error) throw error;
+    const batch = data || [];
+    all.push(...batch);
+    if (batch.length < SUPABASE_PAGE_SIZE) break;
+  }
+  return all;
+}
+
+function clearCatalogCache() {
+  const g = globalThis as typeof globalThis & {
+    __cheersphereCatalogSnapshot?: unknown;
+  };
+  g.__cheersphereCatalogSnapshot = undefined;
+}
+
 /**
- * Gym Sources — Supabase Postgres with local fallback
+ * Gym Sources — Supabase Postgres with local fallback (paginates past 1,000-row ceiling)
  */
 export async function dbListGymSources(): Promise<GymSource[]> {
   const admin = getSupabaseServerAdmin();
   if (!admin) return listLocalGymSources();
 
   try {
-    const { data, error } = await admin.from("gym_sources").select("id, data");
-    if (error) throw error;
+    const data = await fetchAllSupabaseRows<{ id: string; data: GymSource }>(
+      (from, to) => admin.from("gym_sources").select("id, data").range(from, to)
+    );
 
     const realRows = (data || []).filter(
       (r) => !String(r.id || "").startsWith(POPUP_EVENT_KEY_PREFIX)
@@ -718,6 +748,7 @@ export async function dbUpsertGymSource(source: GymSource): Promise<void> {
       { id: source.id, data: source, updated_at: new Date().toISOString() },
       { onConflict: "id" }
     );
+    clearCatalogCache();
   } catch (err) {
     console.error("Supabase dbUpsertGymSource fallback:", err);
   }
@@ -729,13 +760,14 @@ export async function dbDeleteGymSource(sourceId: string): Promise<void> {
   try {
     await admin.from("imported_listings").delete().eq("source_id", sourceId);
     await admin.from("gym_sources").delete().eq("id", sourceId);
+    clearCatalogCache();
   } catch (err) {
     console.error("Supabase dbDeleteGymSource fallback:", err);
   }
 }
 
 /**
- * Imported Listings — Supabase Postgres with local fallback
+ * Imported Listings — Supabase Postgres with local fallback (paginates past 1,000-row ceiling)
  */
 export async function dbListImportedListings(
   onlyPublished = false
@@ -744,11 +776,19 @@ export async function dbListImportedListings(
   if (!admin) return listLocalImportedListings(onlyPublished);
 
   try {
-    const { data, error } = await admin.from("imported_listings").select("data");
-    if (error) throw error;
+    const data = await fetchAllSupabaseRows<{ data: ImportedListing }>(
+      (from, to) => {
+        const q = admin.from("imported_listings").select("data");
+        return (onlyPublished ? q.eq("status", "published") : q).range(
+          from,
+          to
+        );
+      }
+    );
 
     let all: ImportedListing[];
     if (!data || data.length === 0) {
+      if (onlyPublished) return [];
       all = listLocalImportedListings(false);
       if (all.length > 0) {
         await admin.from("imported_listings").upsert(
@@ -788,6 +828,7 @@ export async function dbUpsertImportedListings(
       })),
       { onConflict: "id" }
     );
+    clearCatalogCache();
   } catch (err) {
     console.error("Supabase dbUpsertImportedListings fallback:", err);
   }
@@ -804,6 +845,7 @@ export async function dbReplaceListingsForSource(
     if (listings.length > 0) {
       await dbUpsertImportedListings(listings);
     }
+    clearCatalogCache();
   } catch (err) {
     console.error("Supabase dbReplaceListingsForSource fallback:", err);
   }

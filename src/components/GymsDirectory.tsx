@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
+  LocateFixed,
   MapPin,
+  Search,
   ShieldAlert,
+  X,
 } from "lucide-react";
 import {
   LOCATIONS,
@@ -16,71 +19,292 @@ import {
   getLowestPriceCents,
   formatPrice,
 } from "@/lib/data";
-import { GymSource, ImportedListing } from "@/lib/types";
+import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
+import type { GymsPageItem, GymsPageResponse } from "@/lib/catalogQuery";
 import { CoachAvatar } from "./CoachAvatar";
 import { Reveal } from "./Reveal";
 import { SegmentedGlide } from "./SegmentedGlide";
 
-function isCollegeOrClinicSource(src: GymSource): boolean {
-  if (
-    src.platform === "linktree" ||
-    src.id.startsWith("src_college_") ||
-    src.id.startsWith("src_tour_")
-  ) {
-    return true;
-  }
-  return /\b(cheerleading|college|university|stunt industries|cheerforward|clinic tour)\b/i.test(
-    src.gymName
-  );
+interface GymsDirectoryProps {
+  initialPageData?: GymsPageResponse;
+  initialTab?: "gyms" | "clinics";
+  initialQuery?: string;
+  initialState?: string;
 }
 
-interface GymsDirectoryProps {
-  initialSources?: GymSource[];
-  initialListings?: ImportedListing[];
-}
+const RADIUS_OPTIONS = [0, 25, 50, 100];
 
 export function GymsDirectory({
-  initialSources,
-  initialListings,
+  initialPageData,
+  initialTab = "gyms",
+  initialQuery = "",
+  initialState = "",
 }: GymsDirectoryProps = {}) {
-  const hasInitial = Boolean(initialSources);
-  const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">("gyms");
-  const [importedSources, setImportedSources] = useState<GymSource[]>(
-    initialSources || []
+  const isInitialMount = useRef(true);
+  const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">(
+    initialTab
   );
-  const [importedListings, setImportedListings] = useState<ImportedListing[]>(
-    initialListings || []
+  const [query, setQuery] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+  const [stateFilter, setStateFilter] = useState(initialState);
+  const [userCoords, setUserCoords] = useState<Coordinates | null>(null);
+  const [radiusMiles, setRadiusMiles] = useState<number>(0);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  const [items, setItems] = useState<GymsPageItem[]>(
+    initialPageData?.items || []
   );
+  const [page, setPage] = useState(initialPageData?.page || 1);
+  const [totalFiltered, setTotalFiltered] = useState(
+    initialPageData?.totalFiltered || 0
+  );
+  const [totalPages, setTotalPages] = useState(
+    initialPageData?.totalPages || 1
+  );
+  const [hasMore, setHasMore] = useState(initialPageData?.hasMore || false);
+  const [gymsTotal, setGymsTotal] = useState(
+    initialPageData?.gymsTotal || LOCATIONS.length
+  );
+  const [clinicsTotal, setClinicsTotal] = useState(
+    initialPageData?.clinicsTotal || 0
+  );
+  const [availableStates, setAvailableStates] = useState<string[]>(
+    initialPageData?.availableStates || []
+  );
+  const [loading, setLoading] = useState(!initialPageData);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // Debounce search text
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQuery(query.trim()), 250);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  async function fetchGymsPage(targetPage: number, append: boolean) {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        tab: directoryTab,
+        page: String(targetPage),
+        pageSize: "24",
+      });
+      if (debouncedQuery) params.set("q", debouncedQuery);
+      if (stateFilter) params.set("state", stateFilter);
+      if (userCoords) {
+        params.set("lat", String(userCoords.lat));
+        params.set("lng", String(userCoords.lng));
+        if (radiusMiles > 0) params.set("radiusMiles", String(radiusMiles));
+      }
+      const res = await fetch(`/api/catalog/gyms?${params.toString()}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as GymsPageResponse;
+      setItems((prev) => (append ? [...prev, ...data.items] : data.items));
+      setPage(data.page);
+      setTotalFiltered(data.totalFiltered);
+      setTotalPages(data.totalPages);
+      setHasMore(data.hasMore);
+      setGymsTotal(data.gymsTotal);
+      setClinicsTotal(data.clinicsTotal);
+      setAvailableStates(data.availableStates);
+    } catch {
+      // non-blocking
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }
 
   useEffect(() => {
-    if (hasInitial) return;
-    fetch("/api/importer?published=1")
-      .then((r) => r.json())
-      .then((data) => {
-        setImportedSources(data.sources || []);
-        setImportedListings(data.listings || []);
-      })
-      .catch(() => {});
-  }, [hasInitial]);
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      if (initialPageData) return;
+    }
+    fetchGymsPage(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [directoryTab, debouncedQuery, stateFilter, userCoords, radiusMiles]);
 
-  // Dynamically added sources (not already in static LOCATIONS)
-  const dynamicSources = importedSources.filter(
-    (src) =>
-      !LOCATIONS.some((loc) =>
-        src.gymName.toLowerCase().includes(loc.name.toLowerCase().slice(0, 10))
-      )
-  );
-  const dynamicGyms = dynamicSources.filter(
-    (src) => !isCollegeOrClinicSource(src)
-  );
-  const collegeAndClinicSources = dynamicSources.filter((src) =>
-    isCollegeOrClinicSource(src)
-  );
-  const activeDynamicList =
-    directoryTab === "gyms" ? dynamicGyms : collegeAndClinicSources;
+  function handleUseMyLocation() {
+    if (userCoords) {
+      setUserCoords(null);
+      setRadiusMiles(0);
+      setGeoError(null);
+      return;
+    }
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError("Location is not supported in this browser.");
+      return;
+    }
+    setLocating(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setUserCoords({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setLocating(false);
+      },
+      () => {
+        setGeoError(
+          "Location permission denied. Allow location access to sort by distance."
+        );
+        setLocating(false);
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
+
+  // Filter static founding partner gyms to match current search / state / radius
+  const matchingStaticGyms =
+    directoryTab === "gyms"
+      ? LOCATIONS.filter((loc) => {
+          if (stateFilter && loc.state.toUpperCase() !== stateFilter) {
+            return false;
+          }
+          if (debouncedQuery) {
+            const q = debouncedQuery.toLowerCase();
+            const hay = `${loc.name} ${loc.city} ${loc.state} ${loc.address} ${loc.county}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          if (userCoords && radiusMiles > 0) {
+            const d = getDistanceMiles(userCoords, {
+              lat: loc.lat,
+              lng: loc.lng,
+            });
+            if (d > radiusMiles) return false;
+          }
+          return true;
+        })
+      : [];
+
+  const totalMatchesWithStatic = totalFiltered + matchingStaticGyms.length;
+  const shownCountWithStatic = items.length + matchingStaticGyms.length;
+  const hasFilters = Boolean(query || stateFilter || userCoords);
 
   return (
     <div className="space-y-3.5 sm:space-y-5">
+      {/* Search, State & Near Me Filter Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card p-3 sm:p-4 space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center">
+          <div className="relative sm:col-span-6">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search gym name, city, state, or class..."
+              className="w-full min-h-[44px] pl-10 pr-8 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="sm:col-span-3">
+            <select
+              aria-label="Filter by state"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+              className="w-full min-h-[44px] px-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white"
+            >
+              <option value="">All States</option>
+              {availableStates.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:col-span-3">
+            <button
+              type="button"
+              onClick={handleUseMyLocation}
+              disabled={locating}
+              className={`w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl border text-xs sm:text-sm font-semibold transition-all ${
+                userCoords
+                  ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                  : "bg-white border-slate-200 hover:border-brand-300 text-slate-800"
+              }`}
+            >
+              <LocateFixed
+                className={`w-4 h-4 shrink-0 ${
+                  locating
+                    ? "animate-spin text-brand-600"
+                    : userCoords
+                    ? "text-emerald-600"
+                    : "text-brand-600"
+                }`}
+              />
+              {locating
+                ? "Locating..."
+                : userCoords
+                ? "Nearest · Clear"
+                : "Near me"}
+            </button>
+          </div>
+        </div>
+
+        {(userCoords || hasFilters) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {userCoords && (
+                <>
+                  <span className="text-[11px] font-semibold text-slate-500 mr-1">
+                    Radius:
+                  </span>
+                  {RADIUS_OPTIONS.map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRadiusMiles(r)}
+                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold border transition-colors ${
+                        radiusMiles === r
+                          ? "bg-brand-600 text-white border-brand-600"
+                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {r === 0 ? "Any" : `${r} mi`}
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setStateFilter("");
+                  setUserCoords(null);
+                  setRadiusMiles(0);
+                  setGeoError(null);
+                }}
+                className="text-xs font-semibold text-brand-600 hover:underline inline-flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" />
+                Clear filters
+              </button>
+            )}
+          </div>
+        )}
+        {geoError && (
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+            {geoError}
+          </p>
+        )}
+      </div>
+
       {/* Clean 2-Tab Switcher with Tab Pill Glide: Real Gyms vs College Teams & Clinics */}
       <SegmentedGlide
         value={directoryTab}
@@ -88,123 +312,130 @@ export function GymsDirectory({
         options={[
           {
             value: "gyms",
-            label: `Cheer Gyms & Rentals (${LOCATIONS.length + dynamicGyms.length})`,
+            label: `Cheer Gyms & Rentals (${gymsTotal})`,
           },
           {
             value: "clinics",
-            label: `College Teams & Clinics (${collegeAndClinicSources.length})`,
+            label: `College Teams & Clinics (${clinicsTotal})`,
           },
         ]}
       />
 
-      {/* Dynamic Gyms OR College Teams & Clinics */}
-      {activeDynamicList.map((src) => {
-        const gymListings = importedListings.filter(
-          (l) => l.sourceId === src.id
-        );
-        // Avoid showing a redundant bottom tile if there's only 1 listing pointing to the exact same URL as Website
-        const distinctListings =
-          gymListings.length === 1 &&
-          gymListings[0].externalUrl.replace(/\/+$/, "") ===
-            src.sourceUrl.replace(/\/+$/, "")
-            ? []
-            : gymListings;
-        const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-          `${src.gymName} ${src.city} ${src.state}`
-        )}`;
+      {loading && (
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 text-center text-sm text-slate-500 animate-pulse">
+          Loading {directoryTab === "gyms" ? "gyms" : "clinics"}...
+        </div>
+      )}
 
-        return (
-          <Reveal key={src.id}>
-            <section
-              id={src.id}
-              className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden"
-            >
-              <div className="p-3.5 sm:p-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
-                        {src.gymName}
-                      </h2>
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700">
-                        {src.city}, {src.state}
-                      </span>
-                    </div>
-                    <a
-                      href={mapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Open directions in Google Maps"
-                      className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300"
-                    >
-                      <MapPin className="w-3 h-3 shrink-0" />
-                      <span className="truncate">{src.address}</span>
-                      <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
-                    </a>
-                  </div>
+      {/* Dynamic Gyms OR College Teams & Clinics (server-paginated!) */}
+      {!loading &&
+        items.map(({ source: src, listings: gymListings, totalListings, distanceMiles }) => {
+          // Avoid showing a redundant bottom tile if there's only 1 listing pointing to the exact same URL as Website
+          const distinctListings =
+            gymListings.length === 1 &&
+            gymListings[0].externalUrl.replace(/\/+$/, "") ===
+              src.sourceUrl.replace(/\/+$/, "")
+              ? []
+              : gymListings;
+          const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+            `${src.gymName} ${src.city} ${src.state}`
+          )}`;
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    {distinctListings.length > 0 && (
-                      <Link
-                        href={`/browse?location=${src.id}`}
-                        className="inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+          return (
+            <Reveal key={src.id}>
+              <section
+                id={src.id}
+                className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden"
+              >
+                <div className="p-3.5 sm:p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h2 className="font-display font-extrabold text-base sm:text-lg text-slate-900">
+                          {src.gymName}
+                        </h2>
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-brand-50 text-brand-700">
+                          {src.city}, {src.state}
+                        </span>
+                        {distanceMiles !== null && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {formatDistance(distanceMiles)}
+                          </span>
+                        )}
+                      </div>
+                      <a
+                        href={mapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open directions in Google Maps"
+                        className="mt-0.5 inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 underline underline-offset-2 decoration-brand-300"
                       >
-                        Browse ({distinctListings.length})
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    )}
-                    <a
-                      href={src.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg text-xs font-semibold ${
-                        distinctListings.length === 0
-                          ? "bg-brand-600 hover:bg-brand-700 text-white"
-                          : "bg-white hover:bg-slate-50 border border-slate-200 text-slate-700"
-                      }`}
-                    >
-                      {distinctListings.length === 0
-                        ? "Clinics & Portal"
-                        : "Website"}
-                      <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </div>
-                </div>
+                        <MapPin className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{src.address}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0 opacity-75" />
+                      </a>
+                    </div>
 
-                {distinctListings.length > 0 && (
-                  <div className="mt-4 pt-4 border-t border-slate-100">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                      {distinctListings.slice(0, 6).map((item) => (
-                        <a
-                          key={item.id}
-                          href={item.externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50/70 border border-slate-200/80 hover:border-brand-300 transition-colors"
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      {totalListings > 0 && (
+                        <Link
+                          href={`/browse?location=${src.id}`}
+                          className="inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
                         >
-                          <div className="min-w-0">
-                            <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
-                              {item.title}
-                            </p>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              {item.durationLabel} · {item.offeringType}
-                            </p>
-                          </div>
-                          <ExternalLink className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                        </a>
-                      ))}
+                          Browse ({totalListings})
+                          <ArrowRight className="w-3 h-3" />
+                        </Link>
+                      )}
+                      <a
+                        href={src.sourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`inline-flex items-center justify-center gap-1 py-1.5 px-3 rounded-lg text-xs font-semibold ${
+                          totalListings === 0
+                            ? "bg-brand-600 hover:bg-brand-700 text-white"
+                            : "bg-white hover:bg-slate-50 border border-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {totalListings === 0 ? "Clinics & Portal" : "Website"}
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
                     </div>
                   </div>
-                )}
-              </div>
-            </section>
-          </Reveal>
-        );
-      })}
 
-      {/* Founding Partner Gyms (only shown on Cheer Gyms & Rentals tab) */}
-      {directoryTab === "gyms" &&
-        LOCATIONS.map((loc, idx) => {
+                  {distinctListings.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-slate-100">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {distinctListings.slice(0, 6).map((item) => (
+                          <a
+                            key={item.id}
+                            href={item.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50/70 border border-slate-200/80 hover:border-brand-300 transition-colors"
+                          >
+                            <div className="min-w-0">
+                              <p className="text-xs sm:text-sm font-bold text-slate-900 truncate">
+                                {item.title}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {item.durationLabel} · {item.offeringType}
+                              </p>
+                            </div>
+                            <ExternalLink className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </Reveal>
+          );
+        })}
+
+      {/* Founding Partner Gyms (only shown on Cheer Gyms & Rentals tab when matching filters) */}
+      {!loading &&
+        matchingStaticGyms.map((loc, idx) => {
         const coaches = loc.coachIds
           .map((id) => getCoachById(id))
           .filter(Boolean);
@@ -338,6 +569,39 @@ export function GymsDirectory({
           </Reveal>
         );
       })}
+
+      {!loading && totalMatchesWithStatic === 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
+          <p className="font-display font-bold text-base text-slate-900">
+            No {directoryTab === "gyms" ? "gyms" : "clinics"} match your filters
+          </p>
+          <p className="text-xs text-slate-500">
+            Try clearing your search, switching states, or expanding the radius.
+          </p>
+        </div>
+      )}
+
+      {/* Server-Side Pagination / Load More Footer */}
+      {!loading && totalMatchesWithStatic > 0 && (
+        <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <p className="text-xs font-medium text-slate-500">
+            Showing <strong className="text-slate-900">{shownCountWithStatic}</strong>{" "}
+            of <strong className="text-slate-900">{totalMatchesWithStatic}</strong>{" "}
+            {directoryTab === "gyms" ? "gyms" : "college teams & clinics"}
+            {totalPages > 1 ? ` · Page ${page} of ${totalPages}` : ""}
+          </p>
+          {hasMore && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => fetchGymsPage(page + 1, true)}
+              className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold shadow-sm disabled:opacity-70 transition-colors"
+            >
+              {loadingMore ? "Loading more..." : "Load More"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

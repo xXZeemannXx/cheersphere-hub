@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbGetCoachById, dbListCoaches } from "@/lib/supabaseDb";
+import { dbGetCoachById, dbListCoaches, dbUpdateCoach } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { isProCoach } from "@/lib/coachTier";
+import { getAppBaseUrl, getStripeServer } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -50,11 +51,60 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const stripe = getStripeServer();
+    if (!stripe) {
+      return NextResponse.json({
+        ok: true,
+        stub: true,
+        status: "coming_soon",
+        message: "Stripe Connect coming soon — pilot setup in progress.",
+      });
+    }
+
+    let accountId = coach.stripe_account_id || null;
+    if (!accountId) {
+      const account = await stripe.accounts.create({
+        type: "express",
+        country: "US",
+        email: coach.email || undefined,
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        business_type: "individual",
+        metadata: { coachId: coach.id, coachSlug: coach.slug },
+      });
+      accountId = account.id;
+      await dbUpdateCoach(coach.id, {
+        stripe_account_id: account.id,
+        stripe_charges_enabled: Boolean(account.charges_enabled),
+        stripe_payouts_enabled: Boolean(account.payouts_enabled),
+      });
+    }
+
+    if (coach.stripe_charges_enabled && coach.stripe_payouts_enabled) {
+      const loginLink = await stripe.accounts.createLoginLink(accountId);
+      return NextResponse.json({
+        ok: true,
+        stub: false,
+        mode: "dashboard",
+        url: loginLink.url,
+      });
+    }
+
+    const baseUrl = getAppBaseUrl(request);
+    const link = await stripe.accountLinks.create({
+      account: accountId,
+      refresh_url: `${baseUrl}/dashboard?view=coach&stripe_connect=refresh`,
+      return_url: `${baseUrl}/dashboard?view=coach&stripe_connect=return`,
+      type: "account_onboarding",
+    });
+
     return NextResponse.json({
       ok: true,
-      stub: true,
-      status: "coming_soon",
-      message: "Stripe Connect coming soon — pilot setup in progress.",
+      stub: false,
+      mode: "onboarding",
+      url: link.url,
     });
   } catch (err) {
     console.error("Stripe Connect onboarding stub error:", err);

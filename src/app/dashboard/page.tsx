@@ -763,6 +763,10 @@ export default function CoachDashboardPage() {
         );
         return;
       }
+      if (data.url && typeof data.url === "string") {
+        window.location.href = data.url;
+        return;
+      }
       setStripeConnectMsg(
         data.message || "Stripe Connect coming soon — pilot setup in progress."
       );
@@ -788,6 +792,10 @@ export default function CoachDashboardPage() {
         setBillingPortalError(
           data.error || "Could not open Stripe Billing Portal."
         );
+        return;
+      }
+      if (data.url && typeof data.url === "string") {
+        window.location.href = data.url;
         return;
       }
       setBillingPortalMsg(

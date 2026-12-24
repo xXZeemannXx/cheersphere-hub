@@ -11,6 +11,7 @@ import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
 import { isProCoach } from "@/lib/coachTier";
 import { sendCancellationEmail } from "@/lib/email";
+import { getStripeServer } from "@/lib/stripe";
 
 async function checkBookingAccess(
   request: NextRequest,
@@ -138,10 +139,39 @@ export async function PATCH(
         );
       }
 
+      const stripe = getStripeServer();
+      let stripeRefundId: string | undefined;
+      let issuedLiveRefund = false;
+      if (
+        stripe &&
+        existing.stripePaymentIntentId &&
+        existing.paymentStatus === "paid"
+      ) {
+        try {
+          const refund = await stripe.refunds.create({
+            payment_intent: existing.stripePaymentIntentId,
+            reverse_transfer: true,
+            refund_application_fee: true,
+          });
+          stripeRefundId = refund.id;
+          issuedLiveRefund = true;
+        } catch (err) {
+          console.error("Stripe automatic refund error:", err);
+          return NextResponse.json(
+            {
+              error:
+                "Unable to issue the Stripe refund automatically. Please retry or refund in Stripe Dashboard.",
+            },
+            { status: 502 }
+          );
+        }
+      }
+
       const updated = await dbUpdateBooking(existing.id, {
         status: "cancelled",
         paymentStatus: "refunded",
         cancelledBy: "coach",
+        ...(stripeRefundId ? { stripeRefundId } : {}),
       });
       try {
         const coach = await dbGetCoachById(existing.coachId);
@@ -155,8 +185,9 @@ export async function PATCH(
       }
       return NextResponse.json({
         booking: updated,
-        refundStubMessage:
-          "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active.",
+        refundStubMessage: issuedLiveRefund
+          ? "Coach cancellation recorded and full Stripe refund issued automatically."
+          : "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active.",
       });
     }
 

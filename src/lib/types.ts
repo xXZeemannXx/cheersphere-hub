@@ -325,6 +325,9 @@ export interface Booking {
   status: BookingStatus;
   paymentStatus: "pay_at_lesson" | "paid" | "refunded" | "cancelled";
   paidDirectly?: boolean;
+  stripeSessionId?: string;
+  stripePaymentIntentId?: string;
+  stripeRefundId?: string;
   nonPaymentFlagged?: boolean;
   nonPaymentNote?: string;
   priorUnpaidFlags?: number;

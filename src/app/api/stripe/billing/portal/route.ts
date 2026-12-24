@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { dbGetCoachById, dbListCoaches } from "@/lib/supabaseDb";
+import { dbGetCoachById, dbListCoaches, dbUpdateCoach } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { isProCoach } from "@/lib/coachTier";
+import { getAppBaseUrl, getStripeServer } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -60,12 +61,38 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    const stripe = getStripeServer();
+    if (!stripe) {
+      return NextResponse.json({
+        ok: true,
+        stub: true,
+        status: "coming_soon",
+        message:
+          "Stripe Billing Portal coming soon — subscription management is being wired up.",
+      });
+    }
+
+    let customerId = coach.stripe_customer_id || null;
+    if (!customerId) {
+      const customer = await stripe.customers.create({
+        email: coach.email || auth.email,
+        name: coach.name,
+        metadata: { coachId: coach.id, coachSlug: coach.slug },
+      });
+      customerId = customer.id;
+      await dbUpdateCoach(coach.id, { stripe_customer_id: customer.id });
+    }
+
+    const baseUrl = getAppBaseUrl(request);
+    const session = await stripe.billingPortal.sessions.create({
+      customer: customerId,
+      return_url: `${baseUrl}/dashboard?view=coach`,
+    });
+
     return NextResponse.json({
       ok: true,
-      stub: true,
-      status: "coming_soon",
-      message:
-        "Stripe Billing Portal coming soon — subscription management is being wired up.",
+      stub: false,
+      url: session.url,
     });
   } catch (err) {
     console.error("Stripe billing portal stub error:", err);

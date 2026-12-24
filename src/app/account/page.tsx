@@ -25,6 +25,10 @@ import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
+import {
+  AccountLessonCredit,
+  ParentLessonCreditsCard,
+} from "@/components/ParentLessonCreditsCard";
 import { Booking } from "@/lib/types";
 import { formatTime12h } from "@/lib/availability";
 
@@ -166,10 +170,16 @@ function AccountPortalInner() {
   }, []);
 
   const [myBookings, setMyBookings] = useState<Booking[]>([]);
+  const [myCredits, setMyCredits] = useState<AccountLessonCredit[]>([]);
+  const [totalAvailableCreditCents, setTotalAvailableCreditCents] = useState(0);
+  const [creditsLoading, setCreditsLoading] = useState(false);
 
   useEffect(() => {
     if (!account?.email) {
       setMyBookings([]);
+      setMyCredits([]);
+      setTotalAvailableCreditCents(0);
+      setCreditsLoading(false);
       return;
     }
     authFetch("/api/bookings")
@@ -180,6 +190,30 @@ function AccountPortalInner() {
         }
       })
       .catch(() => {});
+
+    let active = true;
+    setCreditsLoading(true);
+    authFetch("/api/credits?mine=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (Array.isArray(data.credits)) {
+          setMyCredits(data.credits as AccountLessonCredit[]);
+        }
+        setTotalAvailableCreditCents(
+          typeof data.totalAvailableCents === "number"
+            ? data.totalAvailableCents
+            : 0
+        );
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setCreditsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, [account?.email]);
 
   async function handleAuthSubmit(e: React.FormEvent) {
@@ -638,6 +672,34 @@ function AccountPortalInner() {
                         {b.date} · {formatTime12h(b.startTime)} –{" "}
                         {formatTime12h(b.endTime)} ET · {b.locationName}
                       </p>
+                      {(Boolean(b.creditAppliedCents) ||
+                        Boolean(b.creditIssuedCents)) && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {Boolean(b.creditAppliedCents) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
+                              Credit applied -$
+                              {Number.isInteger(
+                                (b.creditAppliedCents || 0) / 100
+                              )
+                                ? (b.creditAppliedCents || 0) / 100
+                                : ((b.creditAppliedCents || 0) / 100).toFixed(
+                                    2
+                                  )}
+                            </span>
+                          )}
+                          {Boolean(b.creditIssuedCents) && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              +$
+                              {Number.isInteger(
+                                (b.creditIssuedCents || 0) / 100
+                              )
+                                ? (b.creditIssuedCents || 0) / 100
+                                : ((b.creditIssuedCents || 0) / 100).toFixed(2)}
+                              {" "}credit issued
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </Link>
                   ))}
                 </div>
@@ -651,6 +713,13 @@ function AccountPortalInner() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
+
+            <ParentLessonCreditsCard
+              credits={myCredits}
+              totalAvailableCents={totalAvailableCreditCents}
+              loading={creditsLoading}
+              email={account.email}
+            />
           </div>
         )}
 

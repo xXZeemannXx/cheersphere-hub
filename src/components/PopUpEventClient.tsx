@@ -106,6 +106,9 @@ export function PopUpEventClient({
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
   const [acceptedCancellationPolicy, setAcceptedCancellationPolicy] =
     useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<"online" | "in_person">(
+    "online"
+  );
   const [submittingReg, setSubmittingReg] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
@@ -132,6 +135,9 @@ export function PopUpEventClient({
       );
       return;
     }
+    const willPayOnline =
+      Boolean(quickRegTarget.coach.onlineCheckoutEnabled) &&
+      paymentChoice === "online";
     setSubmittingReg(true);
     try {
       const res = await fetch("/api/checkout", {
@@ -156,6 +162,7 @@ export function PopUpEventClient({
           waiverAcknowledged,
           acceptedCancellationPolicy,
           acceptedCancellationPolicyAt: new Date().toISOString(),
+          paymentChoice: willPayOnline ? "online" : "in_person",
         }),
       });
       const data = await res.json();
@@ -163,7 +170,7 @@ export function PopUpEventClient({
         setRegError(data.error || "Could not complete registration.");
         return;
       }
-      if (data.stripeOnlineEligible && data.bookingId) {
+      if (willPayOnline && data.stripeOnlineEligible && data.bookingId) {
         try {
           const stripeRes = await fetch("/api/stripe/checkout", {
             method: "POST",
@@ -618,7 +625,7 @@ export function PopUpEventClient({
             </h2>
             <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
               {entries.some((e) => e.coach.onlineCheckoutEnabled)
-                ? "Instant Online Booking"
+                ? "Pay Online or In Person"
                 : "Pay Coach Directly"}
             </span>
           </div>
@@ -997,6 +1004,66 @@ export function PopUpEventClient({
                 </label>
               )}
 
+              {quickRegTarget.coach.onlineCheckoutEnabled && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                    Payment Method
+                  </p>
+                  <div
+                    role="radiogroup"
+                    aria-label="Payment method"
+                    className="grid grid-cols-1 sm:grid-cols-2 gap-2"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={paymentChoice === "online"}
+                      onClick={() => setPaymentChoice("online")}
+                      className={`min-h-[56px] p-3 rounded-xl border text-left transition-all space-y-1 ${
+                        paymentChoice === "online"
+                          ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                          : "border-slate-200 bg-white hover:border-brand-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-display font-bold text-xs text-slate-900">
+                          Pay Online Now
+                        </span>
+                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                          Card / Apple Pay
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        Secure Stripe checkout upfront.
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={paymentChoice === "in_person"}
+                      onClick={() => setPaymentChoice("in_person")}
+                      className={`min-h-[56px] p-3 rounded-xl border text-left transition-all space-y-1 ${
+                        paymentChoice === "in_person"
+                          ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                          : "border-slate-200 bg-white hover:border-brand-300"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-display font-bold text-xs text-slate-900">
+                          Pay Coach in Person
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-full whitespace-nowrap">
+                          $0 due now
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        Venmo, Zelle, or cash at clinic.
+                      </p>
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
@@ -1006,7 +1073,8 @@ export function PopUpEventClient({
                   className="mt-0.5 rounded border-slate-300 text-brand-600"
                 />
                 <span>
-                  {quickRegTarget.coach.onlineCheckoutEnabled
+                  {quickRegTarget.coach.onlineCheckoutEnabled &&
+                  paymentChoice === "online"
                     ? "I agree to the gym waiver and understand full payment is collected upfront via Stripe."
                     : "I agree to the gym waiver & understand payment is made directly to the coach (no CheerSphere booking fees)."}
                 </span>
@@ -1055,8 +1123,11 @@ export function PopUpEventClient({
                     <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
                     Reserving Your Spot...
                   </>
-                ) : quickRegTarget.coach.onlineCheckoutEnabled ? (
+                ) : quickRegTarget.coach.onlineCheckoutEnabled &&
+                  paymentChoice === "online" ? (
                   "Confirm & Pay Upfront"
+                ) : quickRegTarget.coach.onlineCheckoutEnabled ? (
+                  "Confirm My Spot (Pay in Person)"
                 ) : (
                   "Confirm My Spot"
                 )}

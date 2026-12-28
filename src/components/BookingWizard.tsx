@@ -423,6 +423,9 @@ export function BookingWizard() {
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
   const [acceptedCancellationPolicy, setAcceptedCancellationPolicy] =
     useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<"online" | "in_person">(
+    "online"
+  );
 
   // Reset facility waiver acknowledgement whenever the selected gym changes
   useEffect(() => {
@@ -498,6 +501,7 @@ export function BookingWizard() {
     coach.onlineCheckoutEnabled ||
       (coach.stripe_account_id && coach.stripe_charges_enabled)
   );
+  const willPayOnline = coachAcceptsOnline && paymentChoice === "online";
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -565,6 +569,7 @@ export function BookingWizard() {
           waiverAcknowledged,
           acceptedCancellationPolicy,
           acceptedCancellationPolicyAt: new Date().toISOString(),
+          paymentChoice: willPayOnline ? "online" : "in_person",
         }),
       });
 
@@ -575,7 +580,7 @@ export function BookingWizard() {
         return;
       }
 
-      if (data.stripeOnlineEligible && data.bookingId) {
+      if (willPayOnline && data.stripeOnlineEligible && data.bookingId) {
         try {
           const stripeRes = await fetch("/api/stripe/checkout", {
             method: "POST",
@@ -1652,40 +1657,96 @@ export function BookingWizard() {
               </div>
             </div>
 
-            {/* Payment Info Card */}
-            <div className="rounded-2xl border border-brand-200/80 bg-brand-50/60 p-5 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-display font-bold text-base text-slate-900">
-                  <Wallet className="w-5 h-5 text-brand-600" />
-                  {coachAcceptsOnline
-                    ? `Full Payment Upfront (${formatPrice(balanceDueCents)})`
-                    : `Pay Coach Directly (${formatPrice(balanceDueCents)})`}
+            {/* Payment Method Choice */}
+            {coachAcceptsOnline ? (
+              <div className="space-y-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Choose How You&apos;d Like to Pay
+                </p>
+                <div
+                  role="radiogroup"
+                  aria-label="Payment method"
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentChoice === "online"}
+                    onClick={() => setPaymentChoice("online")}
+                    className={`min-h-[64px] p-3.5 rounded-2xl border text-left transition-all space-y-1.5 ${
+                      paymentChoice === "online"
+                        ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                        : "border-slate-200 bg-white hover:border-brand-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-slate-900">
+                        Pay Online Now
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full whitespace-nowrap">
+                        Card / Apple Pay
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-snug">
+                      Pay{" "}
+                      <strong className="text-slate-900">
+                        {formatPrice(balanceDueCents)}
+                      </strong>{" "}
+                      upfront via secure Stripe checkout.
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={paymentChoice === "in_person"}
+                    onClick={() => setPaymentChoice("in_person")}
+                    className={`min-h-[64px] p-3.5 rounded-2xl border text-left transition-all space-y-1.5 ${
+                      paymentChoice === "in_person"
+                        ? "border-brand-600 bg-brand-50/70 ring-1 ring-brand-600"
+                        : "border-slate-200 bg-white hover:border-brand-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-slate-900">
+                        Pay Coach in Person
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full whitespace-nowrap">
+                        $0 due now
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600 leading-snug">
+                      Settle{" "}
+                      <strong className="text-slate-900">
+                        {formatPrice(balanceDueCents)}
+                      </strong>{" "}
+                      directly with <strong>{coach.name}</strong> via{" "}
+                      <strong>{coach.paymentMethods.join(", ")}</strong>.
+                    </p>
+                  </button>
                 </div>
-                <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  {coachAcceptsOnline ? "Instant Booking" : "$0 due now"}
-                </span>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {coachAcceptsOnline ? (
-                  <>
-                    Your booking confirms instantly with full payment of{" "}
-                    <strong className="text-slate-900">
-                      {formatPrice(balanceDueCents)}
-                    </strong>{" "}
-                    upfront via secure Stripe checkout (card or Apple Pay).
-                  </>
-                ) : (
-                  <>
-                    Settle{" "}
-                    <strong className="text-slate-900">
-                      {formatPrice(balanceDueCents)}
-                    </strong>{" "}
-                    directly with <strong>{coach.name}</strong> via{" "}
-                    <strong>{coach.paymentMethods.join(", ")}</strong>.
-                  </>
-                )}
-              </p>
-            </div>
+            ) : (
+              <div className="rounded-2xl border border-brand-200/80 bg-brand-50/60 p-5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 font-display font-bold text-base text-slate-900">
+                    <Wallet className="w-5 h-5 text-brand-600" />
+                    {`Pay Coach Directly (${formatPrice(balanceDueCents)})`}
+                  </div>
+                  <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                    $0 due now
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Settle{" "}
+                  <strong className="text-slate-900">
+                    {formatPrice(balanceDueCents)}
+                  </strong>{" "}
+                  directly with <strong>{coach.name}</strong> via{" "}
+                  <strong>{coach.paymentMethods.join(", ")}</strong>.
+                </p>
+              </div>
+            )}
 
             <div className="space-y-3">
               {isMinor && (
@@ -1805,9 +1866,9 @@ export function BookingWizard() {
                 ) : (
                   <>
                     <CalendarCheck className="w-4 h-4" />
-                    {coachAcceptsOnline
+                    {willPayOnline
                       ? `Confirm & Pay ${formatPrice(balanceDueCents)}`
-                      : "Confirm Reservation (Pay Coach Directly)"}
+                      : "Confirm Reservation (Pay in Person)"}
                   </>
                 )}
               </button>
@@ -1874,8 +1935,8 @@ export function BookingWizard() {
                   : "Coach Rate"}
               </p>
               <p className="text-[11px] text-emerald-600 font-semibold">
-                {coachAcceptsOnline
-                  ? "Full payment upfront · instant booking"
+                {willPayOnline
+                  ? "Full payment upfront · card or Apple Pay"
                   : "Pay coach directly · $0 due online"}
               </p>
             </div>
@@ -1901,7 +1962,7 @@ export function BookingWizard() {
             <p className="font-display font-extrabold text-lg leading-none text-slate-900">
               {formatPrice(balanceDueCents)}{" "}
               <span className="text-[11px] font-semibold text-emerald-600">
-                {coachAcceptsOnline ? "upfront" : "at lesson"}
+                {willPayOnline ? "online" : "at lesson"}
               </span>
             </p>
             <p className="text-[11px] text-slate-500 truncate mt-1">

@@ -42,6 +42,7 @@ interface ReservationPayload {
   acceptedCancellationPolicy?: boolean;
   acceptedCancellationPolicyAt?: string;
   creditIdToUse?: string;
+  paymentChoice?: "online" | "in_person";
 }
 
 function addDaysIso(isoDate: string, days: number): string {
@@ -401,6 +402,13 @@ export async function POST(request: NextRequest) {
       return `CS-${Date.now().toString(36).toUpperCase().slice(-6)}`;
     }
 
+    const shouldUseStripeCheckout = Boolean(
+      isStripeConfigured() &&
+        coach.stripe_account_id &&
+        coach.stripe_charges_enabled &&
+        body.paymentChoice !== "in_person"
+    );
+
     for (let i = 0; i < openDates.length; i++) {
       const targetDate = openDates[i];
       const bookingId = `bk_${nowTs}_${i}_${Math.random()
@@ -469,14 +477,8 @@ export async function POST(request: NextRequest) {
       // Persist reservation BEFORE sending confirmation emails
       await dbCreateBooking(confirmedBooking);
 
-      const stripeOnlineEligibleForBooking = Boolean(
-        isStripeConfigured() &&
-          coach.stripe_account_id &&
-          coach.stripe_charges_enabled
-      );
-
       // Direct-pay bookings send confirmation immediately; online Stripe bookings send after payment succeeds in webhook
-      if (i === 0 && !stripeOnlineEligibleForBooking) {
+      if (i === 0 && !shouldUseStripeCheckout) {
         confirmedBooking.emailNotificationPreview = await sendBookingEmails(
           confirmedBooking,
           coach,
@@ -488,18 +490,13 @@ export async function POST(request: NextRequest) {
     }
 
     const primaryBooking = createdBookings[0];
-    const stripeOnlineEligible = Boolean(
-      isStripeConfigured() &&
-        coach.stripe_account_id &&
-        coach.stripe_charges_enabled
-    );
 
     return NextResponse.json({
       bookingId: primaryBooking.id,
       booking: primaryBooking,
       bookings: createdBookings,
       skippedDates,
-      stripeOnlineEligible,
+      stripeOnlineEligible: shouldUseStripeCheckout,
       redirectUrl: `/booking/${primaryBooking.id}?code=${encodeURIComponent(
         primaryBooking.confirmationCode
       )}&email=${encodeURIComponent(primaryBooking.contactEmail)}`,

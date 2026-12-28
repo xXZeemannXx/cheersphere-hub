@@ -24,6 +24,21 @@ export function getStripeWebhookSecret(): string | null {
   return process.env.STRIPE_WEBHOOK_SECRET?.trim() || null;
 }
 
+export function getStripeConnectWebhookSecret(): string | null {
+  return process.env.STRIPE_CONNECT_WEBHOOK_SECRET?.trim() || null;
+}
+
+/**
+ * Returns all configured webhook signing secrets so both the platform
+ * "Your account" webhook and an optional "Connected accounts" webhook
+ * can share /api/stripe/webhook cleanly.
+ */
+export function getStripeWebhookSecrets(): string[] {
+  return [getStripeWebhookSecret(), getStripeConnectWebhookSecret()].filter(
+    (s): s is string => Boolean(s)
+  );
+}
+
 export function getStripeProPriceId(): string | null {
   return process.env.STRIPE_PRO_PRICE_ID?.trim() || null;
 }

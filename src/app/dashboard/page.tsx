@@ -226,6 +226,72 @@ export default function CoachDashboardPage() {
   const [stripeConnectError, setStripeConnectError] = useState<string | null>(
     null
   );
+  const handledStripeReturnRef = useRef(false);
+
+  useEffect(() => {
+    if (!authChecked || typeof window === "undefined") return;
+    if (handledStripeReturnRef.current) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const stripeConnectParam = params.get("stripe_connect");
+    const tabParam = params.get("tab");
+    const coachIdParam = params.get("coachId");
+
+    if (
+      tabParam === "payments" ||
+      stripeConnectParam === "return" ||
+      stripeConnectParam === "refresh"
+    ) {
+      setCoachTab("payments");
+      setViewMode("coach");
+    }
+
+    if (coachIdParam && authRole === "admin") {
+      setSelectedCoachId(coachIdParam);
+    }
+
+    if (stripeConnectParam !== "return" && stripeConnectParam !== "refresh") {
+      return;
+    }
+
+    handledStripeReturnRef.current = true;
+    const targetCoachId = coachIdParam || linkedCoachId || selectedCoachId;
+
+    authFetch(
+      `/api/stripe/connect/onboarding?coachId=${encodeURIComponent(
+        targetCoachId
+      )}`
+    )
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setStripeConnectError(
+            data.error || "Could not refresh Stripe Connect status."
+          );
+          return;
+        }
+        await loadAll();
+        if (data.stripe_charges_enabled && data.stripe_payouts_enabled) {
+          setStripeConnectMsg(
+            "Stripe Connect is active — online card & Apple Pay payouts are enabled!"
+          );
+        } else if (stripeConnectParam === "refresh") {
+          setStripeConnectMsg(
+            "Stripe onboarding link refreshed — click Set Up Payouts (Stripe) to continue."
+          );
+        } else {
+          setStripeConnectMsg(
+            "Stripe onboarding progress synced — finish any remaining verification steps in Stripe to activate payouts."
+          );
+        }
+      })
+      .catch(() => {
+        setStripeConnectError("Network error syncing Stripe Connect status.");
+      })
+      .finally(() => {
+        window.history.replaceState({}, "", "/dashboard?view=coach");
+      });
+  }, [authChecked, authRole, linkedCoachId, selectedCoachId]);
   const [billingPortalLoading, setBillingPortalLoading] = useState(false);
   const [billingPortalMsg, setBillingPortalMsg] = useState<string | null>(null);
   const [billingPortalError, setBillingPortalError] = useState<string | null>(

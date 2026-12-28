@@ -7,15 +7,15 @@ import {
   dbUpdateBooking,
   dbUpdateCoach,
 } from "@/lib/supabaseDb";
-import { getStripeServer, getStripeWebhookSecret } from "@/lib/stripe";
+import { getStripeServer, getStripeWebhookSecrets } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   const stripe = getStripeServer();
-  const webhookSecret = getStripeWebhookSecret();
-  if (!stripe || !webhookSecret) {
+  const webhookSecrets = getStripeWebhookSecrets();
+  if (!stripe || webhookSecrets.length === 0) {
     return NextResponse.json(
       { error: "Stripe webhook is not configured yet." },
       { status: 503 }
@@ -31,11 +31,18 @@ export async function POST(request: NextRequest) {
   }
 
   const rawBody = await request.text();
-  let event: Stripe.Event;
-  try {
-    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
-  } catch (err) {
-    console.error("Stripe webhook signature verification failed:", err);
+  let event: Stripe.Event | null = null;
+  let lastErr: unknown = null;
+  for (const secret of webhookSecrets) {
+    try {
+      event = stripe.webhooks.constructEvent(rawBody, signature, secret);
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!event) {
+    console.error("Stripe webhook signature verification failed:", lastErr);
     return NextResponse.json(
       { error: "Invalid Stripe webhook signature." },
       { status: 400 }

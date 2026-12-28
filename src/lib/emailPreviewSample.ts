@@ -2,6 +2,7 @@ import { COACHES, LOCATIONS } from "./data";
 import { Booking, Coach, GymLocation } from "./types";
 import {
   renderBookingConfirmationEmail,
+  renderBookingRescheduledEmail,
   renderCancellationCreditEmail,
   renderCoachBookingAlertEmail,
   renderCoachDailyScheduleEmail,
@@ -13,7 +14,8 @@ export type EmailTemplateKey =
   | "coach_alert"
   | "cancellation"
   | "reminder"
-  | "coach_daily_schedule";
+  | "coach_daily_schedule"
+  | "rescheduled";
 
 export interface RenderedPreviewTemplate {
   key: EmailTemplateKey;
@@ -112,6 +114,18 @@ export function renderAllPreviewTemplates(
     morningSample,
     sample,
   ]);
+  const rescheduledSample: Booking = {
+    ...sample,
+    startTime: "16:00",
+    endTime: "17:00",
+    rescheduledFrom: {
+      date: sample.date,
+      startTime: "14:00",
+      endTime: "15:00",
+      updatedAt: new Date().toISOString(),
+    },
+  };
+  const rescheduled = renderBookingRescheduledEmail(rescheduledSample, c, loc);
 
   return [
     {
@@ -148,6 +162,13 @@ export function renderAllPreviewTemplates(
       shortLabel: "Morning Schedule",
       subject: coachDigest.subject,
       html: coachDigest.html,
+    },
+    {
+      key: "rescheduled",
+      label: "6. Lesson Time Updated (Reschedule)",
+      shortLabel: "Rescheduled",
+      subject: rescheduled.subject,
+      html: rescheduled.html,
     },
   ];
 }

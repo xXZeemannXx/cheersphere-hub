@@ -91,7 +91,12 @@ export function renderBookingConfirmationEmail(
   const subject = `CheerSphere Confirmed: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
 
   const paymentSummaryHtml =
-    creditApplied > 0
+    booking.paymentStatus === "paid" && !booking.paidDirectly
+      ? `<div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:14px;margin:16px 0;">
+          <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#065f46;text-transform:uppercase;letter-spacing:0.04em;">Payment Confirmed — Paid Online</p>
+          <p style="margin:0;font-size:13px;color:#064e3b;"><strong>${price}</strong> paid online via Stripe — nothing due at check-in.</p>
+        </div>`
+      : creditApplied > 0
       ? `<div style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;padding:14px;margin:16px 0;">
           <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#3730a3;text-transform:uppercase;letter-spacing:0.04em;">Payment &amp; Lesson Credit Summary</p>
           <p style="margin:0;font-size:13px;color:#1e293b;">Lesson rate: <strong>${price}</strong> · Credit applied: <strong>−${formatPrice(creditApplied)}</strong> · Remaining due: <strong>${formatPrice(remainingDue)}</strong></p>
@@ -161,7 +166,11 @@ export function renderCoachBookingAlertEmail(
       : "";
 
   const paymentStatusText =
-    creditApplied > 0
+    booking.paymentStatus === "paid" && !booking.paidDirectly
+      ? `Paid Online (${price} via Stripe)`
+      : booking.paymentStatus === "paid" && booking.paidDirectly
+      ? `Paid Directly (${price})`
+      : creditApplied > 0
       ? `Lesson Credit Applied (−${formatPrice(creditApplied)}) · Remaining due: ${formatPrice(remainingDue)}`
       : `Direct Pay (${price} due at lesson)`;
 
@@ -390,6 +399,82 @@ export function renderCoachDailyScheduleEmail(
           Open Coach Hub
         </a>
       </div>
+    `
+  );
+
+  return { subject, html };
+}
+
+/**
+ * 6. Lesson Time Updated / Rescheduled (to Parent/Athlete)
+ */
+export function renderBookingRescheduledEmail(
+  booking: Booking,
+  coach: Coach,
+  location?: GymLocation
+): { subject: string; html: string } {
+  const newTimeRange = `${formatTime12h(booking.startTime)}–${formatTime12h(
+    booking.endTime
+  )} ET`;
+  const checkInNote =
+    location?.waiverNote ||
+    "Please arrive 10 minutes early and confirm any required gym waiver is signed before stepping on the floor.";
+
+  const subject = `Lesson Time Updated: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
+
+  const previousRowHtml = booking.rescheduledFrom
+    ? `<p style="margin:0 0 6px;font-size:12px;color:#78350f;"><strong>Previous Time:</strong> <span style="text-decoration:line-through;">${escapeHtml(
+        booking.rescheduledFrom.date
+      )} · ${escapeHtml(
+        formatTime12h(booking.rescheduledFrom.startTime)
+      )}–${escapeHtml(
+        formatTime12h(booking.rescheduledFrom.endTime)
+      )} ET</span></p>`
+    : "";
+
+  const html = wrapEmailShell(
+    "Your Lesson Time Was Updated",
+    `Confirmation Code: ${booking.confirmationCode}`,
+    `
+      <p style="margin:0 0 12px;">Hi ${escapeHtml(
+        booking.parentName || booking.athleteName
+      )}, <strong>${escapeHtml(
+      coach.name
+    )}</strong> updated the scheduled time for your lesson.</p>
+      <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:14px;margin:0 0 14px;">
+        ${previousRowHtml}
+        <p style="margin:0;font-size:14px;font-weight:800;color:#0f172a;">New Time: ${escapeHtml(
+          booking.date
+        )} · ${escapeHtml(newTimeRange)}</p>
+      </div>
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-top:1px solid #e2e8f0;border-bottom:1px solid #e2e8f0;padding:8px 0;margin:0 0 14px;">
+        ${detailRow(
+          "Athlete",
+          `${escapeHtml(booking.athleteName)} (Age ${booking.athleteAge} · ${escapeHtml(booking.athleteLevel)})`
+        )}
+        ${detailRow(
+          "Lesson",
+          `${escapeHtml(booking.serviceTitle)} (${booking.durationMinutes} min)`
+        )}
+        ${detailRow("Coach", escapeHtml(coach.name))}
+        ${detailRow(
+          "Gym Address",
+          `${escapeHtml(booking.locationName)}<br/><span style="font-weight:400;color:#475569;">${escapeHtml(booking.locationAddress)}</span>`
+        )}
+      </table>
+      <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px;margin:0 0 16px;">
+        <p style="margin:0 0 3px;font-size:12px;font-weight:700;color:#0f172a;">Check-In Note</p>
+        <p style="margin:0;font-size:12px;color:#475569;">${escapeHtml(checkInNote)}</p>
+      </div>
+      <a href="${BASE_SITE_URL}/booking/${encodeURIComponent(
+      booking.id
+    )}?code=${encodeURIComponent(
+      booking.confirmationCode
+    )}&email=${encodeURIComponent(
+      booking.contactEmail
+    )}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 18px;border-radius:10px;">
+        View Updated Booking
+      </a>
     `
   );
 

@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import {
   dbGetBookingById,
+  dbGetCoachById,
+  dbGetLocationById,
   dbListBookings,
   dbListCoaches,
   dbUpdateBooking,
   dbUpdateCoach,
 } from "@/lib/supabaseDb";
 import { getStripeServer, getStripeWebhookSecrets } from "@/lib/stripe";
+import { sendBookingEmails } from "@/lib/email";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -56,11 +59,13 @@ export async function POST(request: NextRequest) {
         if (session.metadata?.bookingId) {
           const booking = await dbGetBookingById(session.metadata.bookingId);
           if (booking) {
+            const wasAlreadyPaidOnline =
+              booking.paymentStatus === "paid" && !booking.paidDirectly;
             const paymentIntentId =
               typeof session.payment_intent === "string"
                 ? session.payment_intent
                 : session.payment_intent?.id;
-            await dbUpdateBooking(booking.id, {
+            const updated = await dbUpdateBooking(booking.id, {
               paymentStatus: "paid",
               paidDirectly: false,
               stripeSessionId: session.id,
@@ -68,6 +73,30 @@ export async function POST(request: NextRequest) {
                 ? { stripePaymentIntentId: paymentIntentId }
                 : {}),
             });
+            if (!wasAlreadyPaidOnline) {
+              try {
+                const [coach, location] = await Promise.all([
+                  dbGetCoachById(booking.coachId),
+                  dbGetLocationById(booking.locationId),
+                ]);
+                if (coach) {
+                  await sendBookingEmails(
+                    updated || {
+                      ...booking,
+                      paymentStatus: "paid",
+                      paidDirectly: false,
+                    },
+                    coach,
+                    location
+                  );
+                }
+              } catch (err) {
+                console.error(
+                  "Post-payment confirmation email warning:",
+                  err
+                );
+              }
+            }
           }
         } else if (
           session.metadata?.type === "coach_pro_subscription" &&

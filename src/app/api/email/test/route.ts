@@ -17,6 +17,7 @@ const VALID_TEMPLATES = new Set<EmailTemplateKey>([
   "cancellation",
   "reminder",
   "coach_daily_schedule",
+  "rescheduled",
 ]);
 
 export async function GET(request: NextRequest) {
@@ -94,7 +95,7 @@ export async function POST(request: NextRequest) {
         subject,
         template: chosen.key,
         message:
-          "RESEND_API_KEY is not set in Vercel yet — email was not sent. Use Preview All 5 Templates below to inspect the rendered HTML.",
+          "RESEND_API_KEY is not set in Vercel yet — email was not sent. Use Preview All 6 Templates below to inspect the rendered HTML.",
       });
     }
 

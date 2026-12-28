@@ -2,13 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   dbGetBookingById,
   dbGetCoachById,
+  dbGetLocationById,
   dbListBookings,
   dbUpdateBooking,
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
 import { isProCoach } from "@/lib/coachTier";
-import { sendCancellationEmail } from "@/lib/email";
+import { sendCancellationEmail, sendRescheduledEmail } from "@/lib/email";
 import { getStripeServer } from "@/lib/stripe";
 
 async function checkBookingAccess(
@@ -271,6 +272,7 @@ export async function PATCH(
       date: nextDate,
       startTime: nextStart,
       endTime: nextEnd,
+      reminder24hSentAt: null,
       rescheduledFrom: {
         date: existing.date,
         startTime: existing.startTime,
@@ -278,6 +280,17 @@ export async function PATCH(
         updatedAt: new Date().toISOString(),
       },
     });
+    try {
+      const [coach, location] = await Promise.all([
+        dbGetCoachById(existing.coachId),
+        dbGetLocationById(existing.locationId),
+      ]);
+      if (coach && isProCoach(coach)) {
+        await sendRescheduledEmail(updated || existing, coach, location);
+      }
+    } catch (err) {
+      console.error("Rescheduled email warning:", err);
+    }
     return NextResponse.json({ booking: updated });
   }
 

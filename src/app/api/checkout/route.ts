@@ -469,8 +469,14 @@ export async function POST(request: NextRequest) {
       // Persist reservation BEFORE sending confirmation emails
       await dbCreateBooking(confirmedBooking);
 
-      // Send one clear confirmation email (with full weekly series dates listed) for the primary booking
-      if (i === 0) {
+      const stripeOnlineEligibleForBooking = Boolean(
+        isStripeConfigured() &&
+          coach.stripe_account_id &&
+          coach.stripe_charges_enabled
+      );
+
+      // Direct-pay bookings send confirmation immediately; online Stripe bookings send after payment succeeds in webhook
+      if (i === 0 && !stripeOnlineEligibleForBooking) {
         confirmedBooking.emailNotificationPreview = await sendBookingEmails(
           confirmedBooking,
           coach,

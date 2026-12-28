@@ -2,6 +2,7 @@ import { Booking, Coach, GymLocation } from "./types";
 import { DEFAULT_NOTIFICATION_SETTINGS, isProCoach } from "./coachTier";
 import {
   renderBookingConfirmationEmail,
+  renderBookingRescheduledEmail,
   renderCancellationCreditEmail,
   renderCoachBookingAlertEmail,
   renderCoachDailyScheduleEmail,
@@ -354,6 +355,65 @@ export async function sendCoachDailyScheduleEmail(
     return { deliveredVia: "resend_live", subject: tpl.subject };
   } catch (err) {
     console.error("Resend coach daily schedule digest failed:", err);
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+}
+
+/**
+ * 6. Sends Lesson Time Updated / Rescheduled email (to Parent/Athlete).
+ * Enforces isProCoach(coach) on the server.
+ */
+export async function sendRescheduledEmail(
+  booking: Booking,
+  coach: Coach,
+  location?: GymLocation
+): Promise<{
+  deliveredVia: "resend_live" | "preview_mode" | "pro_required";
+  subject: string;
+}> {
+  const tpl = renderBookingRescheduledEmail(booking, coach, location);
+
+  if (!isProCoach(coach)) {
+    return { deliveredVia: "pro_required", subject: tpl.subject };
+  }
+
+  const prefs = {
+    ...DEFAULT_NOTIFICATION_SETTINGS,
+    ...(coach.notificationSettings || {}),
+  };
+  if (!prefs.bookingConfirmation) {
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  if (!resendKey) {
+    return { deliveredVia: "preview_mode", subject: tpl.subject };
+  }
+
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: getFromAddress(),
+        to: [booking.contactEmail],
+        reply_to: getCoachReplyTo(coach),
+        subject: tpl.subject,
+        html: tpl.html,
+      }),
+    });
+
+    if (!res.ok) {
+      console.error("Resend rejected rescheduled email:", res.status);
+      return { deliveredVia: "preview_mode", subject: tpl.subject };
+    }
+
+    return { deliveredVia: "resend_live", subject: tpl.subject };
+  } catch (err) {
+    console.error("Resend rescheduled email failed:", err);
     return { deliveredVia: "preview_mode", subject: tpl.subject };
   }
 }

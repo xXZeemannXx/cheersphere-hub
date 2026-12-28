@@ -8,7 +8,8 @@ type EmailTemplateKey =
   | "coach_alert"
   | "cancellation"
   | "reminder"
-  | "coach_daily_schedule";
+  | "coach_daily_schedule"
+  | "rescheduled";
 
 interface PreviewTemplate {
   key: EmailTemplateKey;
@@ -31,6 +32,7 @@ const TEMPLATE_OPTIONS: { key: EmailTemplateKey; label: string }[] = [
   { key: "cancellation", label: "Cancellation Notice" },
   { key: "reminder", label: "Lesson Reminder (Smart Timing)" },
   { key: "coach_daily_schedule", label: "Coach Morning Schedule Digest" },
+  { key: "rescheduled", label: "Lesson Time Updated (Reschedule)" },
 ];
 
 export function AdminEmailTesterCard({
@@ -305,7 +307,7 @@ export function AdminEmailTesterCard({
             ? "Loading previews..."
             : previewOpen
             ? "Hide Email Previews"
-            : "Preview All 5 Templates"}
+            : "Preview All 6 Templates"}
         </button>
       </div>
 

@@ -6,6 +6,7 @@ import {
   getServicesForCoach,
 } from "@/lib/supabaseDb";
 import { PopUpEventClient } from "@/components/PopUpEventClient";
+import { isStripeConfigured } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,24 @@ export default async function PopUpEventPage({
         slot.serviceIds && slot.serviceIds.length > 0
           ? allowedByVenue.filter((s) => slot.serviceIds!.includes(s.id))
           : allowedByVenue;
+      const onlineCheckoutEnabled = Boolean(
+        isStripeConfigured() &&
+          coach.stripe_account_id &&
+          coach.stripe_charges_enabled
+      );
+      const {
+        externalCalendarIcsUrl: _omitIcs,
+        stripe_customer_id: _omitCust,
+        stripe_account_id: _omitAcct,
+        stripe_charges_enabled: _omitCharges,
+        stripe_payouts_enabled: _omitPayouts,
+        ...publicCoach
+      } = coach;
+      void _omitIcs;
+      void _omitCust;
+      void _omitAcct;
+      void _omitCharges;
+      void _omitPayouts;
       const customClinicServices = (slot.customOffers || []).map((offer) => ({
         id: offer.id,
         slug: offer.id,
@@ -46,7 +65,12 @@ export default async function PopUpEventPage({
         category: "Flyer Training" as const,
         shortDescription: `${offer.title} at ${event.title}`,
         description: `${offer.title} at ${event.title}`,
-        highlights: ["Clinic Special Offer", "Pay Coach Directly"],
+        highlights: [
+          "Clinic Special Offer",
+          onlineCheckoutEnabled
+            ? "Instant Online Checkout"
+            : "Pay Coach Directly",
+        ],
         level: "All Levels" as const,
         ageRange: "All Ages",
         locationIds: [event.locationId],
@@ -60,7 +84,7 @@ export default async function PopUpEventPage({
         ],
       }));
       return {
-        coach,
+        coach: { ...publicCoach, onlineCheckoutEnabled },
         startTime: slot.startTime,
         endTime: slot.endTime,
         timeBlocks: slot.timeBlocks,

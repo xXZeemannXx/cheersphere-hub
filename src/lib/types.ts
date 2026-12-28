@@ -118,6 +118,7 @@ export interface Coach {
   stripe_account_id?: string | null;
   stripe_charges_enabled?: boolean;
   stripe_payouts_enabled?: boolean;
+  onlineCheckoutEnabled?: boolean;
   replyToEmail?: string;
   notificationSettings?: CoachNotificationSettings;
   lastDailyDigestDate?: string;

@@ -494,6 +494,10 @@ export function BookingWizard() {
 
   const isMinor = athleteAge.trim() === "" ? true : Number(athleteAge) < 18;
   const balanceDueCents = selectedOption.priceCents;
+  const coachAcceptsOnline = Boolean(
+    coach.onlineCheckoutEnabled ||
+      (coach.stripe_account_id && coach.stripe_charges_enabled)
+  );
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -1653,18 +1657,16 @@ export function BookingWizard() {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 font-display font-bold text-base text-slate-900">
                   <Wallet className="w-5 h-5 text-brand-600" />
-                  {coach.stripe_account_id && coach.stripe_charges_enabled
+                  {coachAcceptsOnline
                     ? `Full Payment Upfront (${formatPrice(balanceDueCents)})`
                     : `Pay Coach Directly (${formatPrice(balanceDueCents)})`}
                 </div>
                 <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                  {coach.stripe_account_id && coach.stripe_charges_enabled
-                    ? "Instant Booking"
-                    : "$0 due now"}
+                  {coachAcceptsOnline ? "Instant Booking" : "$0 due now"}
                 </span>
               </div>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {coach.stripe_account_id && coach.stripe_charges_enabled ? (
+                {coachAcceptsOnline ? (
                   <>
                     Your booking confirms instantly with full payment of{" "}
                     <strong className="text-slate-900">
@@ -1803,7 +1805,7 @@ export function BookingWizard() {
                 ) : (
                   <>
                     <CalendarCheck className="w-4 h-4" />
-                    {coach.stripe_account_id && coach.stripe_charges_enabled
+                    {coachAcceptsOnline
                       ? `Confirm & Pay ${formatPrice(balanceDueCents)}`
                       : "Confirm Reservation (Pay Coach Directly)"}
                   </>
@@ -1872,7 +1874,7 @@ export function BookingWizard() {
                   : "Coach Rate"}
               </p>
               <p className="text-[11px] text-emerald-600 font-semibold">
-                {coach.stripe_account_id && coach.stripe_charges_enabled
+                {coachAcceptsOnline
                   ? "Full payment upfront · instant booking"
                   : "Pay coach directly · $0 due online"}
               </p>
@@ -1899,9 +1901,7 @@ export function BookingWizard() {
             <p className="font-display font-extrabold text-lg leading-none text-slate-900">
               {formatPrice(balanceDueCents)}{" "}
               <span className="text-[11px] font-semibold text-emerald-600">
-                {coach.stripe_account_id && coach.stripe_charges_enabled
-                  ? "upfront"
-                  : "at lesson"}
+                {coachAcceptsOnline ? "upfront" : "at lesson"}
               </span>
             </p>
             <p className="text-[11px] text-slate-500 truncate mt-1">

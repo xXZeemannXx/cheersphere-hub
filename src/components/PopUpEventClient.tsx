@@ -104,6 +104,8 @@ export function PopUpEventClient({
   const [notes, setNotes] = useState("");
   const [guardianAttested, setGuardianAttested] = useState(false);
   const [waiverAcknowledged, setWaiverAcknowledged] = useState(false);
+  const [acceptedCancellationPolicy, setAcceptedCancellationPolicy] =
+    useState(false);
   const [submittingReg, setSubmittingReg] = useState(false);
   const [regError, setRegError] = useState<string | null>(null);
 
@@ -122,6 +124,12 @@ export function PopUpEventClient({
     }
     if (!waiverAcknowledged) {
       setRegError("Please acknowledge the gym waiver and cancellation policy.");
+      return;
+    }
+    if (!acceptedCancellationPolicy) {
+      setRegError(
+        "Please accept the cancellation policy before confirming your spot."
+      );
       return;
     }
     setSubmittingReg(true);
@@ -146,12 +154,40 @@ export function PopUpEventClient({
           notes: notes.trim() || undefined,
           guardianAttested,
           waiverAcknowledged,
+          acceptedCancellationPolicy,
+          acceptedCancellationPolicyAt: new Date().toISOString(),
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setRegError(data.error || "Could not complete registration.");
         return;
+      }
+      if (data.stripeOnlineEligible && data.bookingId) {
+        try {
+          const stripeRes = await fetch("/api/stripe/checkout", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              mode: "payment",
+              bookingId: data.bookingId,
+              confirmationCode: data.booking?.confirmationCode,
+              contactEmail: contactEmail.trim(),
+            }),
+          });
+          const stripeData = await stripeRes.json().catch(() => ({}));
+          if (
+            stripeRes.ok &&
+            !stripeData.stub &&
+            typeof stripeData.url === "string" &&
+            stripeData.url
+          ) {
+            window.location.href = stripeData.url;
+            return;
+          }
+        } catch {
+          // Fall through cleanly to booking confirmation page if Stripe checkout session cannot start
+        }
       }
       if (data.redirectUrl) {
         router.push(data.redirectUrl);
@@ -581,7 +617,9 @@ export function PopUpEventClient({
                 : `Choose a Coach & Time Slot (${entries.length})`}
             </h2>
             <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-              Pay Coach Directly
+              {entries.some((e) => e.coach.onlineCheckoutEnabled)
+                ? "Instant Online Booking"
+                : "Pay Coach Directly"}
             </span>
           </div>
 
@@ -968,8 +1006,36 @@ export function PopUpEventClient({
                   className="mt-0.5 rounded border-slate-300 text-brand-600"
                 />
                 <span>
-                  I agree to the gym waiver &amp; understand payment is made
-                  directly to the coach (no CheerSphere booking fees).
+                  {quickRegTarget.coach.onlineCheckoutEnabled
+                    ? "I agree to the gym waiver and understand full payment is collected upfront via Stripe."
+                    : "I agree to the gym waiver & understand payment is made directly to the coach (no CheerSphere booking fees)."}
+                </span>
+              </label>
+
+              <label className="flex items-start gap-2 text-xs text-slate-800 cursor-pointer rounded-xl bg-amber-50/70 border border-amber-200 p-3">
+                <input
+                  type="checkbox"
+                  required
+                  checked={acceptedCancellationPolicy}
+                  onChange={(e) => {
+                    setAcceptedCancellationPolicy(e.target.checked);
+                    if (e.target.checked) setRegError(null);
+                  }}
+                  className="mt-0.5 rounded border-amber-400 text-brand-600 shrink-0"
+                />
+                <span>
+                  I understand there are no refunds or credits if I cancel or do
+                  not show up. Full refunds apply only if the coach cancels, the
+                  lesson cannot take place, or a refund is otherwise required
+                  (coaches may agree to reschedule instead).{" "}
+                  <a
+                    href="/cancellation-policy"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-brand-700 underline hover:text-brand-900"
+                  >
+                    Read policy
+                  </a>
                 </span>
               </label>
 
@@ -981,14 +1047,16 @@ export function PopUpEventClient({
 
               <button
                 type="submit"
-                disabled={submittingReg}
-                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-75 text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
+                disabled={submittingReg || !acceptedCancellationPolicy}
+                className="w-full py-3 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-bold shadow-sm inline-flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
               >
                 {submittingReg ? (
                   <>
                     <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
                     Reserving Your Spot...
                   </>
+                ) : quickRegTarget.coach.onlineCheckoutEnabled ? (
+                  "Confirm & Pay Upfront"
                 ) : (
                   "Confirm My Spot"
                 )}

@@ -8,19 +8,25 @@ import {
 import { verifyRequestUser } from "@/lib/serverAuth";
 import { verifyExternalIcsUrl } from "@/lib/icsBusy";
 import { isProCoach } from "@/lib/coachTier";
+import { isStripeConfigured } from "@/lib/stripe";
 import { Coach } from "@/lib/types";
 
 function sanitizeCoachForCaller(
   coach: Coach,
   auth: Awaited<ReturnType<typeof verifyRequestUser>>
 ): Coach {
+  const onlineCheckoutEnabled = Boolean(
+    isStripeConfigured() &&
+      coach.stripe_account_id &&
+      coach.stripe_charges_enabled
+  );
   const canSeePrivateSecrets =
     auth.ok &&
     (auth.isAdmin ||
       auth.linkedCoachId === coach.id ||
       (coach.email &&
         coach.email.trim().toLowerCase() === auth.email.toLowerCase()));
-  if (canSeePrivateSecrets) return coach;
+  if (canSeePrivateSecrets) return { ...coach, onlineCheckoutEnabled };
   const {
     externalCalendarIcsUrl: _omitIcs,
     stripe_customer_id: _omitCust,
@@ -42,7 +48,7 @@ function sanitizeCoachForCaller(
   void _omitNotif;
   void _omitTier;
   void _omitOverride;
-  return publicCoach;
+  return { ...publicCoach, onlineCheckoutEnabled };
 }
 
 export async function GET(request: NextRequest) {

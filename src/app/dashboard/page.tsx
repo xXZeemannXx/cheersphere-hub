@@ -2050,68 +2050,73 @@ export default function CoachDashboardPage() {
 
         return (
         <div className="space-y-4 sm:space-y-5 animate-page-flow">
-          {/* Responsive 4-Tab Bar — horizontally scrollable pill bar on mobile (<768px) */}
+          {/* Responsive 4-Tab Bar — 2×2 grid of navigation cards on mobile (<768px), horizontal bar on desktop */}
           <div
             role="tablist"
             aria-label="Coach Hub sections"
-            className="flex flex-nowrap overflow-x-auto gap-2 pb-1 -mx-1 px-1 md:overflow-visible md:flex-wrap md:mx-0 md:px-0 md:pb-0"
+            className="grid grid-cols-2 gap-2.5 md:flex md:flex-wrap md:gap-2"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={coachTab === "overview"}
-              onClick={() => setCoachTab("overview")}
-              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
-                coachTab === "overview"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <Calendar className="w-4 h-4 shrink-0" />
-              <span>Overview / Bookings</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={coachTab === "schedule"}
-              onClick={() => setCoachTab("schedule")}
-              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
-                coachTab === "schedule"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <CalendarClock className="w-4 h-4 shrink-0" />
-              <span>Schedule &amp; Calendar</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={coachTab === "payments"}
-              onClick={() => setCoachTab("payments")}
-              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
-                coachTab === "payments"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <CreditCard className="w-4 h-4 shrink-0" />
-              <span>Payments &amp; Payouts</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={coachTab === "notifications"}
-              onClick={() => setCoachTab("notifications")}
-              className={`shrink-0 whitespace-nowrap min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
-                coachTab === "notifications"
-                  ? "bg-brand-600 text-white border-brand-600 shadow-sm"
-                  : "bg-white text-slate-700 border-slate-200 hover:border-brand-300"
-              }`}
-            >
-              <Settings2 className="w-4 h-4 shrink-0" />
-              <span>Notifications &amp; Billing</span>
-            </button>
+            {(
+              [
+                {
+                  id: "overview",
+                  mobileLabel: "Bookings",
+                  desktopLabel: "Overview / Bookings",
+                  icon: Calendar,
+                  locked: false,
+                },
+                {
+                  id: "schedule",
+                  mobileLabel: "Schedule",
+                  desktopLabel: "Schedule & Calendar",
+                  icon: CalendarClock,
+                  locked: false,
+                },
+                {
+                  id: "payments",
+                  mobileLabel: "Payments",
+                  desktopLabel: "Payments & Payouts",
+                  icon: CreditCard,
+                  locked: false,
+                },
+                {
+                  id: "notifications",
+                  mobileLabel: "Billing",
+                  desktopLabel: "Notifications & Billing",
+                  icon: Settings2,
+                  locked: !coachIsPro,
+                },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              const isActive = coachTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setCoachTab(tab.id)}
+                  className={`relative w-full md:w-auto min-h-[68px] md:min-h-[44px] flex flex-col md:inline-flex md:flex-row items-center justify-center gap-1.5 px-3 py-3 md:px-4 md:py-2.5 rounded-2xl md:rounded-xl text-xs md:text-sm font-semibold transition-all border md:whitespace-nowrap ${
+                    isActive
+                      ? "bg-brand-600 text-white border-brand-600 shadow-sm"
+                      : "bg-white text-slate-800 md:text-slate-700 border-slate-200 hover:border-brand-300 shadow-[0_1px_2px_rgba(15,23,42,0.04)] md:shadow-none"
+                  }`}
+                >
+                  <Icon className="w-5 h-5 md:w-4 md:h-4 shrink-0" />
+                  <span className="md:hidden leading-tight text-center">
+                    {tab.mobileLabel}
+                  </span>
+                  <span className="hidden md:inline">{tab.desktopLabel}</span>
+                  {tab.locked && (
+                    <Lock
+                      className="w-3 h-3 opacity-60 absolute top-2 right-2 md:static md:w-3.5 md:h-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
 
           {/* Compact Coach Utility Bar (Admin Switcher + Tier Badge + Copy Profile Link + Install) */}

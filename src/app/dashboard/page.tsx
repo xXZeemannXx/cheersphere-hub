@@ -1620,9 +1620,34 @@ export default function CoachDashboardPage() {
               : "Coach Hub"}
           </p>
           <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-0.5">
-            {effectiveViewMode === "admin"
-              ? "CheerSphere Admin Hub"
-              : `${activeCoach.name}'s Coach Hub`}
+            {effectiveViewMode === "admin" ? (
+              "CheerSphere Admin Hub"
+            ) : isAdmin ? (
+              <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1 max-w-full">
+                <span className="relative inline-flex items-center max-w-full align-baseline rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-brand-300 px-2.5 py-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:ring-2 focus-within:ring-brand-500">
+                  <span className="truncate">{activeCoach.name}</span>
+                  <ChevronDown
+                    className="w-5 h-5 text-slate-500 ml-1 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <select
+                    aria-label="Select coach dashboard to view"
+                    value={selectedCoachId}
+                    onChange={(e) => setSelectedCoachId(e.target.value)}
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer text-base font-normal"
+                  >
+                    {coaches.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} ({c.city}, {c.state})
+                      </option>
+                    ))}
+                  </select>
+                </span>
+                <span className="shrink-0">&apos;s Coach Hub</span>
+              </span>
+            ) : (
+              `${activeCoach.name}'s Coach Hub`
+            )}
           </h1>
           {effectiveViewMode === "admin" && (
             <p className="text-sm text-slate-600 mt-1">
@@ -2119,33 +2144,17 @@ export default function CoachDashboardPage() {
             })}
           </div>
 
-          {/* Compact Coach Utility Bar (Admin Switcher + Tier Badge + Copy Profile Link + Install) */}
+          {/* Compact Coach Utility Bar (Identity + Tier Badge + Copy Profile Link + Install) */}
           <div className="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0">
-              {isAdmin ? (
-                <>
-                  <span className="shrink-0 font-medium">Coach:</span>
-                  <select
-                    aria-label="Select coach to view"
-                    value={selectedCoachId}
-                    onChange={(e) => setSelectedCoachId(e.target.value)}
-                    className="w-full sm:w-auto max-w-full min-w-0 box-border px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500"
-                  >
-                    {coaches.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} ({c.city}, {c.state})
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : (
-                <>
-                  Signed in as{" "}
-                  <span className="font-bold text-slate-900">
-                    {activeCoach.name}
-                  </span>
-                </>
-              )}
+              <span>
+                {isAdmin && activeCoach.id !== linkedCoachId
+                  ? "Viewing"
+                  : "Signed in as"}{" "}
+                <span className="font-bold text-slate-900">
+                  {activeCoach.name}
+                </span>
+              </span>
               <span
                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
                   coachIsPro

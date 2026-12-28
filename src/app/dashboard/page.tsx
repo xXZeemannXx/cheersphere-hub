@@ -1611,7 +1611,7 @@ export default function CoachDashboardPage() {
     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       {/* Header + Admin / Coach View Switcher */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 mb-5">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
             {effectiveViewMode === "admin"
               ? linkedCoachId
@@ -1619,15 +1619,15 @@ export default function CoachDashboardPage() {
                 : "Owner / Admin Operations"
               : "Coach Hub"}
           </p>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-0.5">
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 mt-0.5 min-w-0">
             {effectiveViewMode === "admin" ? (
               "CheerSphere Admin Hub"
             ) : isAdmin ? (
-              <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1 max-w-full">
-                <span className="relative inline-flex items-center max-w-full align-baseline rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-brand-300 px-2.5 py-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:ring-2 focus-within:ring-brand-500">
-                  <span className="truncate">{activeCoach.name}</span>
+              <span className="flex flex-nowrap items-center gap-1 min-w-0 max-w-full">
+                <span className="relative inline-flex items-center min-w-0 shrink rounded-xl bg-white hover:bg-slate-50 border border-slate-200/90 hover:border-brand-300 pl-2.5 pr-1.5 py-0.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors focus-within:ring-2 focus-within:ring-brand-500">
+                  <span className="truncate min-w-0">{activeCoach.name}</span>
                   <ChevronDown
-                    className="w-5 h-5 text-slate-500 ml-1 shrink-0"
+                    className="w-4 h-4 sm:w-5 sm:h-5 text-slate-500 ml-0.5 shrink-0"
                     aria-hidden="true"
                   />
                   <select
@@ -1643,7 +1643,7 @@ export default function CoachDashboardPage() {
                     ))}
                   </select>
                 </span>
-                <span className="shrink-0">&apos;s Coach Hub</span>
+                <span className="shrink-0 whitespace-nowrap">&apos;s Coach Hub</span>
               </span>
             ) : (
               `${activeCoach.name}'s Coach Hub`

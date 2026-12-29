@@ -1,11 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Clock, MapPin, Star, Sparkles } from "lucide-react";
-import {
-  formatPrice,
-  getCoachById,
-  getLocationById,
-  getLowestPriceCents,
-} from "@/lib/data";
+import { getCoachById, getLocationById } from "@/lib/data";
+import { formatServiceStartingPrice, getServicePriceRange } from "@/lib/pricing";
 import { Service } from "@/lib/types";
 import { CoachAvatar } from "./CoachAvatar";
 
@@ -14,7 +10,8 @@ export function ServiceCard({ service }: { service: Service }) {
   const locations = service.locationIds
     .map((id) => getLocationById(id))
     .filter(Boolean);
-  const lowestPrice = getLowestPriceCents(service);
+  const priceRange = getServicePriceRange(service);
+  const startingPriceLabel = formatServiceStartingPrice(service);
   const durations = service.options.map((o) => `${o.durationMinutes} min`);
 
   return (
@@ -90,10 +87,10 @@ export function ServiceCard({ service }: { service: Service }) {
       <div className="px-6 py-4 bg-slate-50/90 border-t border-slate-100 flex items-center justify-between gap-4">
         <div>
           <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 block">
-            {service.options.length > 1 ? "Starting at" : "Session price"}
+            {priceRange?.hasMultiplePrices ? "Starting at" : "Session price"}
           </span>
           <span className="font-display font-extrabold text-xl text-slate-900">
-            {formatPrice(lowestPrice)}
+            {startingPriceLabel}
           </span>
         </div>
         <Link

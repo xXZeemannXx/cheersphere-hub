@@ -24,8 +24,12 @@ import {
   SKILL_CATEGORIES,
   getCoachById,
   getLocationById,
-  getLowestPriceCents,
 } from "@/lib/data";
+import {
+  formatCoachStartingPrice,
+  formatServiceStartingPrice,
+  getLowestPriceCents,
+} from "@/lib/pricing";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { getAvailableSlots } from "@/lib/availability";
 import type {
@@ -819,8 +823,8 @@ export function BrowseCatalog({
             onChange={(e) => setCoachId(e.target.value)}
             className="w-full py-2.5 px-3.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white cursor-pointer"
           >
-            <option value="">All Native Coaches (3)</option>
-            {COACHES.map((c) => (
+            <option value="">All Native Coaches ({liveCoaches.length})</option>
+            {liveCoaches.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
@@ -887,10 +891,11 @@ export function BrowseCatalog({
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">
-              {coachGroups.map(({ coach, services: coachSvcs, lowestPrice }) => {
+              {coachGroups.map(({ coach, services: coachSvcs }) => {
                 const dist = getServiceNearestMiles(
                   coachSvcs.flatMap((s) => s.locationIds)
                 );
+                const coachFromLabel = formatCoachStartingPrice(coachSvcs);
                 return (
                   <div
                     key={coach.id}
@@ -909,7 +914,7 @@ export function BrowseCatalog({
                           <p className="text-[11px] text-slate-500 truncate mt-0.5">
                             {coach.city}, {coach.state}
                             {dist !== null ? ` · ${formatDistance(dist)}` : ""}
-                            {` · from $${Math.round(lowestPrice / 100)}`}
+                            {coachFromLabel ? ` · ${coachFromLabel.toLowerCase()}` : ""}
                           </p>
                         </div>
                       </Link>
@@ -952,7 +957,7 @@ export function BrowseCatalog({
                             {svc.title}
                           </span>
                           <span className="text-brand-700 font-bold">
-                            ${Math.round(getLowestPriceCents(svc) / 100)}
+                            {formatServiceStartingPrice(svc)}
                           </span>
                         </Link>
                       ))}

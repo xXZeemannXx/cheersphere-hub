@@ -25,11 +25,15 @@ import {
   LOCATIONS,
   SERVICES,
   SKILL_CATEGORIES,
-  formatPrice,
   getCoachById,
-  getServiceById,
+  resolveServiceAliasId,
 } from "@/lib/data";
-import { Coach, GymLocation, Service } from "@/lib/types";
+import {
+  formatPrice,
+  formatServiceStartingPrice,
+  getDefaultOptionForService,
+} from "@/lib/pricing";
+import { Coach, GymLocation, Service, ServiceOption } from "@/lib/types";
 import { AvailableSlot } from "@/lib/availability";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { CoachAvatar } from "./CoachAvatar";
@@ -56,20 +60,43 @@ interface UpcomingDate {
   openCount: number;
 }
 
-export function BookingWizard() {
+export interface BookingWizardProps {
+  initialCoaches?: Coach[];
+  initialLocations?: GymLocation[];
+  initialServices?: Service[];
+}
+
+export function BookingWizard({
+  initialCoaches,
+  initialLocations,
+  initialServices,
+}: BookingWizardProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
+  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(
+    initialCoaches && initialCoaches.length > 0 ? initialCoaches : COACHES
+  );
+  const [liveLocations, setLiveLocations] = useState<GymLocation[]>(
+    initialLocations && initialLocations.length > 0
+      ? initialLocations
+      : LOCATIONS
+  );
+  const [liveServices, setLiveServices] = useState<Service[]>(
+    initialServices && initialServices.length > 0 ? initialServices : SERVICES
+  );
+
   const initialServiceId = useMemo(() => {
     const svcParam = searchParams.get("service");
-    if (svcParam && getServiceById(svcParam)) return svcParam;
-    const coachParam = searchParams.get("coach");
-    if (coachParam) {
-      const firstForCoach = SERVICES.find((s) => s.coachId === coachParam);
-      if (firstForCoach) return firstForCoach.id;
-    }
-    return SERVICES[0].id;
-  }, [searchParams]);
+    if (!svcParam) return "";
+    const resolved = resolveServiceAliasId(svcParam);
+    const seedPool =
+      initialServices && initialServices.length > 0 ? initialServices : SERVICES;
+    const match = seedPool.find(
+      (s) => s.id === resolved || s.slug === resolved
+    );
+    return match ? match.id : "";
+  }, [searchParams, initialServices]);
 
   const eventIdParam = searchParams.get("event") || "";
   const [step, setStep] = useState<1 | 2 | 3>(
@@ -86,10 +113,6 @@ export function BookingWizard() {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }
-
-  const [liveCoaches, setLiveCoaches] = useState<Coach[]>(COACHES);
-  const [liveLocations, setLiveLocations] = useState<GymLocation[]>(LOCATIONS);
-  const [liveServices, setLiveServices] = useState<Service[]>(SERVICES);
   const [eventExcludedCategories, setEventExcludedCategories] = useState<
     string[]
   >([]);
@@ -177,29 +200,24 @@ export function BookingWizard() {
         const allLoaded = [...customEventServices, ...baseServices];
         setLiveServices(allLoaded);
 
-        // Resolve deep-linked ?service= or ?coach= against live catalog (never silently substitute another coach's lesson!)
+        // Resolve deep-linked ?service= against live catalog (never auto-select or substitute a different coach's lesson!)
         const reqService = searchParams.get("service");
         const reqOption = searchParams.get("option");
-        const reqCoach = searchParams.get("coach");
         if (reqService) {
+          const resolvedReq = resolveServiceAliasId(reqService);
           const matchedSvc = allLoaded.find(
-            (s) => s.id === reqService || s.slug === reqService
+            (s) => s.id === resolvedReq || s.slug === resolvedReq
           );
           if (matchedSvc) {
             setServiceId(matchedSvc.id);
             const matchedOpt = reqOption
               ? matchedSvc.options.find((o) => o.id === reqOption)
               : null;
-            setOptionId(matchedOpt?.id || matchedSvc.options[0]?.id || "");
+            const defaultOpt = getDefaultOptionForService(matchedSvc);
+            setOptionId(matchedOpt?.id || defaultOpt?.id || "");
             if (!searchParams.get("location") && matchedSvc.locationIds[0]) {
               setLocationId(matchedSvc.locationIds[0]);
             }
-          }
-        } else if (reqCoach) {
-          const coachSvc = allLoaded.find((s) => s.coachId === reqCoach);
-          if (coachSvc) {
-            setServiceId(coachSvc.id);
-            setOptionId(coachSvc.options[0]?.id || "");
           }
         }
       })
@@ -341,23 +359,22 @@ export function BookingWizard() {
   }, [matchingLocationsForSkill, categoryFilter, liveServices, liveCoaches]);
 
   const [serviceId, setServiceId] = useState(initialServiceId);
-  const service = useMemo(
-    () =>
-      liveServices.find((s) => s.id === serviceId || s.slug === serviceId) ||
-      getServiceById(serviceId) ||
-      liveServices[0] ||
-      SERVICES[0],
-    [serviceId, liveServices]
-  );
-  const coach = useMemo(
-    () =>
-      liveCoaches.find((c) => c.id === service.coachId) ||
-      getCoachById(service.coachId) ||
-      COACHES[0],
-    [service, liveCoaches]
-  );
+  const service = useMemo<Service | null>(() => {
+    if (!serviceId) return null;
+    const resolvedId = resolveServiceAliasId(serviceId);
+    return (
+      liveServices.find(
+        (s) => s.id === resolvedId || s.slug === resolvedId
+      ) ?? null
+    );
+  }, [serviceId, liveServices]);
+  const coach = useMemo<Coach | null>(() => {
+    if (!service) return null;
+    return liveCoaches.find((c) => c.id === service.coachId) ?? null;
+  }, [service, liveCoaches]);
 
   const availableLocationIds = useMemo(() => {
+    if (!service || !coach) return [];
     const ids = new Set<string>(service.locationIds);
     for (const id of coach.locationIds || []) ids.add(id);
     for (const rule of coach.schedule || []) ids.add(rule.locationId);
@@ -367,33 +384,45 @@ export function BookingWizard() {
   }, [service, coach, eventIdParam, searchParams]);
 
   const [optionId, setOptionId] = useState(() => {
+    if (!service) return "";
     const optParam = searchParams.get("option");
     if (optParam && service.options.some((o) => o.id === optParam)) {
       return optParam;
     }
-    return service.options[0].id;
+    return getDefaultOptionForService(service)?.id || "";
   });
 
   const [locationId, setLocationId] = useState(() => {
     const locParam = searchParams.get("location");
+    if (!service) return locParam || "";
     if (locParam && (eventIdParam || service.locationIds.includes(locParam))) {
       return locParam;
     }
-    return service.locationIds[0];
+    return service.locationIds[0] || "";
   });
 
   useEffect(() => {
+    if (!service) return;
     if (!service.options.some((o) => o.id === optionId)) {
-      setOptionId(service.options[0].id);
+      setOptionId(getDefaultOptionForService(service)?.id || "");
     }
-    if (!availableLocationIds.includes(locationId)) {
-      setLocationId(availableLocationIds[0] || service.locationIds[0]);
+    if (availableLocationIds.length > 0 && !availableLocationIds.includes(locationId)) {
+      setLocationId(availableLocationIds[0] || service.locationIds[0] || "");
     }
   }, [service, optionId, locationId, availableLocationIds]);
 
-  const selectedOption =
-    service.options.find((o) => o.id === optionId) || service.options[0];
-  const selectedLocation = liveLocations.find((l) => l.id === locationId);
+  const selectedOption = useMemo<ServiceOption | null>(() => {
+    if (!service) return null;
+    return (
+      service.options.find((o) => o.id === optionId) ||
+      getDefaultOptionForService(service) ||
+      null
+    );
+  }, [service, optionId]);
+  const selectedLocation =
+    service && locationId
+      ? liveLocations.find((l) => l.id === locationId)
+      : undefined;
 
   const [upcomingDates, setUpcomingDates] = useState<UpcomingDate[]>([]);
   const [selectedDate, setSelectedDate] = useState<string>(
@@ -445,15 +474,25 @@ export function BookingWizard() {
   const [availRetryTick, setAvailRetryTick] = useState(0);
 
   useEffect(() => {
+    if (!service || !coach || !selectedOption || !locationId) {
+      setUpcomingDates([]);
+      setSlots([]);
+      setSelectedSlot(null);
+      setAvailabilityError(null);
+      setLoadingSlots(false);
+      return;
+    }
+    const activeCoachId = coach.id;
+    const activeDuration = selectedOption.durationMinutes;
     let cancelled = false;
     async function load() {
       setLoadingSlots(true);
       setAvailabilityError(null);
       try {
         const params = new URLSearchParams({
-          coachId: coach.id,
+          coachId: activeCoachId,
           locationId,
-          duration: String(selectedOption.durationMinutes),
+          duration: String(activeDuration),
         });
         if (selectedDate) params.set("date", selectedDate);
         if (eventIdParam) params.set("eventId", eventIdParam);
@@ -492,31 +531,42 @@ export function BookingWizard() {
       cancelled = true;
     };
   }, [
-    coach.id,
+    service,
+    coach,
     locationId,
-    selectedOption.durationMinutes,
+    selectedOption,
     selectedDate,
     eventIdParam,
     availRetryTick,
+    searchParams,
   ]);
 
   const isMinor = athleteAge.trim() === "" ? true : Number(athleteAge) < 18;
-  const balanceDueCents = selectedOption.priceCents;
+  const balanceDueCents = selectedOption?.priceCents ?? 0;
   const coachAcceptsOnline = Boolean(
-    coach.onlineCheckoutEnabled ||
-      (coach.stripe_account_id && coach.stripe_charges_enabled)
+    coach &&
+      (coach.onlineCheckoutEnabled ||
+        (coach.stripe_account_id && coach.stripe_charges_enabled))
   );
   const willPayOnline = coachAcceptsOnline && paymentChoice === "online";
-  const selectedPaymentCopy = getSelectedPaymentCopy({
-    coachName: coach.name,
-    paymentMethods: coach.paymentMethods,
-    onlineEnabled: coachAcceptsOnline,
-    choice: paymentChoice,
-  });
+  const selectedPaymentCopy = coach
+    ? getSelectedPaymentCopy({
+        coachName: coach.name,
+        paymentMethods: coach.paymentMethods,
+        onlineEnabled: coachAcceptsOnline,
+        choice: paymentChoice,
+      })
+    : null;
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!service || !coach || !selectedOption) {
+      setErrorMsg("Please select a lesson first.");
+      goToStep(1);
+      return;
+    }
 
     if (!selectedDate || !selectedSlot) {
       setErrorMsg("Please select a date and time slot first.");
@@ -646,7 +696,10 @@ export function BookingWizard() {
                   key={item.num}
                   type="button"
                   onClick={() => {
-                    if (item.num < step || (item.num === 2 && serviceId)) {
+                    if (
+                      item.num < step ||
+                      (item.num === 2 && service && coach && selectedOption)
+                    ) {
                       goToStep(item.num);
                     }
                   }}
@@ -741,6 +794,11 @@ export function BookingWizard() {
                         onClick={() => {
                           setCategoryFilter(cat.name);
                           setLocationFilterId("All");
+                          setServiceId("");
+                          setOptionId("");
+                          setLocationId("");
+                          setSelectedDate("");
+                          setSelectedSlot(null);
                           setDiscoveryStage("location");
                         }}
                         className="text-left p-4 rounded-2xl border-2 border-slate-200 hover:border-brand-500 hover:bg-brand-50/40 transition-all group flex items-center justify-between gap-3"
@@ -770,6 +828,12 @@ export function BookingWizard() {
                     type="button"
                     onClick={() => {
                       setCategoryFilter("All");
+                      setLocationFilterId("All");
+                      setServiceId("");
+                      setOptionId("");
+                      setLocationId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
                       setDiscoveryStage("location");
                     }}
                     className="text-xs font-semibold text-brand-600 hover:underline"
@@ -801,6 +865,10 @@ export function BookingWizard() {
                     type="button"
                     onClick={() => {
                       setMapSelectedLocId("");
+                      setServiceId("");
+                      setOptionId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
                       setDiscoveryStage("skill");
                     }}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-brand-600 shrink-0"
@@ -896,6 +964,11 @@ export function BookingWizard() {
                         type="button"
                         onClick={() => {
                           setLocationFilterId("All");
+                          setLocationId("");
+                          setServiceId("");
+                          setOptionId("");
+                          setSelectedDate("");
+                          setSelectedSlot(null);
                           setDiscoveryStage("lessons");
                         }}
                         className="text-left p-3.5 rounded-2xl border-2 border-brand-200 bg-brand-50/40 hover:border-brand-500 transition-all group flex items-center justify-between gap-3"
@@ -934,22 +1007,10 @@ export function BookingWizard() {
                           onClick={() => {
                             setLocationFilterId(loc.id);
                             setLocationId(loc.id);
-                            const match = liveServices.find((s) => {
-                              if (
-                                categoryFilter !== "All" &&
-                                s.category !== categoryFilter
-                              ) {
-                                return false;
-                              }
-                              const sCoach = liveCoaches.find(
-                                (c) => c.id === s.coachId
-                              );
-                              return (
-                                s.locationIds.includes(loc.id) ||
-                                (sCoach?.locationIds || []).includes(loc.id)
-                              );
-                            });
-                            if (match) setServiceId(match.id);
+                            setServiceId("");
+                            setOptionId("");
+                            setSelectedDate("");
+                            setSelectedSlot(null);
                             setDiscoveryStage("lessons");
                           }}
                           className={`text-left p-3.5 rounded-2xl border-2 transition-all group flex items-center justify-between gap-3 ${
@@ -1005,6 +1066,10 @@ export function BookingWizard() {
                     type="button"
                     onClick={() => {
                       setCoachFilterId("");
+                      setServiceId("");
+                      setOptionId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
                       setDiscoveryStage("skill");
                     }}
                     className="text-xs font-semibold text-brand-600 hover:underline"
@@ -1014,7 +1079,13 @@ export function BookingWizard() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setDiscoveryStage("skill")}
+                    onClick={() => {
+                      setServiceId("");
+                      setOptionId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
+                      setDiscoveryStage("skill");
+                    }}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
@@ -1028,7 +1099,13 @@ export function BookingWizard() {
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setDiscoveryStage("skill")}
+                    onClick={() => {
+                      setServiceId("");
+                      setOptionId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
+                      setDiscoveryStage("skill");
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-800 hover:bg-brand-100"
                   >
                     Skill: {categoryFilter === "All" ? "Any" : categoryFilter}
@@ -1036,7 +1113,13 @@ export function BookingWizard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setDiscoveryStage("location")}
+                    onClick={() => {
+                      setServiceId("");
+                      setOptionId("");
+                      setSelectedDate("");
+                      setSelectedSlot(null);
+                      setDiscoveryStage("location");
+                    }}
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 border border-brand-200 text-xs font-semibold text-brand-800 hover:bg-brand-100"
                   >
                     Gym:{" "}
@@ -1079,13 +1162,28 @@ export function BookingWizard() {
                       const sCoach =
                         liveCoaches.find((c) => c.id === s.coachId) ||
                         getCoachById(s.coachId);
-                      const selected = s.id === service.id;
+                      const selected = Boolean(service && s.id === service.id);
                       return (
                         <button
                           key={s.id}
                           type="button"
                           onClick={() => {
                             setServiceId(s.id);
+                            setOptionId(getDefaultOptionForService(s)?.id || "");
+                            const nextLocValid =
+                              locationFilterId !== "All" &&
+                              (s.locationIds.includes(locationFilterId) ||
+                                (sCoach?.locationIds || []).includes(
+                                  locationFilterId
+                                ) ||
+                                (sCoach?.schedule || []).some(
+                                  (r) => r.locationId === locationFilterId
+                                ));
+                            setLocationId(
+                              nextLocValid
+                                ? locationFilterId
+                                : s.locationIds[0] || ""
+                            );
                             setSelectedDate("");
                             setSelectedSlot(null);
                           }}
@@ -1101,7 +1199,7 @@ export function BookingWizard() {
                               {s.subcategory ? ` · ${s.subcategory}` : ""}
                             </span>
                             <span className="font-display font-extrabold text-sm text-slate-900 shrink-0">
-                              {formatPrice(s.options[0].priceCents)}+
+                              {formatServiceStartingPrice(s)}
                             </span>
                           </div>
                           <p className="font-display font-bold text-base text-slate-900 mt-1">
@@ -1131,89 +1229,94 @@ export function BookingWizard() {
               )}
             </div>
 
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 mb-3">
-                Training Facility
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {availableLocationIds.map((locId) => {
-                  const loc = liveLocations.find((l) => l.id === locId);
-                  if (!loc) return null;
-                  const active = loc.id === locationId;
-                  return (
-                    <button
-                      key={loc.id}
-                      type="button"
-                      onClick={() => {
-                        setLocationId(loc.id);
-                        setSelectedDate("");
-                        setSelectedSlot(null);
-                      }}
-                      className={`text-left p-4 rounded-xl border-2 transition-all ${
-                        active
-                          ? "border-brand-600 bg-brand-50/50"
-                          : "border-slate-200 hover:border-brand-300"
-                      }`}
-                    >
-                      <p className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
-                        <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
-                        {loc.name}
-                      </p>
-                      <p className="text-xs text-slate-500 mt-1 pl-5">
-                        {loc.address}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {service && coach && selectedOption && (
+              <>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 mb-3">
+                    Training Facility
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {availableLocationIds.map((locId) => {
+                      const loc = liveLocations.find((l) => l.id === locId);
+                      if (!loc) return null;
+                      const active = loc.id === locationId;
+                      return (
+                        <button
+                          key={loc.id}
+                          type="button"
+                          onClick={() => {
+                            setLocationId(loc.id);
+                            setSelectedDate("");
+                            setSelectedSlot(null);
+                          }}
+                          className={`text-left p-4 rounded-xl border-2 transition-all ${
+                            active
+                              ? "border-brand-600 bg-brand-50/50"
+                              : "border-slate-200 hover:border-brand-300"
+                          }`}
+                        >
+                          <p className="font-semibold text-sm text-slate-900 flex items-center gap-1.5">
+                            <MapPin className="w-4 h-4 text-brand-600 shrink-0" />
+                            {loc.name}
+                          </p>
+                          <p className="text-xs text-slate-500 mt-1 pl-5">
+                            {loc.address}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 mb-3">
-                Session Length &amp; Coach Rate
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {service.options.map((opt) => {
-                  const active = opt.id === selectedOption.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => {
-                        setOptionId(opt.id);
-                        setSelectedSlot(null);
-                      }}
-                      className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
-                        active
-                          ? "border-brand-600 bg-brand-50/50"
-                          : "border-slate-200 hover:border-brand-300"
-                      }`}
-                    >
-                      <div className="text-left">
-                        <p className="font-semibold text-sm text-slate-900">
-                          {opt.label}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {opt.durationMinutes} min ·{" "}
-                          {coachAcceptsOnline
-                            ? "Pay online or in person"
-                            : "Pay coach directly"}
-                        </p>
-                      </div>
-                      <span className="font-display font-extrabold text-lg text-brand-700">
-                        {formatPrice(opt.priceCents)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900 mb-3">
+                    Session Length &amp; Coach Rate
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {service.options.map((opt) => {
+                      const active = opt.id === selectedOption.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setOptionId(opt.id);
+                            setSelectedSlot(null);
+                          }}
+                          className={`flex items-center justify-between p-4 rounded-xl border-2 transition-all ${
+                            active
+                              ? "border-brand-600 bg-brand-50/50"
+                              : "border-slate-200 hover:border-brand-300"
+                          }`}
+                        >
+                          <div className="text-left">
+                            <p className="font-semibold text-sm text-slate-900">
+                              {opt.label}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {opt.durationMinutes} min ·{" "}
+                              {coachAcceptsOnline
+                                ? "Pay online or in person"
+                                : "Pay coach directly"}
+                            </p>
+                          </div>
+                          <span className="font-display font-extrabold text-lg text-brand-700">
+                            {formatPrice(opt.priceCents)}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
 
             <div className="pt-2 flex justify-end">
               <button
                 type="button"
+                disabled={!service || !coach || !selectedOption}
                 onClick={() => goToStep(2)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm shadow-sm transition-transform active:scale-[0.98]"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold text-sm shadow-sm transition-transform active:scale-[0.98]"
               >
                 Choose Date &amp; Time
                 <ArrowRight className="w-4 h-4" />
@@ -1225,7 +1328,7 @@ export function BookingWizard() {
         )}
 
         {/* STEP 2: DATE & TIME */}
-        {step === 2 && (
+        {step === 2 && service && coach && selectedOption && (
           <div
             key="step-2"
             className={`bg-white rounded-2xl border border-slate-200/90 shadow-card p-6 sm:p-8 space-y-6 ${
@@ -1525,7 +1628,7 @@ export function BookingWizard() {
         )}
 
         {/* STEP 3: ATHLETE DETAILS & DIRECT-TO-COACH CONFIRMATION (NO ONLINE PAYMENT) */}
-        {step === 3 && (
+        {step === 3 && service && coach && selectedOption && selectedPaymentCopy && (
           <form
             id="booking-checkout-form"
             key="step-3"
@@ -1891,73 +1994,91 @@ export function BookingWizard() {
             Reservation Summary
           </h3>
 
-          <div className="flex items-start gap-3">
-            <CoachAvatar coach={coach} size="md" shape="rounded" />
-            <div>
-              <p className="font-display font-bold text-slate-900 leading-snug">
-                {service.title}
-              </p>
-              <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                <User className="w-3.5 h-3.5" />
-                with {coach.name}
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3 text-xs text-slate-600 pt-2 border-t border-slate-100">
-            <div className="flex items-start gap-2.5">
-              <MapPin className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-slate-900">
-                  {selectedLocation?.name}
-                </p>
-                <p className="text-slate-500">{selectedLocation?.address}</p>
+          {!service || !coach || !selectedOption || !selectedPaymentCopy ? (
+            <div className="py-4 text-center space-y-2">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+                <Calendar className="w-5 h-5" />
               </div>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <Clock className="w-4 h-4 text-brand-600 shrink-0" />
-              <span className="font-medium text-slate-800">
-                {selectedOption.durationMinutes} min private 1-on-1 session
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
-              <span className="font-medium text-slate-800">
-                {selectedDate && selectedSlot
-                  ? `${selectedDate} at ${selectedSlot.label} ET${
-                      repeatWeeks > 1 ? ` · Repeats weekly (${repeatWeeks} wks)` : ""
-                    }`
-                  : "Pick your date & time in Step 2"}
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-500">
-                {repeatWeeks > 1
-                  ? `Coach Rate (per lesson × ${repeatWeeks})`
-                  : "Coach Rate"}
+              <p className="font-display font-bold text-sm text-slate-900">
+                No lesson selected yet
               </p>
-              <p className="text-[11px] text-emerald-600 font-semibold">
-                {selectedPaymentCopy.rateSubtext}
+              <p className="text-xs text-slate-500 leading-relaxed max-w-[260px] mx-auto">
+                Choose a skill, gym, and lesson to see coach details and pricing
+                here.
               </p>
             </div>
-            <span className="font-display font-extrabold text-2xl text-slate-900">
-              {formatPrice(balanceDueCents)}
-            </span>
-          </div>
+          ) : (
+            <>
+              <div className="flex items-start gap-3">
+                <CoachAvatar coach={coach} size="md" shape="rounded" />
+                <div>
+                  <p className="font-display font-bold text-slate-900 leading-snug">
+                    {service.title}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
+                    <User className="w-3.5 h-3.5" />
+                    with {coach.name}
+                  </p>
+                </div>
+              </div>
 
-          <div className="rounded-xl bg-slate-50 p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
-            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>{selectedPaymentCopy.summaryMethodText}</span>
-          </div>
+              <div className="space-y-3 text-xs text-slate-600 pt-2 border-t border-slate-100">
+                <div className="flex items-start gap-2.5">
+                  <MapPin className="w-4 h-4 text-brand-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {selectedLocation?.name}
+                    </p>
+                    <p className="text-slate-500">{selectedLocation?.address}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Clock className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span className="font-medium text-slate-800">
+                    {selectedOption.durationMinutes} min private 1-on-1 session
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Calendar className="w-4 h-4 text-brand-600 shrink-0" />
+                  <span className="font-medium text-slate-800">
+                    {selectedDate && selectedSlot
+                      ? `${selectedDate} at ${selectedSlot.label} ET${
+                          repeatWeeks > 1 ? ` · Repeats weekly (${repeatWeeks} wks)` : ""
+                        }`
+                      : "Pick your date & time in Step 2"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
+                <div>
+                  <p className="text-xs text-slate-500">
+                    {repeatWeeks > 1
+                      ? `Coach Rate (per lesson × ${repeatWeeks})`
+                      : "Coach Rate"}
+                  </p>
+                  <p className="text-[11px] text-emerald-600 font-semibold">
+                    {selectedPaymentCopy.rateSubtext}
+                  </p>
+                </div>
+                <span className="font-display font-extrabold text-2xl text-slate-900">
+                  {formatPrice(balanceDueCents)}
+                </span>
+              </div>
+
+              <div className="rounded-xl bg-slate-50 p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{selectedPaymentCopy.summaryMethodText}</span>
+              </div>
+            </>
+          )}
         </div>
       </aside>
 
       {/* MOBILE STICKY BOTTOM ACTION BAR (sits cleanly above the persistent MobileBottomNav) */}
+      {service && coach && selectedOption && selectedPaymentCopy && (
       <div className="lg:hidden fixed bottom-[calc(54px+env(safe-area-inset-bottom))] md:bottom-0 pwa-above-nav inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] px-4 py-2.5">
         <div className="flex items-center justify-between gap-3 max-w-xl mx-auto">
           <div className="min-w-0">
@@ -2022,6 +2143,7 @@ export function BookingWizard() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

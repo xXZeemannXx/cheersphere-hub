@@ -11,19 +11,17 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import {
-  SERVICES,
-  SKILL_CATEGORIES,
-  formatPrice,
-  getLowestPriceCents,
-} from "@/lib/data";
+import { SKILL_CATEGORIES } from "@/lib/data";
+import { formatCategoryStartingPrice } from "@/lib/pricing";
+import { dbListAllServices } from "@/lib/supabaseDb";
 import { HeroSearch } from "@/components/HeroSearch";
 import { Reveal } from "@/components/Reveal";
 import { PAYMENT_POLICY } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const services = await dbListAllServices();
   const quickActions = [
     {
       label: "Find Classes",
@@ -152,11 +150,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             {SKILL_CATEGORIES.map((cat, idx) => {
-              const matching = SERVICES.filter((s) => s.category === cat.name);
-              const minPrice =
-                matching.length > 0
-                  ? Math.min(...matching.map((s) => getLowestPriceCents(s)))
-                  : null;
+              const fromLabel = formatCategoryStartingPrice(services, cat.name);
               const skillArtMap: Record<string, string> = {
                 Tumbling: "/skills/tumbling.png",
                 "Coed Stunting": "/skills/coed.png",
@@ -182,7 +176,7 @@ export default function HomePage() {
                     <div className="relative z-10">
                       <div className="flex items-center justify-between gap-1.5 mb-2 sm:mb-3">
                         <span className="text-[11px] sm:text-xs font-semibold text-brand-700 bg-brand-50 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full">
-                          {minPrice ? `From ${formatPrice(minPrice)}` : "Browse category"}
+                          {fromLabel ?? "Browse category"}
                         </span>
                       </div>
                       <h3 className="font-display font-bold text-sm sm:text-lg text-slate-900 group-hover:text-brand-700 transition-colors leading-snug">

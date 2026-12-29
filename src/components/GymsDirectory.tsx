@@ -12,13 +12,9 @@ import {
   ShieldAlert,
   X,
 } from "lucide-react";
-import {
-  LOCATIONS,
-  SERVICES,
-  getCoachById,
-  getLowestPriceCents,
-  formatPrice,
-} from "@/lib/data";
+import { COACHES, LOCATIONS, SERVICES } from "@/lib/data";
+import { formatServiceStartingPrice } from "@/lib/pricing";
+import { Coach, GymLocation, Service } from "@/lib/types";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import type { GymsPageItem, GymsPageResponse } from "@/lib/catalogQuery";
 import { CoachAvatar } from "./CoachAvatar";
@@ -30,6 +26,9 @@ interface GymsDirectoryProps {
   initialTab?: "gyms" | "clinics";
   initialQuery?: string;
   initialState?: string;
+  initialCoaches?: Coach[];
+  initialServices?: Service[];
+  initialLocations?: GymLocation[];
 }
 
 const RADIUS_OPTIONS = [0, 25, 50, 100];
@@ -39,7 +38,18 @@ export function GymsDirectory({
   initialTab = "gyms",
   initialQuery = "",
   initialState = "",
+  initialCoaches,
+  initialServices,
+  initialLocations,
 }: GymsDirectoryProps = {}) {
+  const liveCoaches =
+    initialCoaches && initialCoaches.length > 0 ? initialCoaches : COACHES;
+  const liveServices =
+    initialServices && initialServices.length > 0 ? initialServices : SERVICES;
+  const foundingPartnerLocations = LOCATIONS.map(
+    (fallbackLoc) =>
+      initialLocations?.find((l) => l.id === fallbackLoc.id) ?? fallbackLoc
+  );
   const isInitialMount = useRef(true);
   const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">(
     initialTab
@@ -159,7 +169,7 @@ export function GymsDirectory({
   // Filter static founding partner gyms to match current search / state / radius
   const matchingStaticGyms =
     directoryTab === "gyms"
-      ? LOCATIONS.filter((loc) => {
+      ? foundingPartnerLocations.filter((loc) => {
           if (stateFilter && loc.state.toUpperCase() !== stateFilter) {
             return false;
           }
@@ -436,10 +446,12 @@ export function GymsDirectory({
       {/* Founding Partner Gyms (only shown on Cheer Gyms & Rentals tab when matching filters) */}
       {!loading &&
         matchingStaticGyms.map((loc, idx) => {
-        const coaches = loc.coachIds
-          .map((id) => getCoachById(id))
-          .filter(Boolean);
-        const locServices = SERVICES.filter((s) =>
+        const coaches = liveCoaches.filter(
+          (c) =>
+            loc.coachIds.includes(c.id) ||
+            (Array.isArray(c.locationIds) && c.locationIds.includes(loc.id))
+        );
+        const locServices = liveServices.filter((s) =>
           s.locationIds.includes(loc.id)
         );
 
@@ -541,11 +553,11 @@ export function GymsDirectory({
                 <div className="mt-4 pt-4 border-t border-slate-100">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {locServices.map((s) => {
-                      const coach = getCoachById(s.coachId);
+                      const coach = liveCoaches.find((c) => c.id === s.coachId);
                       return (
                         <Link
                           key={s.id}
-                          href={`/book?service=${s.id}&location=${loc.id}`}
+                          href={`/book?service=${encodeURIComponent(s.id)}&location=${encodeURIComponent(loc.id)}`}
                           className="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl bg-slate-50 hover:bg-brand-50/70 border border-slate-200/80 hover:border-brand-300 transition-colors"
                         >
                           <div className="min-w-0">
@@ -557,7 +569,7 @@ export function GymsDirectory({
                             </p>
                           </div>
                           <span className="font-display font-extrabold text-xs sm:text-sm text-brand-700 shrink-0">
-                            {formatPrice(getLowestPriceCents(s))}+
+                            {formatServiceStartingPrice(s)}
                           </span>
                         </Link>
                       );

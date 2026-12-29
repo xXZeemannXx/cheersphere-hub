@@ -1,13 +1,28 @@
 import { Suspense } from "react";
 import { BookingWizard } from "@/components/BookingWizard";
 import { PAYMENT_POLICY } from "@/lib/policies";
+import {
+  dbListAllServices,
+  dbListCoaches,
+  dbListLocations,
+  toPublicCoach,
+} from "@/lib/supabaseDb";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Reserve a Private Cheer Lesson | CheerSphere",
   description: PAYMENT_POLICY.bookPageDescription,
 };
 
-export default function BookPage() {
+export default async function BookPage() {
+  const [rawCoaches, liveLocations, liveServices] = await Promise.all([
+    dbListCoaches(),
+    dbListLocations(),
+    dbListAllServices(),
+  ]);
+  const publicCoaches = rawCoaches.map(toPublicCoach);
+
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       <div className="mb-8">
@@ -26,7 +41,11 @@ export default function BookPage() {
           </div>
         }
       >
-        <BookingWizard />
+        <BookingWizard
+          initialCoaches={publicCoaches}
+          initialLocations={liveLocations}
+          initialServices={liveServices}
+        />
       </Suspense>
     </div>
   );

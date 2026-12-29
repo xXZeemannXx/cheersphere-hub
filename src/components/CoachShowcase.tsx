@@ -3,12 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Award, MapPin, RefreshCw, Star } from "lucide-react";
-import {
-  COACHES,
-  formatPrice,
-  getLowestPriceCents,
-  getServicesByCoach,
-} from "@/lib/data";
+import { COACHES, getServicesByCoach } from "@/lib/data";
+import { formatCoachStartingPrice } from "@/lib/pricing";
 import { CoachAvatar } from "./CoachAvatar";
 
 export function CoachShowcase() {
@@ -27,9 +23,7 @@ export function CoachShowcase() {
 
   const activeCoach = COACHES[activeIndex];
   const activeServices = getServicesByCoach(activeCoach.id);
-  const activeLowest = Math.min(
-    ...activeServices.map((s) => getLowestPriceCents(s))
-  );
+  const activeFromLabel = formatCoachStartingPrice(activeServices);
 
   return (
     <div>
@@ -103,7 +97,7 @@ export function CoachShowcase() {
           <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
             <div className="text-xs text-slate-500">
               <span className="font-bold text-slate-900 text-sm">
-                From {formatPrice(activeLowest)}
+                {activeFromLabel ?? "No lessons listed"}
               </span>{" "}
               · {activeServices.length} lessons
             </div>
@@ -146,9 +140,7 @@ export function CoachShowcase() {
       <div className="hidden lg:grid lg:grid-cols-3 lg:gap-6">
         {COACHES.map((coach, idx) => {
           const coachServices = getServicesByCoach(coach.id);
-          const lowest = Math.min(
-            ...coachServices.map((s) => getLowestPriceCents(s))
-          );
+          const coachFromLabel = formatCoachStartingPrice(coachServices);
           const isHighlighted = idx === activeIndex;
           return (
             <div
@@ -203,7 +195,7 @@ export function CoachShowcase() {
               <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
                 <div className="text-xs text-slate-500">
                   <span className="font-bold text-slate-900 text-sm">
-                    From {formatPrice(lowest)}
+                    {coachFromLabel ?? "No lessons listed"}
                   </span>{" "}
                   · {coachServices.length} lessons
                 </div>

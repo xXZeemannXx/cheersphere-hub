@@ -7,7 +7,8 @@ import {
   sortCoachesFounderFirst,
   updateLiveCoach,
 } from "./coachStore";
-import { getServicesByCoach } from "./data";
+import { getServicesByCoach, resolveServiceAliasId } from "./data";
+import { isStripeConfigured } from "./stripe";
 import {
   addLiveLocation,
   getLiveLocationById,
@@ -240,11 +241,47 @@ export async function dbListAllServices(): Promise<Service[]> {
   return coaches.flatMap((c) => getServicesForCoach(c));
 }
 
+export function toPublicCoach(coach: Coach): Coach {
+  const onlineCheckoutEnabled = Boolean(
+    isStripeConfigured() &&
+      coach.stripe_account_id &&
+      coach.stripe_charges_enabled
+  );
+  const {
+    externalCalendarIcsUrl: _omitIcs,
+    stripe_customer_id: _omitCust,
+    stripe_account_id: _omitAcct,
+    stripe_charges_enabled: _omitCharges,
+    stripe_payouts_enabled: _omitPayouts,
+    replyToEmail: _omitReplyTo,
+    notificationSettings: _omitNotif,
+    plan_tier: _omitTier,
+    pro_override: _omitOverride,
+    ...publicCoach
+  } = coach;
+  void _omitIcs;
+  void _omitCust;
+  void _omitAcct;
+  void _omitCharges;
+  void _omitPayouts;
+  void _omitReplyTo;
+  void _omitNotif;
+  void _omitTier;
+  void _omitOverride;
+  return { ...publicCoach, onlineCheckoutEnabled };
+}
+
 export async function dbGetServiceById(
   idOrSlug: string
 ): Promise<Service | undefined> {
   const all = await dbListAllServices();
-  return all.find((s) => s.id === idOrSlug || s.slug === idOrSlug);
+  const direct = all.find((s) => s.id === idOrSlug || s.slug === idOrSlug);
+  if (direct) return direct;
+  const aliased = resolveServiceAliasId(idOrSlug);
+  if (aliased !== idOrSlug) {
+    return all.find((s) => s.id === aliased || s.slug === aliased);
+  }
+  return undefined;
 }
 
 /**

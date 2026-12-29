@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { GymsDirectory } from "@/components/GymsDirectory";
 import { queryGymsPage } from "@/lib/catalogQuery";
+import {
+  dbListAllServices,
+  dbListCoaches,
+  dbListLocations,
+  toPublicCoach,
+} from "@/lib/supabaseDb";
 
 export const dynamic = "force-dynamic";
 
@@ -26,13 +32,20 @@ export default async function GymsPage({
   const state = sp.state || "";
   const page = Math.max(1, Number(sp.page) || 1);
 
-  const initialPageData = await queryGymsPage({
-    tab,
-    q,
-    state,
-    page,
-    pageSize: 24,
-  });
+  const [initialPageData, rawCoaches, liveServices, liveLocations] =
+    await Promise.all([
+      queryGymsPage({
+        tab,
+        q,
+        state,
+        page,
+        pageSize: 24,
+      }),
+      dbListCoaches(),
+      dbListAllServices(),
+      dbListLocations(),
+    ]);
+  const publicCoaches = rawCoaches.map(toPublicCoach);
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-10 py-5 sm:py-10">
@@ -70,6 +83,9 @@ export default async function GymsPage({
         initialTab={tab}
         initialQuery={q}
         initialState={state}
+        initialCoaches={publicCoaches}
+        initialServices={liveServices}
+        initialLocations={liveLocations}
       />
     </div>
   );

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { Award, ArrowRight, ExternalLink, MapPin, Star } from "lucide-react";
 import {
-  formatPrice,
-  getLowestPriceCents,
-} from "@/lib/data";
+  formatCoachStartingPrice,
+  formatServiceStartingPrice,
+} from "@/lib/pricing";
 import { PINNED_FOUNDER_COACH_ID } from "@/lib/coachStore";
 import {
   dbListCoaches,
@@ -60,10 +60,7 @@ export default async function CoachesPage() {
           const gyms = coach.locationIds
             .map((id) => allLocations.find((l) => l.id === id))
             .filter(Boolean);
-          const lowest =
-            services.length > 0
-              ? Math.min(...services.map((s) => getLowestPriceCents(s)))
-              : null;
+          const startingLabel = formatCoachStartingPrice(services);
           const isFounder = coach.id === PINNED_FOUNDER_COACH_ID;
           const hasExternalLink = Boolean(coach.externalBookingUrl?.trim());
           const firstName = coach.name.split(" ")[0];
@@ -112,7 +109,7 @@ export default async function CoachesPage() {
 
                   <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
                     <div className="text-xs font-extrabold text-slate-900">
-                      {lowest !== null ? `From ${formatPrice(lowest)}` : "No lessons listed"}
+                      {startingLabel ?? "No lessons listed"}
                       <span className="text-[10px] font-medium text-slate-500 ml-1">
                         · {coach.specialties.slice(0, 2).join(", ")}
                       </span>
@@ -227,14 +224,14 @@ export default async function CoachesPage() {
                         Private Lessons
                       </p>
                       <p className="font-display font-extrabold text-2xl text-slate-900 mt-0.5">
-                        {lowest !== null ? `From ${formatPrice(lowest)}` : "No lessons listed"}
+                        {startingLabel ?? "No lessons listed"}
                       </p>
                       <ul className="mt-2.5 space-y-1 text-xs text-slate-600">
                         {services.slice(0, 3).map((s) => (
                           <li key={s.id} className="flex justify-between gap-2">
                             <span className="truncate">{s.title}</span>
                             <span className="font-semibold text-slate-900 shrink-0">
-                              {formatPrice(getLowestPriceCents(s))}+
+                              {formatServiceStartingPrice(s)}
                             </span>
                           </li>
                         ))}

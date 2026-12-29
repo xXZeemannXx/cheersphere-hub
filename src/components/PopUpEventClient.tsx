@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Coach, PopUpEvent, PopUpTimeBlock, Service } from "@/lib/types";
 import { formatPrice } from "@/lib/data";
+import { formatServiceStartingPrice } from "@/lib/pricing";
 import {
   formatTime12h,
   getPopUpCoachWindowForDate,
@@ -726,9 +727,7 @@ export function PopUpEventClient({
                                   {svc.options
                                     .map((o) => `${o.durationMinutes}m`)
                                     .join("/")} ·{" "}
-                                  {formatPrice(
-                                    svc.options[0]?.priceCents || 8000
-                                  )}
+                                  {formatServiceStartingPrice(svc) || formatPrice(8000)}
                                 </button>
                               );
                             })}

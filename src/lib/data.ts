@@ -1,5 +1,6 @@
 import { Coach, GymLocation, Service, SkillCategory } from "./types";
 import { CANCELLATION_POLICY } from "./policies";
+export { formatPrice, getLowestPriceCents } from "./pricing";
 
 export const SKILL_SUBCATEGORIES: Record<SkillCategory, string[]> = {
   Tumbling: [
@@ -373,30 +374,29 @@ export const SERVICES: Service[] = [
     shortDescription:
       "Learn coed flying fundamentals, toss technique, and elite progressions for collegiate cheerleading.",
     description:
-      "1-on-1 coed stunting designed to build rock-solid fundamentals and prepare athletes for competitive all-star and collegiate cheerleading. We cover clean load-ins, toss-to-hands, extensions, libs, cupies, and twisting dismounts with progressive, safety-first spotting.",
+      "Learn coed flying fundamentals, toss technique, and elite progressions for collegiate cheerleading.",
     highlights: [
-      "Personalized skill plan based on current level",
-      "Toss timing, grip control & top-girl alignment",
-      "Optional video breakdown for college recruiting reels",
-      "Available at NJ Premier & Stingray Allstars NJ",
+      "Coed Stunting",
+      "Direct-to-coach payment (Venmo, Zelle, or Cash)",
+      "1-on-1 personalized drills and progression plan",
     ],
-    level: "Intermediate–Advanced",
-    ageRange: "Ages 10+",
+    level: "All Levels",
+    ageRange: "Ages 6–22",
     locationIds: ["nj-premier-allstars", "stingray-allstars-nj"],
     popular: true,
     options: [
       {
-        id: "zach-coed-60",
+        id: "coed-stunting-zach_opt1",
         durationMinutes: 60,
-        priceCents: 13000,
-        label: "60 min Private",
+        priceCents: 13500,
+        label: "60-Minute Private",
         popular: true,
       },
       {
-        id: "zach-coed-90",
+        id: "coed-stunting-zach_opt2",
         durationMinutes: 90,
         priceCents: 17000,
-        label: "90 min Extended",
+        label: "90-Minute Extended",
       },
     ],
   },
@@ -439,35 +439,28 @@ export const SERVICES: Service[] = [
     id: "coed-stunting-antonella",
     slug: "coed-stunting-antonella",
     coachId: "antonella-rinaldo",
-    title: "Coed Stunting (Bases & Flyers)",
+    title: "Coed Stunting (Bases)",
     category: "Coed Stunting",
     shortDescription:
-      "Private coed stunting tailored for bases and flyers developing skills for collegiate cheerleading.",
+      "Private coed stunting tailored for bases developing skills for collegiate cheerleading.",
     description:
-      "Hands-on coed stunting sessions designed for bases and flyers looking to refine footwork, explosive dip-and-drive mechanics, grip placement, and college-ready stunt sequences at NJ Premier Allstars.",
+      "Private coed stunting tailored for bases developing skills for collegiate cheerleading.",
     highlights: [
-      "Tailored for both coed bases and flyers",
-      "Explosive toss mechanics & stable lockout drills",
-      "Collegiate stunt sequence preparation",
-      "Hosted at NJ Premier Allstars in Morganville",
+      "Coed Stunting",
+      "Direct-to-coach payment (Venmo, Zelle, or Cash)",
+      "1-on-1 personalized drills and progression plan",
     ],
-    level: "Collegiate Prep",
-    ageRange: "Ages 11+",
+    level: "All Levels",
+    ageRange: "Ages 6–22",
     locationIds: ["nj-premier-allstars"],
     popular: true,
     options: [
       {
-        id: "antonella-coed-60",
+        id: "coed-stunting-antonella_opt1",
         durationMinutes: 60,
-        priceCents: 9000,
-        label: "60 min Private",
+        priceCents: 10000,
+        label: "60-Minute Private",
         popular: true,
-      },
-      {
-        id: "antonella-coed-90",
-        durationMinutes: 90,
-        priceCents: 13000,
-        label: "90 min Extended",
       },
     ],
   },
@@ -475,31 +468,92 @@ export const SERVICES: Service[] = [
     id: "flyer-flexibility-antonella",
     slug: "flyer-flexibility-antonella",
     coachId: "antonella-rinaldo",
-    title: "Flyer Flexibility & Body Positions",
+    title: "Flyer Training",
     category: "Flyer Training",
     shortDescription:
-      "Build sharp heel stretches, bows, scales, scorpions, and air-tight balance control.",
+      "Work on conditioning, training to build muscle, increasing body control, and stretching body positions.",
     description:
-      "Dedicated 60-minute flyer development focused on safe active flexibility, hip and shoulder mobility, crisp body positions, and wobble-free balance drills that elevate your entire stunt group.",
+      "Work on conditioning, training to build muscle, increasing body control, and stretching body positions.",
     highlights: [
-      "Heel stretch, bow & arrow, scale & scorpion drills",
-      "Active flexibility & hip-flexor strengthening",
-      "Stunt stand balance & core engagement cues",
-      "Take-home 10-minute daily stretch routine",
+      "Flyer Training",
+      "Direct-to-coach payment (Venmo, Zelle, or Cash)",
+      "1-on-1 personalized drills and progression plan",
     ],
     level: "All Levels",
-    ageRange: "Ages 7+",
+    ageRange: "Ages 6–22",
     locationIds: ["nj-premier-allstars"],
     options: [
       {
-        id: "antonella-flex-60",
-        durationMinutes: 60,
-        priceCents: 4000,
-        label: "60 min Private",
+        id: "flyer-flexibility-antonella_opt1",
+        durationMinutes: 30,
+        priceCents: 5000,
+        label: "30-Minute Private",
         popular: true,
       },
     ],
   },
+  {
+    id: "svc_theodore-barr_coed-stunting_6sju",
+    slug: "svc_theodore-barr_coed-stunting_6sju",
+    coachId: "theodore-barr",
+    title: "Coed Stunting",
+    category: "Coed Stunting",
+    shortDescription:
+      "1-on-1 coed stunting training (All Levels) with Theodore Barr.",
+    description:
+      "Customized coed stunting private lesson tailored to your athlete's current skill progression.",
+    highlights: [
+      "Coed Stunting",
+      "Direct-to-coach payment (Venmo, Zelle, or Cash)",
+      "1-on-1 personalized drills and progression plan",
+    ],
+    level: "All Levels",
+    ageRange: "Ages 6–22",
+    locationIds: ["world-cup-freehold", "nj-premier-allstars"],
+    popular: true,
+    options: [
+      {
+        id: "svc_theodore-barr_coed-stunting_6sju_opt1",
+        durationMinutes: 60,
+        priceCents: 13700,
+        label: "60-Minute Private",
+        popular: true,
+      },
+    ],
+  },
+  {
+    id: "strength-conditioning-theodore",
+    slug: "strength-conditioning-theodore",
+    coachId: "theodore-barr",
+    title: "Cheer Strength & Conditioning",
+    category: "Strength & College Prep",
+    shortDescription:
+      "Cheer-specific power, jump explosiveness, core stability, and injury-prevention programming.",
+    description:
+      "Athletic performance training engineered specifically for cheerleaders. Improve jump height, tumbling snap, overhead stunting stability, and durability across long competition seasons with a custom take-home plan.",
+    highlights: [
+      "Explosive jump & plyometric power work",
+      "Shoulder, ankle & core stability for stunting",
+      "Custom weekly workout plan included",
+      "Ideal for flyers, bases & tumblers",
+    ],
+    level: "All Levels",
+    ageRange: "Ages 10+",
+    locationIds: ["world-cup-freehold", "nj-premier-allstars"],
+    options: [
+      {
+        id: "theodore-strength-60",
+        durationMinutes: 60,
+        priceCents: 8000,
+        label: "60 min Session",
+        popular: true,
+      },
+    ],
+  },
+];
+
+// Preserved legacy service records for historical booking reference (do not delete)
+export const LEGACY_SERVICES: Service[] = [
   {
     id: "coed-flying-theodore",
     slug: "coed-flying-theodore",
@@ -536,40 +590,14 @@ export const SERVICES: Service[] = [
       },
     ],
   },
-  {
-    id: "strength-conditioning-theodore",
-    slug: "strength-conditioning-theodore",
-    coachId: "theodore-barr",
-    title: "Cheer Strength & Conditioning",
-    category: "Strength & College Prep",
-    shortDescription:
-      "Cheer-specific power, jump explosiveness, core stability, and injury-prevention programming.",
-    description:
-      "Athletic performance training engineered specifically for cheerleaders. Improve jump height, tumbling snap, overhead stunting stability, and durability across long competition seasons with a custom take-home plan.",
-    highlights: [
-      "Explosive jump & plyometric power work",
-      "Shoulder, ankle & core stability for stunting",
-      "Custom weekly workout plan included",
-      "Ideal for flyers, bases & tumblers",
-    ],
-    level: "All Levels",
-    ageRange: "Ages 10+",
-    locationIds: ["world-cup-freehold", "nj-premier-allstars"],
-    options: [
-      {
-        id: "theodore-strength-60",
-        durationMinutes: 60,
-        priceCents: 8000,
-        label: "60 min Session",
-        popular: true,
-      },
-    ],
-  },
 ];
 
-export function formatPrice(cents: number): string {
-  const dollars = cents / 100;
-  return Number.isInteger(dollars) ? `$${dollars}` : `$${dollars.toFixed(2)}`;
+export const LEGACY_SERVICE_ALIASES: Record<string, string> = {
+  "coed-flying-theodore": "svc_theodore-barr_coed-stunting_6sju",
+};
+
+export function resolveServiceAliasId(idOrSlug: string): string {
+  return LEGACY_SERVICE_ALIASES[idOrSlug] || idOrSlug;
 }
 
 export function getCoachById(id: string): Coach | undefined {
@@ -581,13 +609,15 @@ export function getLocationById(id: string): GymLocation | undefined {
 }
 
 export function getServiceById(id: string): Service | undefined {
-  return SERVICES.find((s) => s.id === id || s.slug === id);
+  const direct = SERVICES.find((s) => s.id === id || s.slug === id);
+  if (direct) return direct;
+  const aliased = resolveServiceAliasId(id);
+  if (aliased !== id) {
+    return SERVICES.find((s) => s.id === aliased || s.slug === aliased);
+  }
+  return undefined;
 }
 
 export function getServicesByCoach(coachId: string): Service[] {
   return SERVICES.filter((s) => s.coachId === coachId);
-}
-
-export function getLowestPriceCents(service: Service): number {
-  return Math.min(...service.options.map((o) => o.priceCents));
 }

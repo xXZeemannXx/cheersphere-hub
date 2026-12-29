@@ -9,6 +9,10 @@ import {
   OfferingType,
   SkillCategory,
 } from "./types";
+import {
+  isExpiredDatedListing,
+  isNonOfferingTitle,
+} from "./listingHygiene";
 
 const DATA_DIR =
   process.env.VERCEL || process.env.NETLIFY
@@ -207,7 +211,7 @@ const SEED_SOURCES: GymSource[] = [
     lat: 28.6078,
     lng: -81.1974,
     platform: "custom",
-    sourceUrl: "https://ucfknights.com/sports/cheer",
+    sourceUrl: "https://ucfknights.com/sports/cheer-dance",
     autoPublish: true,
     status: "active",
     lastSyncedAt: NOW_ISO,
@@ -239,7 +243,7 @@ const SEED_SOURCES: GymSource[] = [
     lat: 38.0329,
     lng: -84.5048,
     platform: "custom",
-    sourceUrl: "https://ukathletics.com/sports/cheer/",
+    sourceUrl: "https://ukathletics.com/cheerleading/",
     autoPublish: true,
     status: "active",
     lastSyncedAt: NOW_ISO,
@@ -819,7 +823,7 @@ const SEED_LISTINGS: ImportedListing[] = [
     priceLabel: "See Athletics Site",
     scheduleNote: "Official UCF Knights Cheerleading camps & prospect clinics",
     level: "Collegiate Prep",
-    externalUrl: "https://ucfknights.com/sports/cheer",
+    externalUrl: "https://ucfknights.com/sports/cheer-dance",
     lastSyncedAt: NOW_ISO,
     status: "published",
   },
@@ -857,7 +861,7 @@ const SEED_LISTINGS: ImportedListing[] = [
     priceLabel: "See Athletics Site",
     scheduleNote: "Official University of Kentucky Cheerleading recruitment clinics",
     level: "Collegiate Prep",
-    externalUrl: "https://ukathletics.com/sports/cheer/",
+    externalUrl: "https://ukathletics.com/cheerleading/",
     lastSyncedAt: NOW_ISO,
     status: "published",
   },
@@ -1907,6 +1911,12 @@ export async function scrapeLinktreeOrCollegeClinics(
     if (NOISE_LINK_REGEX.test(item.title) || NOISE_LINK_REGEX.test(item.url)) {
       continue;
     }
+    if (
+      isNonOfferingTitle(item.title, item.url) ||
+      isExpiredDatedListing(item.title, item.url)
+    ) {
+      continue;
+    }
     if (!CLINIC_KEYWORD_REGEX.test(item.title) && !CLINIC_KEYWORD_REGEX.test(item.url)) {
       continue;
     }
@@ -2094,7 +2104,7 @@ export async function scrapeIClassProLive(
             : undefined;
         const openingsText =
           typeof cls.openings === "number" && cls.openings > 0
-            ? `${cls.openings} spots open`
+            ? `${cls.openings} ${cls.openings === 1 ? "spot" : "spots"} open`
             : undefined;
         const offeringType: OfferingType = /clinic|camp|open\s*gym/i.test(
           cls.name

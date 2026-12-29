@@ -50,10 +50,18 @@ export function GymsDirectory({
     initialCoaches && initialCoaches.length > 0 ? initialCoaches : COACHES;
   const liveServices =
     initialServices && initialServices.length > 0 ? initialServices : SERVICES;
-  const foundingPartnerLocations = LOCATIONS.map(
-    (fallbackLoc) =>
-      initialLocations?.find((l) => l.id === fallbackLoc.id) ?? fallbackLoc
+  const extraLiveLocations = (initialLocations || []).filter(
+    (loc) =>
+      !LOCATIONS.some((fallbackLoc) => fallbackLoc.id === loc.id) &&
+      !loc.id.startsWith("popup_event_")
   );
+  const foundingPartnerLocations = [
+    ...LOCATIONS.map(
+      (fallbackLoc) =>
+        initialLocations?.find((l) => l.id === fallbackLoc.id) ?? fallbackLoc
+    ),
+    ...extraLiveLocations,
+  ];
   const isInitialMount = useRef(true);
   const [directoryTab, setDirectoryTab] = useState<"gyms" | "clinics">(
     initialTab
@@ -563,6 +571,7 @@ export function GymsDirectory({
                 </div>
 
                 {/* Quick Lesson Strip */}
+                {locServices.length > 0 && (
                 <div className="mt-4 pt-4 border-t border-slate-100">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {locServices.map((s) => {
@@ -589,6 +598,7 @@ export function GymsDirectory({
                     })}
                   </div>
                 </div>
+                )}
               </div>
             </section>
           </Reveal>

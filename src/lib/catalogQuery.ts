@@ -1,6 +1,14 @@
-import { dbListGymSources, dbListImportedListings } from "./supabaseDb";
+import {
+  dbListGymSources,
+  dbListImportedListings,
+  dbListLocations,
+} from "./supabaseDb";
 import { LOCATIONS } from "./data";
 import { getDistanceMiles } from "./geo";
+import {
+  isListingPubliclyValid,
+  normalizeSpotsLabel,
+} from "./listingHygiene";
 import {
   extractZip5,
   getCanonicalLocationId,
@@ -10,13 +18,14 @@ import {
   matchesSkillCategory,
   parseSearchQuery,
 } from "./locationSearch";
-import { GymSource, ImportedListing } from "./types";
+import { GymLocation, GymSource, ImportedListing } from "./types";
 
 const CACHE_TTL_MS = 60_000;
 
 interface CatalogSnapshot {
   fetchedAt: number;
   sources: GymSource[];
+  locations: GymLocation[];
   publishedListings: ImportedListing[];
   listingsBySourceId: Map<string, ImportedListing[]>;
 }
@@ -35,10 +44,18 @@ async function getCatalogSnapshot(): Promise<CatalogSnapshot> {
     return existing;
   }
 
-  const [sources, publishedListings] = await Promise.all([
+  const [sources, rawPublishedListings, locations] = await Promise.all([
     dbListGymSources(),
     dbListImportedListings(true),
+    dbListLocations(),
   ]);
+
+  const publishedListings = rawPublishedListings
+    .filter((item) => isListingPubliclyValid(item))
+    .map((item) => ({
+      ...item,
+      priceLabel: normalizeSpotsLabel(item.priceLabel),
+    }));
 
   const listingsBySourceId = new Map<string, ImportedListing[]>();
   for (const item of publishedListings) {
@@ -50,6 +67,7 @@ async function getCatalogSnapshot(): Promise<CatalogSnapshot> {
   const snapshot: CatalogSnapshot = {
     fetchedAt: Date.now(),
     sources,
+    locations,
     publishedListings,
     listingsBySourceId,
   };
@@ -155,9 +173,13 @@ export async function queryGymsPage(
     isCollegeOrClinicSource(s)
   );
 
-  // Collect all available states across public gyms + static partner gyms
+  // Collect all available states across public gyms + live partner/custom gyms
   const stateSet = new Set<string>();
-  for (const loc of LOCATIONS) {
+  const partnerLocations = [
+    ...LOCATIONS,
+    ...snapshot.locations.filter((l) => !LOCATIONS.some((s) => s.id === l.id)),
+  ];
+  for (const loc of partnerLocations) {
     if (loc.state) stateSet.add(normalizeState(loc.state));
   }
   for (const s of publicSources) {
@@ -227,7 +249,7 @@ export async function queryGymsPage(
     totalFiltered,
     totalPages,
     hasMore: startIdx + pageSize < totalFiltered,
-    gymsTotal: LOCATIONS.length + dynamicGyms.length,
+    gymsTotal: partnerLocations.length + dynamicGyms.length,
     clinicsTotal: dynamicClinics.length,
     availableStates,
   };

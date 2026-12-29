@@ -2145,18 +2145,20 @@ export default function CoachDashboardPage() {
           </div>
 
           {/* Compact Coach Utility Bar (Identity + Tier Badge + Copy Profile Link + Install) */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 min-w-0">
-              <span>
-                {isAdmin && activeCoach.id !== linkedCoachId
-                  ? "Viewing"
-                  : "Signed in as"}{" "}
-                <span className="font-bold text-slate-900">
+          <div className="bg-white rounded-2xl border border-slate-200/80 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 min-w-0">
+              <span className="inline-flex items-center gap-1 min-w-0">
+                <span className="hidden sm:inline shrink-0">
+                  {isAdmin && activeCoach.id !== linkedCoachId
+                    ? "Viewing"
+                    : "Signed in as"}
+                </span>
+                <span className="font-bold text-slate-900 truncate max-w-[140px] sm:max-w-none">
                   {activeCoach.name}
                 </span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
                   coachIsPro
                     ? activeCoach.pro_override
                       ? "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -2175,7 +2177,7 @@ export default function CoachDashboardPage() {
                   type="button"
                   disabled={togglingProOverride}
                   onClick={handleToggleAdminProOverride}
-                  className="px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-60 transition-colors"
+                  className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-60 transition-colors shrink-0"
                 >
                   {togglingProOverride
                     ? "Saving..."
@@ -2186,11 +2188,11 @@ export default function CoachDashboardPage() {
               )}
             </div>
 
-            <div className="flex items-center justify-between sm:justify-end gap-2 min-w-0">
+            <div className="flex items-center justify-end gap-2 min-w-0">
               <button
                 type="button"
                 onClick={handleCopyBioLink}
-                className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
               >
                 {copiedLink ? (
                   <>
@@ -2200,7 +2202,8 @@ export default function CoachDashboardPage() {
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    Copy profile link
+                    <span className="sm:hidden">Copy link</span>
+                    <span className="hidden sm:inline">Copy profile link</span>
                   </>
                 )}
               </button>
@@ -3980,13 +3983,80 @@ export default function CoachDashboardPage() {
           {/* ---- TAB 2: SCHEDULE & CALENDAR (Weekly hours, Time off & Pop-Ups free; Calendar sync Pro $10/mo) ---- */}
           {coachTab === "schedule" && (
             <div className="space-y-4">
-              {/* 4-Way Gliding Sub-Tab Switcher */}
+              {/* 4-Way Sub-Tab Switcher: 2×2 grid on mobile (<md), gliding strip on desktop */}
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                <div className="overflow-x-auto -mx-1 px-1 pb-0.5 md:overflow-visible md:mx-0 md:px-0 md:pb-0">
+                {/* Mobile 2×2 Sub-Grid */}
+                <div
+                  role="tablist"
+                  aria-label="Schedule sections"
+                  className="grid grid-cols-2 gap-1.5 bg-slate-200/75 p-1 rounded-2xl md:hidden"
+                >
+                  {(
+                    [
+                      {
+                        value: "weekly" as const,
+                        label: `Weekly (${activeCoach.schedule?.length || 0})`,
+                      },
+                      {
+                        value: "timeoff" as const,
+                        label: `Time off${
+                          activeCoach.blockedDates?.length
+                            ? ` (${activeCoach.blockedDates.length})`
+                            : ""
+                        }`,
+                      },
+                      {
+                        value: "calendar" as const,
+                        label: "Calendar sync",
+                        locked: !coachIsPro,
+                      },
+                      {
+                        value: "events" as const,
+                        label: "Pop-Ups",
+                        sparkle: true,
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const active = availabilitySubTab === item.value;
+                    return (
+                      <button
+                        key={item.value}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setAvailabilitySubTab(item.value)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs transition-all inline-flex items-center justify-center gap-1.5 ${
+                          active
+                            ? "bg-white text-brand-700 font-bold shadow-sm"
+                            : "text-slate-700 font-semibold hover:text-slate-900"
+                        }`}
+                      >
+                        {"sparkle" in item && item.sparkle && (
+                          <Sparkles
+                            className={`w-3.5 h-3.5 shrink-0 ${
+                              active ? "text-brand-600" : "text-slate-500"
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">{item.label}</span>
+                        {"locked" in item && item.locked && (
+                          <Lock
+                            className="w-3 h-3 opacity-70 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Gliding Strip */}
+                <div className="hidden md:block">
                 <SegmentedGlide
                   value={availabilitySubTab}
                   onChange={setAvailabilitySubTab}
-                  className="min-w-max sm:min-w-0 sm:w-auto"
+                  className="w-auto"
                   options={[
                     {
                       value: "weekly",
@@ -4018,7 +4088,12 @@ export default function CoachDashboardPage() {
                     },
                     {
                       value: "events",
-                      label: <span>Pop-Ups</span>,
+                      label: (
+                        <span className="inline-flex items-center gap-1">
+                          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                          Pop-Ups
+                        </span>
+                      ),
                     },
                   ]}
                 />

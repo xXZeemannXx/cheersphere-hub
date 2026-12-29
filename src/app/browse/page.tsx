@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { BrowseCatalog } from "@/components/BrowseCatalog";
 import { dbListAllServices, dbListCoaches } from "@/lib/supabaseDb";
 import { queryBrowsePage } from "@/lib/catalogQuery";
@@ -25,6 +26,18 @@ export default async function BrowsePage({
 }) {
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
+  const reqHeaders = await headers();
+  const rawLat = Number(reqHeaders.get("x-vercel-ip-latitude"));
+  const rawLng = Number(reqHeaders.get("x-vercel-ip-longitude"));
+  const initialApproxCoords =
+    Number.isFinite(rawLat) &&
+    Number.isFinite(rawLng) &&
+    rawLat >= 18 &&
+    rawLat <= 72 &&
+    rawLng >= -170 &&
+    rawLng <= -50
+      ? { lat: rawLat, lng: rawLng }
+      : null;
 
   const [rawCoaches, services, initialBrowsePage] = await Promise.all([
     dbListCoaches(),
@@ -89,6 +102,7 @@ export default async function BrowsePage({
           initialCoaches={coaches}
           initialServices={services}
           initialBrowsePage={initialBrowsePage}
+          initialApproxCoords={initialApproxCoords}
         />
       </Suspense>
     </div>

@@ -84,19 +84,21 @@ interface BrowseCatalogProps {
   initialCoaches?: Coach[];
   initialServices?: Service[];
   initialBrowsePage?: BrowsePageResponse;
+  initialApproxCoords?: Coordinates | null;
 }
 
 export function BrowseCatalog({
   initialCoaches,
   initialServices,
   initialBrowsePage,
+  initialApproxCoords = null,
 }: BrowseCatalogProps = {}) {
   const searchParams = useSearchParams();
   const listingsRef = useRef<HTMLDivElement>(null);
   const isInitialExternalMount = useRef(true);
 
   const [viewMode, setViewMode] = useState<"list" | "map">(
-    searchParams.get("view") === "map" ? "map" : "list"
+    searchParams.get("view") === "list" ? "list" : "map"
   );
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [debouncedQuery, setDebouncedQuery] = useState(
@@ -162,6 +164,42 @@ export function BrowseCatalog({
     const t = setTimeout(() => setDebouncedQuery(query.trim()), 250);
     return () => clearTimeout(t);
   }, [query]);
+
+  // Silently use browser GPS only if permission was already granted previously (no unsolicited prompt)
+  useEffect(() => {
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.geolocation ||
+      !navigator.permissions?.query
+    ) {
+      return;
+    }
+    let cancelled = false;
+    navigator.permissions
+      .query({ name: "geolocation" })
+      .then((status) => {
+        if (cancelled || status.state !== "granted") return;
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            if (cancelled) return;
+            setUserCoords({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            });
+          },
+          () => {
+            // silent fallback to IP approximate location
+          },
+          { enableHighAccuracy: false, timeout: 6000, maximumAge: 300_000 }
+        );
+      })
+      .catch(() => {
+        // ignore unsupported permissions API
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Fallback load of native coaches/services if not provided by SSR
   useEffect(() => {
@@ -499,27 +537,27 @@ export function BrowseCatalog({
     <div>
       {/* Top Controls Row: List/Map Toggle + Use My Location */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 sm:mb-4">
-        {/* List | Map Toggle with Tab Pill Glide */}
+        {/* Map | List Toggle with Tab Pill Glide (Map is default) */}
         <SegmentedGlide
           value={viewMode}
           onChange={setViewMode}
           size="sm"
           options={[
             {
-              value: "list",
-              label: (
-                <>
-                  <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  List
-                </>
-              ),
-            },
-            {
               value: "map",
               label: (
                 <>
                   <MapIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   Map
+                </>
+              ),
+            },
+            {
+              value: "list",
+              label: (
+                <>
+                  <List className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  List
                 </>
               ),
             },
@@ -580,13 +618,18 @@ export function BrowseCatalog({
         </div>
       )}
 
-      {/* Interactive Map View (when Map tab is active) */}
+      {/* Interactive Map View (Default on Explore) */}
       {viewMode === "map" && (
         <GymMap
           gyms={mapGyms}
           selectedLocationId={locationId}
           onSelectLocation={(id) => setLocationId(id)}
           userCoords={userCoords}
+          initialApproxCoords={initialApproxCoords}
+          radiusMiles={radiusMiles}
+          hasExplicitFilter={Boolean(
+            stateFilter || debouncedQuery || locationId
+          )}
           onScrollToListings={() =>
             listingsRef.current?.scrollIntoView({ behavior: "smooth" })
           }

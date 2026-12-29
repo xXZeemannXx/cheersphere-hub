@@ -175,6 +175,9 @@ export function CoachPopUpEventsTab({
   >({});
   const [savingSlot, setSavingSlot] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [clinicFilter, setClinicFilter] = useState<"upcoming" | "past">(
+    "upcoming"
+  );
 
   // Per-event scheduled attendees (Clinic Roster across all participating coaches)
   const [rosterByEvent, setRosterByEvent] = useState<Record<string, Booking[]>>(
@@ -533,38 +536,96 @@ export function CoachPopUpEventsTab({
   }
 
   const otherCoaches = allCoaches.filter((c) => c.id !== activeCoach.id);
+  const todayIso = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+  const isEventPast = (evt: PopUpEvent) => {
+    const dates = getPopUpEventDates(evt);
+    const lastDate = dates[dates.length - 1] || evt.date;
+    return lastDate < todayIso;
+  };
+  const upcomingEvents = events
+    .filter((e) => !isEventPast(e))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const pastEvents = events
+    .filter((e) => isEventPast(e))
+    .sort((a, b) => b.date.localeCompare(a.date));
+  const visibleEvents =
+    clinicFilter === "upcoming" ? upcomingEvents : pastEvents;
 
   return (
     <div className="space-y-5">
-      {/* Top Action Bar: Upcoming Clinics First + "+ New clinic" Drawer Toggle */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-brand-600 shrink-0" />
-            Upcoming clinics ({events.length})
-          </h2>
+      {/* Top Action Bar: Upcoming/Past Clinics + "+ New clinic" Drawer Toggle */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display font-bold text-lg text-slate-900 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-brand-600 shrink-0" />
+              {clinicFilter === "upcoming"
+                ? `Upcoming clinics (${upcomingEvents.length})`
+                : `Past clinics (${pastEvents.length})`}
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCreateForm((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-[0.98] shrink-0 ${
+              showCreateForm
+                ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
+                : "bg-brand-600 hover:bg-brand-700 text-white"
+            }`}
+          >
+            {showCreateForm ? (
+              <>
+                <X className="w-4 h-4" />
+                Close
+              </>
+            ) : (
+              <>
+                <Plus className="w-4 h-4" />
+                New clinic
+              </>
+            )}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateForm((v) => !v)}
-          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold shadow-sm transition-all active:scale-[0.98] shrink-0 ${
-            showCreateForm
-              ? "bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200"
-              : "bg-brand-600 hover:bg-brand-700 text-white"
-          }`}
-        >
-          {showCreateForm ? (
-            <>
-              <X className="w-4 h-4" />
-              Close
-            </>
-          ) : (
-            <>
-              <Plus className="w-4 h-4" />
-              New clinic
-            </>
-          )}
-        </button>
+
+        {events.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filter pop-up clinics"
+            className="inline-flex bg-slate-200/75 p-1 rounded-xl gap-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={clinicFilter === "upcoming"}
+              onClick={() => setClinicFilter("upcoming")}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                clinicFilter === "upcoming"
+                  ? "bg-white text-brand-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Upcoming ({upcomingEvents.length})
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={clinicFilter === "past"}
+              onClick={() => setClinicFilter("past")}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+                clinicFilter === "past"
+                  ? "bg-white text-brand-700 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Past ({pastEvents.length})
+            </button>
+          </div>
+        )}
       </div>
 
       {formMsg && (
@@ -621,35 +682,50 @@ export function CoachPopUpEventsTab({
               <div className="p-6 text-center text-xs text-slate-500">
                 Loading your pop-up clinics...
               </div>
-            ) : events.length === 0 ? (
+            ) : visibleEvents.length === 0 ? (
               <div className="px-5 py-8 text-center space-y-3">
                 <p className="text-sm font-semibold text-slate-800">
-                  No upcoming pop-up clinics yet
+                  {clinicFilter === "upcoming"
+                    ? "No upcoming pop-up clinics yet"
+                    : "No past pop-up clinics yet"}
                 </p>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  Host a travel trip, multi-coach clinic, or small-group session
-                  with its own shareable booking link.
+                  {clinicFilter === "upcoming"
+                    ? "Host a travel trip, multi-coach clinic, or small-group session with its own shareable booking link."
+                    : "Completed clinics and their attendee rosters will appear here."}
                 </p>
-                {!showCreateForm && (
-                  <button
-                    type="button"
-                    onClick={() => setShowCreateForm(true)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm"
-                  >
-                    <Plus className="w-4 h-4" />
-                    New clinic
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {clinicFilter === "upcoming" && !showCreateForm && (
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateForm(true)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold shadow-sm"
+                    >
+                      <Plus className="w-4 h-4" />
+                      New clinic
+                    </button>
+                  )}
+                  {clinicFilter === "upcoming" && pastEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setClinicFilter("past")}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
+                    >
+                      View past clinics ({pastEvents.length})
+                    </button>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {events.map((evt) => {
+                {visibleEvents.map((evt) => {
+                  const isPastClinic = isEventPast(evt);
                   const isHost =
                     isAdmin || evt.hostCoachId === activeCoach.id;
                   const mySlot = evt.coaches.find(
                     (c) => c.coachId === activeCoach.id
                   );
-                  const isEditingMe = editingEventId === evt.id;
+                  const isEditingMe = !isPastClinic && editingEventId === evt.id;
                   const origin =
                     typeof window !== "undefined"
                       ? window.location.origin
@@ -675,11 +751,22 @@ export function CoachPopUpEventsTab({
                   ).length;
 
                   return (
-                    <div key={evt.id} className="p-4 sm:p-6 space-y-3.5">
+                    <div
+                      key={evt.id}
+                      className={`p-4 sm:p-6 space-y-3.5 ${
+                        isPastClinic ? "bg-slate-50/75" : ""
+                      }`}
+                    >
                       {/* Top Meta Row: Date + Format + Role */}
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[11px] font-bold">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              isPastClinic
+                                ? "bg-slate-200/80 text-slate-700"
+                                : "bg-brand-50 text-brand-700"
+                            }`}
+                          >
                             <Calendar className="w-3 h-3" />
                             {evtDates.length > 1
                               ? `${formatShortDate(evtDates[0])} – ${formatShortDate(
@@ -687,6 +774,11 @@ export function CoachPopUpEventsTab({
                                 )} (${evtDates.length} days)`
                               : formatShortDate(evt.date)}
                           </span>
+                          {isPastClinic && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold uppercase">
+                              Completed
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold">
                             {evt.format === "general_admission"
                               ? `General Admission · ${
@@ -724,7 +816,7 @@ export function CoachPopUpEventsTab({
                         </p>
 
                         {/* Unified Availability Note */}
-                        {blocksHomeHours && (
+                        {!isPastClinic && blocksHomeHours && (
                           <p className="text-[11px] text-amber-800 bg-amber-50/80 border border-amber-200/80 rounded-lg px-2.5 py-1.5 font-medium">
                             Weekly hours stay saved. Regular bookings are
                             blocked on this date.
@@ -846,7 +938,8 @@ export function CoachPopUpEventsTab({
                         </div>
                       </div>
 
-                      {/* Primary Share & Preview Actions */}
+                      {/* Primary Share & Preview Actions (upcoming clinics only) */}
+                      {!isPastClinic && (
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
@@ -874,9 +967,10 @@ export function CoachPopUpEventsTab({
                           <ExternalLink className="w-3.5 h-3.5" />
                         </Link>
                       </div>
+                      )}
 
                       {/* Clear Edit Scope Buttons: My hours & lessons (just me) vs Settings (all coaches) */}
-                      {(mySlot || isHost) && (
+                      {!isPastClinic && (mySlot || isHost) && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {mySlot && (
                             <button
@@ -973,7 +1067,7 @@ export function CoachPopUpEventsTab({
                       )}
 
                       {/* Full In-Place Clinic Editor (keeps the exact same parent booking link!) */}
-                      {isHost && editingFullEventId === evt.id && (
+                      {!isPastClinic && isHost && editingFullEventId === evt.id && (
                         <div className="rounded-2xl bg-brand-50/70 border border-brand-200 p-4 space-y-3">
                           <div className="flex items-center justify-between gap-2">
                             <p className="text-xs font-bold text-brand-950">
@@ -1161,7 +1255,7 @@ export function CoachPopUpEventsTab({
                       {/* Participating Coaches, Roster & Inline Editors */}
                       {(openRosterEventIds[evt.id] ||
                         isEditingMe ||
-                        editingFullEventId === evt.id) && (
+                        (!isPastClinic && editingFullEventId === evt.id)) && (
                         <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2.5">
                           {evt.coaches.length > 1 && openRosterEventIds[evt.id] && (
                             <div className="space-y-1.5">
@@ -1879,6 +1973,12 @@ export function CoachPopUpEventsTab({
                       {isHost && (
                         <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
+                            {isPastClinic ? (
+                              <span className="text-[11px] font-medium text-slate-500">
+                                Completed clinic · past record
+                              </span>
+                            ) : (
+                            <>
                             <button
                               type="button"
                               onClick={() =>
@@ -1920,6 +2020,8 @@ export function CoachPopUpEventsTab({
                                   </option>
                                 ))}
                               </select>
+                            )}
+                            </>
                             )}
                           </div>
 

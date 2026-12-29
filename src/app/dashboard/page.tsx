@@ -64,7 +64,11 @@ import {
   formatPrice,
   getServicesByCoach,
 } from "@/lib/data";
-import { formatTime12h, ruleToTime24 } from "@/lib/availability";
+import {
+  formatTime12h,
+  getPopUpEventDates,
+  ruleToTime24,
+} from "@/lib/availability";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachPopUpEventsTab } from "@/components/CoachPopUpEventsTab";
 import {
@@ -1931,16 +1935,39 @@ export default function CoachDashboardPage() {
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {popupEvents.map((evt) => (
+                {popupEvents.map((evt) => {
+                  const evtDates = getPopUpEventDates(evt);
+                  const lastEvtDate = evtDates[evtDates.length - 1] || evt.date;
+                  const adminTodayIso = new Intl.DateTimeFormat("en-CA", {
+                    timeZone: "America/New_York",
+                    year: "numeric",
+                    month: "2-digit",
+                    day: "2-digit",
+                  }).format(new Date());
+                  const isPastEvt = lastEvtDate < adminTodayIso;
+                  return (
                   <div
                     key={evt.id}
-                    className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className={`px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isPastEvt ? "bg-slate-50/75" : ""
+                    }`}
                   >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-brand-50 text-brand-700">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            isPastEvt
+                              ? "bg-slate-200/80 text-slate-700"
+                              : "bg-brand-50 text-brand-700"
+                          }`}
+                        >
                           {evt.date}
                         </span>
+                        {isPastEvt && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-200 text-slate-700">
+                            Completed
+                          </span>
+                        )}
                         <span className="font-bold text-sm text-slate-900">
                           {evt.title}
                         </span>
@@ -1951,16 +1978,19 @@ export default function CoachDashboardPage() {
                         {evt.coaches.length === 1 ? "" : "es"}
                       </p>
                     </div>
-                    <Link
-                      href={`/events/${evt.slug}`}
-                      target="_blank"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-brand-700 hover:bg-brand-50 self-start sm:self-auto"
-                    >
-                      Open Event Page
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
+                    {!isPastEvt && (
+                      <Link
+                        href={`/events/${evt.slug}`}
+                        target="_blank"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-brand-700 hover:bg-brand-50 self-start sm:self-auto"
+                      >
+                        Open Event Page
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -2041,13 +2071,39 @@ export default function CoachDashboardPage() {
       {/* ===================== INDIVIDUAL COACH VIEW ===================== */}
       {effectiveViewMode === "coach" && (() => {
         const coachIsPro = isProCoach(activeCoach);
-        const todayIso = new Date().toISOString().slice(0, 10);
-        const upcomingBookings = coachBookings.filter(
-          (b) => b.status === "confirmed" && b.date >= todayIso
-        );
-        const pastBookings = coachBookings.filter(
-          (b) => b.status === "cancelled" || b.date < todayIso
-        );
+        const etParts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "America/New_York",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(new Date());
+        const getEt = (t: string) =>
+          etParts.find((p) => p.type === t)?.value || "00";
+        const todayIso = `${getEt("year")}-${getEt("month")}-${getEt("day")}`;
+        const nowHhMm = `${String(Number(getEt("hour")) % 24).padStart(
+          2,
+          "0"
+        )}:${getEt("minute")}`;
+        const isBookingPast = (b: Booking) =>
+          b.date < todayIso || (b.date === todayIso && b.endTime <= nowHhMm);
+
+        const upcomingBookings = coachBookings
+          .filter((b) => b.status === "confirmed" && !isBookingPast(b))
+          .sort((a, b) =>
+            `${a.date} ${a.startTime}`.localeCompare(
+              `${b.date} ${b.startTime}`
+            )
+          );
+        const pastBookings = coachBookings
+          .filter((b) => b.status === "cancelled" || isBookingPast(b))
+          .sort((a, b) =>
+            `${b.date} ${b.startTime}`.localeCompare(
+              `${a.date} ${a.startTime}`
+            )
+          );
         const visibleBookings =
           bookingsFilter === "upcoming" ? upcomingBookings : pastBookings;
 
@@ -2343,12 +2399,20 @@ export default function CoachDashboardPage() {
                                 const isPaid =
                                   Boolean(b.paidDirectly) ||
                                   b.paymentStatus === "paid";
+                                const isPastSession = isBookingPast(b);
+                                const canModifySchedule =
+                                  b.status === "confirmed" && !isPastSession;
                                 const isRescheduling =
+                                  canModifySchedule &&
                                   reschedulingBookingId === b.id;
                                 return (
                                   <tr
                                     key={b.id}
-                                    className="align-top hover:bg-slate-50/60"
+                                    className={`align-top ${
+                                      isPastSession || b.status === "cancelled"
+                                        ? "bg-slate-50/75 hover:bg-slate-100/70"
+                                        : "hover:bg-slate-50/60"
+                                    }`}
                                   >
                                     <td className="px-5 py-3.5 whitespace-nowrap">
                                       <p className="text-xs font-extrabold text-slate-900 tabular-nums">
@@ -2358,11 +2422,15 @@ export default function CoachDashboardPage() {
                                         {formatTime12h(b.startTime)}–
                                         {formatTime12h(b.endTime)}
                                       </p>
-                                      {b.status === "cancelled" && (
+                                      {b.status === "cancelled" ? (
                                         <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700">
                                           Cancelled
                                         </span>
-                                      )}
+                                      ) : isPastSession ? (
+                                        <span className="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700">
+                                          Completed
+                                        </span>
+                                      ) : null}
                                     </td>
                                     <td className="px-5 py-3.5">
                                       <p className="font-bold text-slate-900 text-sm">
@@ -2495,7 +2563,7 @@ export default function CoachDashboardPage() {
                                             Refund
                                           </button>
                                         )}
-                                        {b.status === "confirmed" && (
+                                        {canModifySchedule && (
                                           <button
                                             type="button"
                                             onClick={() => {
@@ -2510,7 +2578,7 @@ export default function CoachDashboardPage() {
                                             Reschedule
                                           </button>
                                         )}
-                                        {b.status === "confirmed" && (
+                                        {canModifySchedule && (
                                           <button
                                             type="button"
                                             onClick={() =>
@@ -2526,7 +2594,8 @@ export default function CoachDashboardPage() {
                                           </button>
                                         )}
                                       </div>
-                                      {cancellingBookingId === b.id && (
+                                      {canModifySchedule &&
+                                        cancellingBookingId === b.id && (
                                         <div className="mt-2 ml-auto max-w-xs rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-left">
                                           <p className="text-[11px] font-bold text-slate-700">
                                             Choose cancellation type:
@@ -2584,12 +2653,23 @@ export default function CoachDashboardPage() {
                             const isPaid =
                               Boolean(b.paidDirectly) ||
                               b.paymentStatus === "paid";
+                            const isPastSession = isBookingPast(b);
+                            const canModifySchedule =
+                              b.status === "confirmed" && !isPastSession;
                             const actionsOpen =
                               expandedBookingActionsId === b.id ||
-                              reschedulingBookingId === b.id;
+                              (canModifySchedule &&
+                                reschedulingBookingId === b.id);
 
                             return (
-                              <div key={b.id} className="p-4 space-y-2.5">
+                              <div
+                                key={b.id}
+                                className={`p-4 space-y-2.5 ${
+                                  isPastSession || b.status === "cancelled"
+                                    ? "bg-slate-50/75"
+                                    : ""
+                                }`}
+                              >
                                 {b.priorUnpaidFlags && b.priorUnpaidFlags > 0 ? (
                                   <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-semibold">
                                     <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
@@ -2617,11 +2697,15 @@ export default function CoachDashboardPage() {
                                         Credit Issued ({formatPrice(b.creditIssuedCents ?? b.priceCents)})
                                       </span>
                                     ) : null}
-                                    {b.status === "cancelled" && (
+                                    {b.status === "cancelled" ? (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700">
                                         Cancelled
                                       </span>
-                                    )}
+                                    ) : isPastSession ? (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 text-slate-700">
+                                        Completed
+                                      </span>
+                                    ) : null}
                                     {b.nonPaymentFlagged && (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
                                         Flagged
@@ -2686,7 +2770,9 @@ export default function CoachDashboardPage() {
                                     }
                                     className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-semibold border border-slate-200 bg-white text-slate-700"
                                   >
-                                    Booking actions
+                                    {isPastSession || b.status === "cancelled"
+                                      ? "Details & contact"
+                                      : "Booking actions"}
                                     {actionsOpen ? (
                                       <ChevronUp className="w-4 h-4 text-slate-400" />
                                     ) : (
@@ -2720,7 +2806,7 @@ export default function CoachDashboardPage() {
                                     </div>
 
                                     <div className="flex flex-col gap-2 pt-2 border-t border-slate-200/70">
-                                      {b.status === "confirmed" && (
+                                      {canModifySchedule && (
                                         <button
                                           type="button"
                                           onClick={() => {
@@ -2752,7 +2838,7 @@ export default function CoachDashboardPage() {
                                           ? "Flagged unpaid"
                                           : "Flag unpaid"}
                                       </button>
-                                      {b.status === "confirmed" && (
+                                      {canModifySchedule && (
                                         <div className="space-y-2">
                                           <button
                                             type="button"

@@ -1,0 +1,56 @@
+name: Weekly Site Health Check
+
+on:
+  schedule:
+    # Mondays at 8:00 AM EST / 9:00 AM EDT
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Check without sending alert email"
+        required: false
+        default: false
+        type: boolean
+      force_email:
+        description: "Send summary email even when 0 issues are found"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  site-health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run CheerSphere weekly site health check
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DRY_RUN: ${{ github.event.inputs.dry_run }}
+          FORCE_EMAIL: ${{ github.event.inputs.force_email }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured in GitHub repository Secrets — skipping."
+            exit 0
+          fi
+
+          PARAMS=""
+          if [ "$DRY_RUN" = "true" ]; then
+            PARAMS="dryRun=1"
+          fi
+          if [ "$FORCE_EMAIL" = "true" ]; then
+            if [ -n "$PARAMS" ]; then
+              PARAMS="${PARAMS}&forceEmail=1"
+            else
+              PARAMS="forceEmail=1"
+            fi
+          fi
+
+          URL="https://www.cheersphere.net/api/cron/site-health"
+          if [ -n "$PARAMS" ]; then
+            URL="${URL}?${PARAMS}"
+          fi
+
+          echo "Triggering $URL"
+          curl --fail-with-body -sS -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$URL"
+          echo ""

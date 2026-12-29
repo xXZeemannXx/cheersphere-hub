@@ -9,6 +9,16 @@ import {
 } from "@/lib/supabaseDb";
 import { detectPlatformFromUrl, geocodeLocation } from "@/lib/importer";
 import {
+  cleanDerivedGymName,
+  looksLikeUrlDerivedGymName,
+  normalizeStreetAddressKey,
+} from "@/lib/importerHygiene";
+import {
+  isExpiredDatedListing,
+  isNonOfferingTitle,
+  normalizeSpotsLabel,
+} from "@/lib/listingHygiene";
+import {
   ExternalPlatform,
   GymSource,
   ImportedListing,
@@ -336,6 +346,7 @@ export async function POST(request: NextRequest) {
     const sourceById = new Map<string, GymSource>();
     const sourceByUrl = new Map<string, GymSource>();
     const sourceByNameCity = new Map<string, GymSource>();
+    const sourceByAddress = new Map<string, GymSource>();
 
     const indexSource = (s: GymSource) => {
       sourceById.set(s.id, s);
@@ -349,6 +360,8 @@ export async function POST(request: NextRequest) {
         s.city
       )}|${normalizeText(s.state)}`;
       if (s.gymName && s.city) sourceByNameCity.set(nameKey, s);
+      const addrKey = normalizeStreetAddressKey(s.address, s.city, s.state);
+      if (addrKey) sourceByAddress.set(addrKey, s);
     };
     existingSources.forEach(indexSource);
 
@@ -436,6 +449,10 @@ export async function POST(request: NextRequest) {
           `${normalizeText(gymName)}|${normalizeText(city)}|${normalizeText(state)}`
         );
       }
+      if (!existing) {
+        const addrKey = normalizeStreetAddressKey(resolvedAddress, city, state);
+        if (addrKey) existing = sourceByAddress.get(addrKey);
+      }
 
       const canonicalId =
         existing?.id ||
@@ -506,9 +523,13 @@ export async function POST(request: NextRequest) {
       if (existing) sourcesUpdated += 1;
       else sourcesCreated += 1;
 
+      const cleanedGymName = looksLikeUrlDerivedGymName(gymName)
+        ? cleanDerivedGymName(gymName, sourceUrl)
+        : gymName;
+
       const mergedSource: GymSource = {
         id: canonicalId,
-        gymName: existing?.gymName || gymName,
+        gymName: existing?.gymName || cleanedGymName,
         city: finalCity,
         state: finalState,
         address: finalAddress,
@@ -589,6 +610,14 @@ export async function POST(request: NextRequest) {
         warnings.push(
           `Skipped listing missing title or externalUrl (id: ${raw.id || "none"})`
         );
+        continue;
+      }
+
+      if (
+        isNonOfferingTitle(title, externalUrl) ||
+        isExpiredDatedListing(title, externalUrl)
+      ) {
+        listingsSkipped += 1;
         continue;
       }
 
@@ -688,7 +717,7 @@ export async function POST(request: NextRequest) {
         durationLabel: inferDurationLabel(raw.durationLabel, scheduleNote),
         priceCents:
           typeof raw.priceCents === "number" ? raw.priceCents : existingListing?.priceCents,
-        priceLabel: (raw.priceLabel || "").trim() || "See portal",
+        priceLabel: normalizeSpotsLabel((raw.priceLabel || "").trim() || "See portal"),
         scheduleNote,
         level: levelText || "All Levels",
         externalUrl,

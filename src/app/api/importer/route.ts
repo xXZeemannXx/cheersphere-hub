@@ -19,6 +19,25 @@ import {
   toggleSourceAutoPublish,
   updateListingStatus,
 } from "@/lib/importer";
+import {
+  cleanDerivedGymName,
+  normalizeStreetAddressKey,
+} from "@/lib/importerHygiene";
+import {
+  isExpiredDatedListing,
+  isNonOfferingTitle,
+  normalizeSpotsLabel,
+} from "@/lib/listingHygiene";
+
+function normalizeSourceUrlKey(raw?: string): string {
+  if (!raw) return "";
+  try {
+    const u = new URL(raw.trim());
+    return `${u.hostname.toLowerCase().replace(/^www\./, "")}${u.pathname.replace(/\/+$/, "").toLowerCase()}`;
+  } catch {
+    return raw.trim().toLowerCase().replace(/\/+$/, "");
+  }
+}
 
 function hasMissingAddress(src: { city?: string; state?: string }): boolean {
   const c = (src.city || "").trim().toLowerCase();
@@ -92,9 +111,12 @@ export async function POST(request: NextRequest) {
             : slugPart && slugPart.length > 2
             ? `${hostBase} ${slugPart}`
             : hostBase;
-        resolvedGymName = rawLabel
-          .replace(/\b\w/g, (c) => c.toUpperCase())
-          .trim();
+        resolvedGymName = cleanDerivedGymName(
+          rawLabel
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+            .trim(),
+          normalizedUrl
+        );
       } catch {
         resolvedGymName = "Imported Gym Portal";
       }
@@ -111,6 +133,7 @@ export async function POST(request: NextRequest) {
     if (!parsedCity) parsedCity = "United States";
     if (!parsedState) parsedState = "US";
 
+    const existingSources = await dbListGymSources();
     const coords = await geocodeLocation(parsedCity, parsedState);
     const platform = detectPlatformFromUrl(normalizedUrl);
     const source = addGymSource({
@@ -142,10 +165,72 @@ export async function POST(request: NextRequest) {
       syncResult.source.lng = refinedCoords.lng;
     }
 
-    const allLocalListings = listImportedListings(false);
-    let sourceListings = allLocalListings.filter(
-      (l) => l.sourceId === source.id
+    // Deduplicate against existing gym sources by normalized URL/extraUrls OR street address
+    const incomingUrlKey = normalizeSourceUrlKey(normalizedUrl);
+    const incomingAddrKey = normalizeStreetAddressKey(
+      syncResult.source.address,
+      syncResult.source.city,
+      syncResult.source.state
     );
+    const duplicateSource = existingSources.find((ex) => {
+      if (ex.id === syncResult.source.id) return false;
+      const exPrimary = normalizeSourceUrlKey(ex.sourceUrl);
+      if (incomingUrlKey && exPrimary === incomingUrlKey) return true;
+      if (
+        incomingUrlKey &&
+        (ex.extraUrls || []).some(
+          (extra) => normalizeSourceUrlKey(extra) === incomingUrlKey
+        )
+      ) {
+        return true;
+      }
+      if (incomingAddrKey) {
+        const exAddrKey = normalizeStreetAddressKey(
+          ex.address,
+          ex.city,
+          ex.state
+        );
+        if (exAddrKey && exAddrKey === incomingAddrKey) return true;
+      }
+      return false;
+    });
+
+    if (duplicateSource) {
+      const mergedExtras = Array.from(
+        new Set([...(duplicateSource.extraUrls || []), normalizedUrl])
+      ).filter(
+        (u) => normalizeSourceUrlKey(u) !== normalizeSourceUrlKey(duplicateSource.sourceUrl)
+      );
+      const updatedExisting = {
+        ...duplicateSource,
+        extraUrls: mergedExtras.length > 0 ? mergedExtras : undefined,
+        lastSyncedAt: new Date().toISOString(),
+        lastSyncSummary: `Merged duplicate URL into existing gym source (${duplicateSource.gymName}).`,
+      };
+      await dbUpsertGymSource(updatedExisting);
+      deleteGymSource(source.id);
+      return NextResponse.json({
+        source: updatedExisting,
+        deduplicated: true,
+        mergedIntoId: duplicateSource.id,
+        syncedCount: 0,
+        summary: `Merged URL into existing gym source "${duplicateSource.gymName}" (matching URL or street address).`,
+        listings: await dbListImportedListings(false),
+      });
+    }
+
+    const allLocalListings = listImportedListings(false);
+    let sourceListings = allLocalListings
+      .filter((l) => l.sourceId === source.id)
+      .filter(
+        (l) =>
+          !isNonOfferingTitle(l.title, l.externalUrl) &&
+          !isExpiredDatedListing(l.title, l.externalUrl)
+      )
+      .map((l) => ({
+        ...l,
+        priceLabel: normalizeSpotsLabel(l.priceLabel),
+      }));
 
     // If the importer couldn't detect a real city/address, flag for review & hold listings from publishing!
     if (hasMissingAddress(syncResult.source)) {

@@ -16,6 +16,7 @@ import {
   getPopUpCoachWindowForDate,
   getPopUpCoachWindowsForDate,
   getPopUpEventDates,
+  resolvePopUpSlotStepMinutes,
 } from "@/lib/availability";
 import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
 import { sendBookingEmails } from "@/lib/email";
@@ -330,10 +331,9 @@ export async function POST(request: NextRequest) {
           popUpBlockedDates,
           slotCapacity,
           slotStepMinutes: popupEvent
-            ? Math.min(
-                popupCoachSlot?.slotIntervalMinutes ||
-                  popupEvent.slotIntervalMinutes ||
-                  60,
+            ? resolvePopUpSlotStepMinutes(
+                popupCoachSlot?.slotIntervalMinutes,
+                popupEvent.slotIntervalMinutes,
                 option.durationMinutes
               )
             : undefined,

@@ -120,6 +120,27 @@ export function ruleToTime24(hour: number, explicitTime?: string): string {
  * Generates available 30-min-interval start times for a coach at a given location & date,
  * checking existing bookings to avoid double-booking.
  */
+export function resolvePopUpSlotStepMinutes(
+  coachSlotIntervalMinutes: number | undefined,
+  eventSlotIntervalMinutes: number | undefined,
+  effectiveDuration: number
+): number {
+  const raw =
+    coachSlotIntervalMinutes !== undefined && coachSlotIntervalMinutes !== 0
+      ? coachSlotIntervalMinutes
+      : eventSlotIntervalMinutes;
+
+  // Explicit fixed sub-hour intervals (30m or 45m): step by that interval (or shorter if lesson is shorter).
+  if (raw === 30 || raw === 45) {
+    return Math.min(raw, effectiveDuration);
+  }
+
+  // Default ("Match lesson", i.e. -1, undefined, or legacy default 60):
+  // Step back-to-back by the selected lesson's exact duration so slots tile cleanly from block start
+  // (e.g., 90m lessons in 12:30–3:30 or 12:30–4:30 produce ONLY 12:30 and 2:00; 60m produces 12:30, 1:30, 2:30...).
+  return effectiveDuration;
+}
+
 export function getAvailableSlots(params: {
   coach: Coach;
   locationId: string;

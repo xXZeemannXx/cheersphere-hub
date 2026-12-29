@@ -292,9 +292,9 @@ export async function POST(request: NextRequest) {
 
     const slotIntervalMinutes =
       format !== "general_admission"
-        ? [30, 45, 60].includes(Number(body.slotIntervalMinutes))
+        ? [30, 45].includes(Number(body.slotIntervalMinutes))
           ? Number(body.slotIntervalMinutes)
-          : 60
+          : -1
         : undefined;
 
     const newEvent: PopUpEvent = {
@@ -462,7 +462,10 @@ export async function PATCH(request: NextRequest) {
         slotIntervalMinutes:
           body.slotIntervalMinutes === 0
             ? undefined
-            : [30, 45, 60].includes(Number(body.slotIntervalMinutes))
+            : Number(body.slotIntervalMinutes) === -1 ||
+              Number(body.slotIntervalMinutes) === 60
+            ? -1
+            : [30, 45].includes(Number(body.slotIntervalMinutes))
             ? Number(body.slotIntervalMinutes)
             : prev.slotIntervalMinutes,
         customOffers: Array.isArray(body.customOffers)
@@ -559,8 +562,9 @@ export async function PATCH(request: NextRequest) {
             ? body.excludedCategories
             : undefined;
       }
-      if ([30, 45, 60].includes(Number(body.slotIntervalMinutes))) {
-        existing.slotIntervalMinutes = Number(body.slotIntervalMinutes);
+      if ([-1, 30, 45, 60].includes(Number(body.slotIntervalMinutes))) {
+        const nextInterval = Number(body.slotIntervalMinutes);
+        existing.slotIntervalMinutes = nextInterval === 60 ? -1 : nextInterval;
       }
     }
 

@@ -223,7 +223,7 @@ export interface PopUpCoachSlot {
   dayWindows?: Record<string, PopUpTimeBlock>;
   /** Optional per-date multiple split time blocks for multi-day travel/clinic events */
   dayBlocks?: Record<string, PopUpTimeBlock[]>;
-  /** Optional per-coach slot spacing override (e.g. 30 min for 30-min Flyer Stretch lessons) */
+  /** Optional per-coach slot spacing override (-1 = match lesson length back-to-back, 45 = every 45m, 30 = every 30m; legacy 60 behaves as match lesson length) */
   slotIntervalMinutes?: number;
   /** Optional clinic-only custom lesson offers for this coach (e.g. 30 min $40 Flyer Stretch) */
   customOffers?: PopUpCoachCustomOffer[];
@@ -246,7 +246,7 @@ export interface PopUpEvent {
   maxAthletesPerSlot?: number;
   /** Slot duration in minutes for small_group_slots (e.g., 60) */
   slotDurationMinutes?: number;
-  /** Start-time interval in minutes for time-slot events (default 60 = every hour; options 30, 45, 60) */
+  /** Start-time interval in minutes for time-slot events (-1/undefined = match lesson length back-to-back, default; options 45, 30; legacy 60 behaves as match lesson length) */
   slotIntervalMinutes?: number;
   /** Price per athlete in cents for small_group_slots or general_admission */
   priceCents?: number;

@@ -1662,31 +1662,49 @@ export default function CoachDashboardPage() {
 
         {/* Role View Switcher with Tab Pill Glide — Visible to all Owner / Admins (Stephen & Zach) */}
         {isAdmin && (
-          <SegmentedGlide
-            value={effectiveViewMode}
-            onChange={setViewMode}
-            className="self-start md:self-auto"
-            options={[
-              {
-                value: "admin",
-                label: (
-                  <>
-                    <ShieldCheck className="w-4 h-4" />
-                    Admin View
-                  </>
-                ),
-              },
-              {
-                value: "coach",
-                label: (
-                  <>
-                    <UserCheck className="w-4 h-4" />
-                    Coach View
-                  </>
-                ),
-              },
-            ]}
-          />
+          <div className="flex items-center justify-between md:justify-end gap-2 w-full md:w-auto">
+            <SegmentedGlide
+              value={effectiveViewMode}
+              onChange={setViewMode}
+              className="shrink-0"
+              options={[
+                {
+                  value: "admin",
+                  label: (
+                    <>
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span className="sm:hidden">Admin</span>
+                      <span className="hidden sm:inline">Admin View</span>
+                    </>
+                  ),
+                },
+                {
+                  value: "coach",
+                  label: (
+                    <>
+                      <UserCheck className="w-4 h-4 shrink-0" />
+                      <span className="sm:hidden">Coach</span>
+                      <span className="hidden sm:inline">Coach View</span>
+                    </>
+                  ),
+                },
+              ]}
+            />
+            {effectiveViewMode === "coach" && (
+              <button
+                type="button"
+                disabled={togglingProOverride}
+                onClick={handleToggleAdminProOverride}
+                className="min-h-[38px] px-3 py-1.5 rounded-full text-xs font-bold border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-60 whitespace-nowrap shrink-0 transition-colors"
+              >
+                {togglingProOverride
+                  ? "Saving..."
+                  : activeCoach.pro_override
+                  ? "Revoke Free Pro"
+                  : "Grant Free Pro"}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -2201,20 +2219,20 @@ export default function CoachDashboardPage() {
           </div>
 
           {/* Compact Coach Utility Bar (Identity + Tier Badge + Copy Profile Link + Install) */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-600 min-w-0">
-              <span className="inline-flex items-center gap-1 min-w-0">
-                <span className="hidden sm:inline shrink-0">
+          <div className="bg-white rounded-2xl border border-slate-200/80 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-nowrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
+              <span className="hidden sm:inline-flex items-center gap-1 min-w-0">
+                <span className="shrink-0">
                   {isAdmin && activeCoach.id !== linkedCoachId
                     ? "Viewing"
                     : "Signed in as"}
                 </span>
-                <span className="font-bold text-slate-900 truncate max-w-[140px] sm:max-w-none">
+                <span className="font-bold text-slate-900 truncate">
                   {activeCoach.name}
                 </span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-[10px] font-bold border whitespace-nowrap shrink-0 ${
                   coachIsPro
                     ? activeCoach.pro_override
                       ? "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -2228,27 +2246,13 @@ export default function CoachDashboardPage() {
                     : "Pro"
                   : "Free"}
               </span>
-              {isAdmin && (
-                <button
-                  type="button"
-                  disabled={togglingProOverride}
-                  onClick={handleToggleAdminProOverride}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-bold border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-60 transition-colors shrink-0"
-                >
-                  {togglingProOverride
-                    ? "Saving..."
-                    : activeCoach.pro_override
-                    ? "Revoke Free Pro"
-                    : "Grant Free Pro"}
-                </button>
-              )}
             </div>
 
-            <div className="flex items-center justify-end gap-2 min-w-0">
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleCopyBioLink}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 shrink-0"
+                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 whitespace-nowrap shrink-0"
               >
                 {copiedLink ? (
                   <>

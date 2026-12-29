@@ -74,16 +74,31 @@ export function AddToHomeScreenButton({
         onClick={handleClick}
         className={
           compact
-            ? "inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-slate-700 hover:text-brand-700 text-xs font-semibold shadow-xs transition-colors"
+            ? "min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-slate-700 hover:text-brand-700 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
             : "inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white hover:bg-brand-50 border border-slate-200 hover:border-brand-300 text-slate-800 hover:text-brand-700 text-xs sm:text-sm font-semibold shadow-xs transition-colors"
         }
       >
         {deferredPrompt ? (
-          <Download className="w-4 h-4 text-brand-600 shrink-0" />
+          <Download className={`${compact ? "w-3.5 h-3.5" : "w-4 h-4"} text-brand-600 shrink-0`} />
         ) : (
-          <Smartphone className="w-4 h-4 text-brand-600 shrink-0" />
+          <Smartphone className={`${compact ? "w-3.5 h-3.5" : "w-4 h-4"} text-brand-600 shrink-0`} />
         )}
-        <span>{installedMsg ? "Added to Home Screen ✓" : "Add to Home Screen"}</span>
+        <span>
+          {installedMsg ? (
+            compact ? (
+              "Added ✓"
+            ) : (
+              "Added to Home Screen ✓"
+            )
+          ) : compact ? (
+            <>
+              <span className="sm:hidden">Add App</span>
+              <span className="hidden sm:inline">Add to Home Screen</span>
+            </>
+          ) : (
+            "Add to Home Screen"
+          )}
+        </span>
       </button>
 
       {showInstructions && (

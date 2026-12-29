@@ -2685,7 +2685,7 @@ export function CoachPopUpEventsTab({
                                 setCustomGymName(gymSearch.trim());
                               }
                             }}
-                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-brand-700 hover:bg-brand-50 border-t border-slate-100 mt-1"
+                            className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-semibold text-brand-700 hover:bg-brand-50 bg-white transition-colors"
                           >
                             Don&apos;t see your gym? Add it here →
                           </button>

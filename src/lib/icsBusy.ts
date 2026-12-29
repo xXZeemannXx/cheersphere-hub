@@ -2,6 +2,19 @@ export interface ExternalBusyBlock {
   date: string; // YYYY-MM-DD
   startMin: number; // minutes since midnight (0..1440)
   endMin: number; // minutes since midnight (0..1440)
+  summary?: string;
+  allDay?: boolean;
+}
+
+function unescapeIcsText(raw: string): string {
+  return raw
+    .replace(/\\n|\\N/g, " ")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 120);
 }
 
 const icsCache = new Map<
@@ -95,7 +108,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
     Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - 1)
   );
   const windowEnd = new Date(
-    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 65)
+    Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() + 90)
   );
 
   const blocks: ExternalBusyBlock[] = [];
@@ -105,6 +118,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
   let status = "";
   let transp = "";
   let rruleRaw = "";
+  let summary = "";
 
   for (const line of lines) {
     if (line === "BEGIN:VEVENT") {
@@ -114,6 +128,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       status = "";
       transp = "";
       rruleRaw = "";
+      summary = "";
       continue;
     }
     if (line === "END:VEVENT") {
@@ -140,7 +155,13 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
           const iso = `${cur.getUTCFullYear()}-${String(
             cur.getUTCMonth() + 1
           ).padStart(2, "0")}-${String(cur.getUTCDate()).padStart(2, "0")}`;
-          blocks.push({ date: iso, startMin: 0, endMin: 24 * 60 });
+          blocks.push({
+            date: iso,
+            startMin: 0,
+            endMin: 24 * 60,
+            allDay: true,
+            summary: summary || undefined,
+          });
           cur.setUTCDate(cur.getUTCDate() + 1);
           guard += 1;
         } while (endUtc && cur < endUtc && guard < 31);
@@ -153,6 +174,8 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
           date: start.date,
           startMin: start.minutes,
           endMin,
+          allDay: false,
+          summary: summary || undefined,
         });
 
         // Expand weekly recurring events into the active [today-1d .. today+65d] window
@@ -191,7 +214,7 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
               : 0;
 
           let emittedCount = 1; // original DTSTART counts as occurrence 1
-          for (let w = startWeekIndex; w < startWeekIndex + 15; w++) {
+          for (let w = startWeekIndex; w < startWeekIndex + 16; w++) {
             const weekAnchor = new Date(
               seriesStart.getTime() + w * intervalWeeks * msPerWeek
             );
@@ -212,7 +235,13 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
               if (maxCount && emittedCount >= maxCount) break;
               emittedCount += 1;
               if (occDate >= windowStart) {
-                blocks.push({ date: iso, startMin: start.minutes, endMin });
+                blocks.push({
+                  date: iso,
+                  startMin: start.minutes,
+                  endMin,
+                  allDay: false,
+                  summary: summary || undefined,
+                });
               }
             }
           }
@@ -234,6 +263,9 @@ export function parseIcsBusyBlocks(icsText: string): ExternalBusyBlock[] {
       transp = line.slice(7).trim();
     } else if (line.startsWith("RRULE:")) {
       rruleRaw = line.slice(6).trim();
+    } else if (line.startsWith("SUMMARY:") || line.startsWith("SUMMARY;")) {
+      const idx = line.indexOf(":");
+      if (idx !== -1) summary = unescapeIcsText(line.slice(idx + 1));
     }
   }
 
@@ -300,12 +332,17 @@ export async function verifyExternalIcsUrl(rawUrl: string): Promise<{
  * Gracefully returns [] if URL is unset or unreachable.
  */
 export async function fetchExternalBusyBlocks(
-  icsUrl?: string
+  icsUrl?: string,
+  options?: { bypassCache?: boolean }
 ): Promise<ExternalBusyBlock[]> {
   const url = normalizeIcsUrl(icsUrl);
   if (!url || !/^https?:\/\//i.test(url)) return [];
   const cached = icsCache.get(url);
-  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
+  if (
+    !options?.bypassCache &&
+    cached &&
+    Date.now() - cached.fetchedAt < CACHE_TTL_MS
+  ) {
     return cached.blocks;
   }
 

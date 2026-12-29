@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   Calendar,
   Check,
   ChevronDown,
@@ -39,10 +40,57 @@ import {
   getPopUpCoachWindowForDate,
   getPopUpCoachWindowsForDate,
   getPopUpEventDates,
+  toMinutes,
 } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 import { HoldToConfirmButton } from "./HoldToConfirmButton";
 import { SegmentedGlide } from "./SegmentedGlide";
+
+interface CalendarBusyConflict {
+  date: string;
+  startMin: number;
+  endMin: number;
+  allDay?: boolean;
+  summary?: string;
+}
+
+function formatMinutes12h(min: number): string {
+  const clamped = Math.max(0, Math.min(24 * 60, min));
+  const h = Math.floor(clamped / 60) % 24;
+  const m = clamped % 60;
+  return formatTime12h(
+    `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`
+  );
+}
+
+function findOverlappingBusyBlocks(
+  busyBlocks: CalendarBusyConflict[],
+  dateWindows: Array<{ date: string; windows: PopUpTimeBlock[] }>
+): CalendarBusyConflict[] {
+  if (!busyBlocks.length || !dateWindows.length) return [];
+  const seen = new Set<string>();
+  const matches: CalendarBusyConflict[] = [];
+  for (const { date, windows } of dateWindows) {
+    if (!windows.length) continue;
+    for (const b of busyBlocks) {
+      if (b.date !== date) continue;
+      const overlaps = windows.some((w) => {
+        const wStart = toMinutes(w.startTime);
+        const wEnd = toMinutes(w.endTime);
+        return b.startMin < wEnd && b.endMin > wStart;
+      });
+      if (!overlaps) continue;
+      const summary = b.summary || "Busy event";
+      const key = `${b.date}|${b.startMin}|${b.endMin}|${summary}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      matches.push({ ...b, summary });
+    }
+  }
+  return matches.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin
+  );
+}
 
 type ScheduleDisplayRow =
   | { kind: "block"; index: number; startTime: string; endTime: string }
@@ -178,6 +226,9 @@ export function CoachPopUpEventsTab({
   const [clinicFilter, setClinicFilter] = useState<"upcoming" | "past">(
     "upcoming"
   );
+  const [calendarBusyBlocks, setCalendarBusyBlocks] = useState<
+    CalendarBusyConflict[]
+  >([]);
 
   // Per-event scheduled attendees (Clinic Roster across all participating coaches)
   const [rosterByEvent, setRosterByEvent] = useState<Record<string, Booking[]>>(
@@ -246,6 +297,27 @@ export function CoachPopUpEventsTab({
     loadEvents();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeCoach.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeCoach.externalCalendarIcsUrl) {
+      setCalendarBusyBlocks([]);
+      return;
+    }
+    authFetch(
+      `/api/coaches/${encodeURIComponent(activeCoach.id)}/calendar-conflicts`
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && Array.isArray(data.busyBlocks)) {
+          setCalendarBusyBlocks(data.busyBlocks);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCoach.id, activeCoach.externalCalendarIcsUrl]);
 
   async function handleCreateEvent(e: React.FormEvent) {
     e.preventDefault();
@@ -460,6 +532,34 @@ export function CoachPopUpEventsTab({
         id: evt.id,
         action: "update_event",
         slotIntervalMinutes: interval,
+      }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.event) {
+        setEvents((prev) =>
+          prev.map((e) => (e.id === evt.id ? data.event : e))
+        );
+      }
+    }
+  }
+
+  async function handleUpdateRespectExternalCalendar(
+    evt: PopUpEvent,
+    respect: boolean
+  ) {
+    setEvents((prev) =>
+      prev.map((e) =>
+        e.id === evt.id ? { ...e, respectExternalCalendar: respect } : e
+      )
+    );
+    const res = await authFetch("/api/events", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: evt.id,
+        action: "update_event",
+        respectExternalCalendar: respect,
       }),
     });
     if (res.ok) {
@@ -746,6 +846,17 @@ export function CoachPopUpEventsTab({
                     ? getPopUpCoachWindowsForDate(primarySlot, evt.date)
                     : [];
                   const scheduleRows = getScheduleWithBreaks(primaryWindows);
+                  const clinicConflicts = !isPastClinic
+                    ? findOverlappingBusyBlocks(
+                        calendarBusyBlocks,
+                        evtDates.map((d) => ({
+                          date: d,
+                          windows: primarySlot
+                            ? getPopUpCoachWindowsForDate(primarySlot, d)
+                            : [],
+                        }))
+                      )
+                    : [];
                   const activeCount = (rosterByEvent[evt.id] || []).filter(
                     (b) => b.status !== "cancelled"
                   ).length;
@@ -821,6 +932,44 @@ export function CoachPopUpEventsTab({
                             Weekly hours stay saved. Regular bookings are
                             blocked on this date.
                           </p>
+                        )}
+
+                        {/* Personal Calendar Conflict Warning */}
+                        {!isPastClinic && clinicConflicts.length > 0 && (
+                          <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] text-amber-950 space-y-1">
+                            <p className="font-bold flex items-center gap-1.5">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              Personal calendar conflict
+                              {clinicConflicts.length > 1 ? "s" : ""} detected
+                            </p>
+                            <ul className="space-y-0.5 pl-5 list-disc">
+                              {clinicConflicts.slice(0, 3).map((c, cIdx) => (
+                                <li key={`${c.date}-${c.startMin}-${cIdx}`}>
+                                  <span className="font-semibold">
+                                    {c.summary}
+                                  </span>{" "}
+                                  ({formatShortDate(c.date)} ·{" "}
+                                  {c.allDay
+                                    ? "All day"
+                                    : `${formatMinutes12h(
+                                        c.startMin
+                                      )}–${formatMinutes12h(c.endMin)}`}
+                                  )
+                                </li>
+                              ))}
+                              {clinicConflicts.length > 3 && (
+                                <li className="text-amber-800">
+                                  +{clinicConflicts.length - 3} more conflict
+                                  {clinicConflicts.length - 3 === 1 ? "" : "s"}
+                                </li>
+                              )}
+                            </ul>
+                            <p className="text-amber-800">
+                              {evt.respectExternalCalendar
+                                ? "Calendar blocking is ON — overlapping slots are currently hidden."
+                                : "Clinic stays bookable — personal calendar events do not block this clinic unless you turn it on in Settings."}
+                            </p>
+                          </div>
                         )}
                       </div>
 
@@ -1939,6 +2088,46 @@ export function CoachPopUpEventsTab({
                             </div>
                           )}
 
+                        {/* Host: Personal Calendar Blocking toggle (inside Settings) */}
+                        {isHost && editingFullEventId === evt.id && (
+                          <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                              Personal Calendar Blocking
+                            </span>
+                            <div className="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 text-[11px] font-bold">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateRespectExternalCalendar(
+                                    evt,
+                                    false
+                                  )
+                                }
+                                className={`px-2 py-1 rounded-md transition-colors ${
+                                  !evt.respectExternalCalendar
+                                    ? "bg-brand-600 text-white"
+                                    : "text-slate-600 hover:bg-slate-100"
+                                }`}
+                              >
+                                Off (Stay Open)
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleUpdateRespectExternalCalendar(evt, true)
+                                }
+                                className={`px-2 py-1 rounded-md transition-colors ${
+                                  evt.respectExternalCalendar
+                                    ? "bg-brand-600 text-white"
+                                    : "text-slate-600 hover:bg-slate-100"
+                                }`}
+                              >
+                                On (Hide Conflicts)
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
                         {/* Host: Toggle allowed/disabled skill types (inside Settings · all coaches) */}
                         {isHost &&
                           editingFullEventId === evt.id &&
@@ -2853,6 +3042,52 @@ export function CoachPopUpEventsTab({
               {formError}
             </p>
           )}
+
+          {(() => {
+            const validDraftBlocks = timeBlocks.filter(
+              (b) => b.startTime && b.endTime && b.endTime > b.startTime
+            );
+            const draftConflicts = findOverlappingBusyBlocks(
+              calendarBusyBlocks,
+              computedSelectedDates.map((d) => ({
+                date: d,
+                windows: validDraftBlocks,
+              }))
+            );
+            if (draftConflicts.length === 0) return null;
+            return (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 space-y-1">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  Heads up — overlaps your personal calendar
+                </p>
+                <ul className="space-y-0.5 pl-5 list-disc text-[11px]">
+                  {draftConflicts.slice(0, 3).map((c, idx) => (
+                    <li key={`${c.date}-${c.startMin}-${idx}`}>
+                      <span className="font-semibold">{c.summary}</span> (
+                      {formatShortDate(c.date)} ·{" "}
+                      {c.allDay
+                        ? "All day"
+                        : `${formatMinutes12h(c.startMin)}–${formatMinutes12h(
+                            c.endMin
+                          )}`}
+                      )
+                    </li>
+                  ))}
+                  {draftConflicts.length > 3 && (
+                    <li className="text-amber-800">
+                      +{draftConflicts.length - 3} more conflict
+                      {draftConflicts.length - 3 === 1 ? "" : "s"}
+                    </li>
+                  )}
+                </ul>
+                <p className="text-[11px] text-amber-800">
+                  Your clinic will still stay bookable by default (you can turn
+                  on calendar blocking later in clinic Settings).
+                </p>
+              </div>
+            );
+          })()}
 
           <button
             type="submit"

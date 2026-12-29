@@ -100,7 +100,7 @@ export function addMinutes(time24: string, minutes: number): string {
   return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
 }
 
-function toMinutes(time24: string): number {
+export function toMinutes(time24: string): number {
   const [h, m] = time24.split(":").map(Number);
   return h * 60 + m;
 }

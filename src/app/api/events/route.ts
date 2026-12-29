@@ -109,6 +109,7 @@ export async function POST(request: NextRequest) {
       date?: string; // YYYY-MM-DD
       dates?: string[]; // Optional multi-day YYYY-MM-DD list
       overrideWeeklyAvailability?: boolean;
+      respectExternalCalendar?: boolean;
       locationId?: string;
       customGymName?: string;
       customStreetAddress?: string;
@@ -313,6 +314,8 @@ export async function POST(request: NextRequest) {
       date: primaryDate,
       dates: normalizedDates,
       overrideWeeklyAvailability: body.overrideWeeklyAvailability !== false,
+      respectExternalCalendar:
+        body.respectExternalCalendar === true ? true : undefined,
       locationId: resolvedLoc.id,
       locationName: resolvedLoc.name,
       locationAddress: resolvedLoc.address,
@@ -365,6 +368,7 @@ export async function PATCH(request: NextRequest) {
       date?: string;
       dates?: string[];
       overrideWeeklyAvailability?: boolean;
+      respectExternalCalendar?: boolean;
       excludedCategories?: SkillCategory[];
       slotIntervalMinutes?: number;
       description?: string;
@@ -565,6 +569,11 @@ export async function PATCH(request: NextRequest) {
       if ([-1, 30, 45, 60].includes(Number(body.slotIntervalMinutes))) {
         const nextInterval = Number(body.slotIntervalMinutes);
         existing.slotIntervalMinutes = nextInterval === 60 ? -1 : nextInterval;
+      }
+      if (typeof body.respectExternalCalendar === "boolean") {
+        existing.respectExternalCalendar = body.respectExternalCalendar
+          ? true
+          : undefined;
       }
     }
 

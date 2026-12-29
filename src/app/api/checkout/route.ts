@@ -327,7 +327,10 @@ export async function POST(request: NextRequest) {
           date: targetDate,
           durationMinutes: option.durationMinutes,
           existingBookings,
-          externalBusyBlocks,
+          externalBusyBlocks:
+            popupEvent && !popupEvent.respectExternalCalendar
+              ? []
+              : externalBusyBlocks,
           popUpBlockedDates,
           slotCapacity,
           slotStepMinutes: popupEvent

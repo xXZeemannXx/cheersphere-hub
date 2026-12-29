@@ -257,6 +257,8 @@ export interface PopUpEvent {
   dates?: string[];
   /** When true (default), automatically blocks coaches' regular weekly hours on these dates */
   overrideWeeklyAvailability?: boolean;
+  /** When true, personal .ics calendar busy blocks hide overlapping clinic slots. Defaults to false (stay open + warn in Coach Hub). */
+  respectExternalCalendar?: boolean;
   locationId: string;
   locationName: string;
   locationAddress: string;

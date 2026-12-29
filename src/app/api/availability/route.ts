@@ -137,6 +137,9 @@ export async function GET(request: NextRequest) {
       popupEvent.slotIntervalMinutes,
       effectiveDuration
     );
+    const popupExternalBusy = popupEvent.respectExternalCalendar
+      ? externalBusyBlocks
+      : [];
 
     const upcomingDates = eventDates
       .map((dStr) => {
@@ -147,7 +150,7 @@ export async function GET(request: NextRequest) {
           date: dStr,
           durationMinutes: effectiveDuration,
           existingBookings,
-          externalBusyBlocks,
+          externalBusyBlocks: popupExternalBusy,
           overrideWindows: wins,
           slotCapacity,
           slotStepMinutes,
@@ -178,7 +181,7 @@ export async function GET(request: NextRequest) {
       date: activeDate,
       durationMinutes: effectiveDuration,
       existingBookings,
-      externalBusyBlocks,
+      externalBusyBlocks: popupExternalBusy,
       overrideWindows: getPopUpCoachWindowsForDate(coachSlot, activeDate),
       slotCapacity,
       slotStepMinutes,

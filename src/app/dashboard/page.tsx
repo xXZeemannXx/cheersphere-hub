@@ -29,6 +29,7 @@ import {
   Pencil,
   Phone,
   Plus,
+  RefreshCw,
   Save,
   Settings2,
   ShieldCheck,
@@ -366,6 +367,20 @@ export default function CoachDashboardPage() {
   const [externalIcsErrorMsg, setExternalIcsErrorMsg] = useState<string | null>(
     null
   );
+  const [calendarConflicts, setCalendarConflicts] = useState<
+    Array<{
+      date: string;
+      startMin: number;
+      endMin: number;
+      allDay: boolean;
+      summary: string;
+    }>
+  >([]);
+  const [loadingCalendarConflicts, setLoadingCalendarConflicts] =
+    useState(false);
+  const [calendarConflictsError, setCalendarConflictsError] = useState<
+    string | null
+  >(null);
   const [showCalGuide, setShowCalGuide] = useState(false);
   const [showExportCalGuide, setShowExportCalGuide] = useState(false);
   const [subscribedCalendars, setSubscribedCalendars] = useState<{
@@ -1227,6 +1242,54 @@ export default function CoachDashboardPage() {
     }
   }
 
+  async function loadCalendarConflicts(coachId: string, refresh = false) {
+    setLoadingCalendarConflicts(true);
+    setCalendarConflictsError(null);
+    try {
+      const res = await authFetch(
+        `/api/coaches/${encodeURIComponent(coachId)}/calendar-conflicts${
+          refresh ? "?refresh=1" : ""
+        }`
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setCalendarConflictsError(
+          data.error || "Could not check calendar conflicts right now."
+        );
+        return;
+      }
+      setCalendarConflicts(
+        Array.isArray(data.weeklyConflicts) ? data.weeklyConflicts : []
+      );
+    } catch {
+      setCalendarConflictsError("Could not reach your calendar feed right now.");
+    } finally {
+      setLoadingCalendarConflicts(false);
+    }
+  }
+
+  useEffect(() => {
+    if (
+      coachTab !== "schedule" ||
+      availabilitySubTab !== "calendar" ||
+      !activeCoach?.id
+    ) {
+      return;
+    }
+    if (!activeCoach.externalCalendarIcsUrl) {
+      setCalendarConflicts([]);
+      setCalendarConflictsError(null);
+      return;
+    }
+    loadCalendarConflicts(activeCoach.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    coachTab,
+    availabilitySubTab,
+    activeCoach?.id,
+    activeCoach?.externalCalendarIcsUrl,
+  ]);
+
   async function handleSaveExternalCalendarIcs(e: React.FormEvent) {
     e.preventDefault();
     setSavingExternalIcs(true);
@@ -1257,9 +1320,12 @@ export default function CoachDashboardPage() {
         setExternalIcsSavedMsg(
           `Connected & verified! Found ${count} upcoming busy ${
             count === 1 ? "event" : "events"
-          } that will automatically block lesson slots.`
+          } that will block overlapping weekly hours (Pop-Up Clinics stay open and warn you).`
         );
+        loadCalendarConflicts(activeCoach.id, true);
       } else {
+        setCalendarConflicts([]);
+        setCalendarConflictsError(null);
         setExternalIcsSavedMsg("Google Calendar auto-blocking disconnected.");
       }
     } catch {
@@ -4348,8 +4414,10 @@ export default function CoachDashboardPage() {
                     from your open slots.
                   </p>
                   <p className="text-[11px] font-semibold text-amber-900 bg-amber-50 border border-amber-200/80 rounded-lg px-2.5 py-1.5">
-                    Tip: Mark events <strong>Busy</strong> in Google Calendar to
-                    block lesson times (events marked Free stay bookable).
+                    Tip: Mark events <strong>Busy</strong> to block regular
+                    weekly hours (events marked Free stay bookable). Pop-Up
+                    Clinics stay open by default and show a warning if an event
+                    overlaps.
                   </p>
 
                   {showCalGuide && (
@@ -4408,6 +4476,113 @@ export default function CoachDashboardPage() {
                     <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-lg">
                       {externalIcsSavedMsg}
                     </p>
+                  )}
+
+                  {activeCoach.externalCalendarIcsUrl && (
+                    <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs font-bold text-slate-900">
+                            Upcoming Calendar Conflicts (Next 30 Days)
+                          </span>
+                          {!loadingCalendarConflicts &&
+                            calendarConflicts.length > 0 && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold">
+                                <AlertTriangle className="w-3 h-3" />
+                                {calendarConflicts.length} blocking
+                              </span>
+                            )}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={loadingCalendarConflicts}
+                          onClick={() =>
+                            loadCalendarConflicts(activeCoach.id, true)
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 disabled:opacity-60 shrink-0"
+                        >
+                          <RefreshCw
+                            className={`w-3 h-3 ${
+                              loadingCalendarConflicts ? "animate-spin" : ""
+                            }`}
+                          />
+                          Refresh
+                        </button>
+                      </div>
+
+                      {loadingCalendarConflicts ? (
+                        <p className="text-xs text-slate-500">
+                          Checking your calendar...
+                        </p>
+                      ) : calendarConflictsError ? (
+                        <p className="text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-3 py-1.5 rounded-lg">
+                          {calendarConflictsError}
+                        </p>
+                      ) : calendarConflicts.length === 0 ? (
+                        <p className="text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                          No calendar events are blocking your weekly hours over
+                          the next 30 days.
+                        </p>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <ul className="divide-y divide-amber-100 rounded-xl border border-amber-200/80 bg-amber-50/50 overflow-hidden">
+                            {calendarConflicts.slice(0, 12).map((c, idx) => {
+                              const [cy, cm, cd] = c.date
+                                .split("-")
+                                .map(Number);
+                              const dateLabel = new Date(
+                                cy,
+                                cm - 1,
+                                cd
+                              ).toLocaleDateString("en-US", {
+                                weekday: "short",
+                                month: "short",
+                                day: "numeric",
+                              });
+                              const fmtMin = (m: number) =>
+                                formatTime12h(
+                                  `${Math.floor(m / 60)
+                                    .toString()
+                                    .padStart(2, "0")}:${(m % 60)
+                                    .toString()
+                                    .padStart(2, "0")}`
+                                );
+                              return (
+                                <li
+                                  key={`${c.date}-${c.startMin}-${c.endMin}-${idx}`}
+                                  className="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                                >
+                                  <span className="font-semibold text-slate-900 truncate min-w-0">
+                                    {c.summary}
+                                  </span>
+                                  <span className="text-[11px] font-medium text-amber-900 whitespace-nowrap shrink-0">
+                                    {dateLabel} ·{" "}
+                                    {c.allDay
+                                      ? "All day"
+                                      : `${fmtMin(c.startMin)}–${fmtMin(
+                                          c.endMin
+                                        )}`}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {calendarConflicts.length > 12 && (
+                            <p className="text-[11px] text-slate-500">
+                              Showing first 12 of {calendarConflicts.length}{" "}
+                              conflicts.
+                            </p>
+                          )}
+                          <p className="text-[11px] text-slate-500 leading-relaxed">
+                            To keep any of these times open, set that event to{" "}
+                            <strong>Show As: Free</strong> in Google or Apple
+                            Calendar. Pop-Up Clinics stay open unless you turn
+                            on personal calendar blocking for that clinic.
+                          </p>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </form>
               </div>

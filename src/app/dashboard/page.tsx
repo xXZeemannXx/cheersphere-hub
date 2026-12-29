@@ -2219,7 +2219,7 @@ export default function CoachDashboardPage() {
           </div>
 
           {/* Compact Coach Utility Bar (Identity + Tier Badge + Copy Profile Link + Install) */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 px-3 py-2 sm:px-3.5 sm:py-2.5 flex flex-nowrap items-center justify-between gap-2">
+          <div className="bg-white rounded-2xl border border-slate-200/80 px-2.5 py-2 sm:px-3.5 sm:py-2.5 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
             <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
               <span className="hidden sm:inline-flex items-center gap-1 min-w-0">
                 <span className="shrink-0">
@@ -2232,7 +2232,7 @@ export default function CoachDashboardPage() {
                 </span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-full text-[11px] sm:text-[10px] font-bold border whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-1 px-2 py-1 sm:py-0.5 rounded-full text-[11px] sm:text-[10px] font-bold border whitespace-nowrap shrink-0 ${
                   coachIsPro
                     ? activeCoach.pro_override
                       ? "bg-emerald-50 text-emerald-800 border-emerald-200"
@@ -2252,7 +2252,7 @@ export default function CoachDashboardPage() {
               <button
                 type="button"
                 onClick={handleCopyBioLink}
-                className="min-h-[36px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 whitespace-nowrap shrink-0"
+                className="min-h-[36px] inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 hover:border-brand-300 text-xs font-semibold text-brand-700 whitespace-nowrap shrink-0"
               >
                 {copiedLink ? (
                   <>
@@ -2262,8 +2262,7 @@ export default function CoachDashboardPage() {
                 ) : (
                   <>
                     <Copy className="w-3.5 h-3.5" />
-                    <span className="sm:hidden">Copy link</span>
-                    <span className="hidden sm:inline">Copy profile link</span>
+                    <span>Copy Profile link</span>
                   </>
                 )}
               </button>

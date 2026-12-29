@@ -262,6 +262,16 @@ export function getAvailableSlots(params: {
   const leadCutoffEpochMin = nowEtEpochMin + coach.leadTimeHours * 60;
 
   const slots: AvailableSlot[] = [];
+  const seenStartTimes = new Set<string>();
+  const minutesToTime24 = (mins: number) =>
+    `${Math.floor(mins / 60).toString().padStart(2, "0")}:${(mins % 60)
+      .toString()
+      .padStart(2, "0")}`;
+
+  const useGapAnchoredTiling =
+    slotCapacity === 1 &&
+    Boolean(slotStepMinutes && slotStepMinutes >= 15) &&
+    slotStepMinutes === durationMinutes;
 
   for (const rule of rules) {
     const startMin = rule.startTime
@@ -270,6 +280,97 @@ export function getAvailableSlots(params: {
     const endMin = rule.endTime
       ? toMinutes(rule.endTime)
       : Math.round(rule.endHour * 60);
+
+    if (useGapAnchoredTiling) {
+      const rawBusy: { start: number; end: number }[] = [];
+      for (const b of activeBookings) {
+        const start = Math.max(startMin, toMinutes(b.startTime));
+        const end = Math.min(endMin, toMinutes(b.endTime));
+        if (end > start) rawBusy.push({ start, end });
+      }
+      for (const eb of externalBusyToday) {
+        const start = Math.max(startMin, eb.startMin);
+        const end = Math.min(endMin, eb.endMin);
+        if (end > start) rawBusy.push({ start, end });
+      }
+      rawBusy.sort((a, b) => a.start - b.start || a.end - b.end);
+
+      const mergedBusy: { start: number; end: number }[] = [];
+      for (const interval of rawBusy) {
+        const prev = mergedBusy[mergedBusy.length - 1];
+        if (prev && interval.start <= prev.end) {
+          prev.end = Math.max(prev.end, interval.end);
+        } else {
+          mergedBusy.push({ start: interval.start, end: interval.end });
+        }
+      }
+
+      const openGaps: { start: number; end: number }[] = [];
+      let gapCursor = startMin;
+      for (const busy of mergedBusy) {
+        if (busy.start > gapCursor) {
+          openGaps.push({ start: gapCursor, end: busy.start });
+        }
+        gapCursor = Math.max(gapCursor, busy.end);
+      }
+      if (gapCursor < endMin) {
+        openGaps.push({ start: gapCursor, end: endMin });
+      }
+
+      const ruleSlots: AvailableSlot[] = [];
+      const ruleSeenStarts = new Set<string>();
+
+      for (const interval of rawBusy) {
+        const startTime = minutesToTime24(interval.start);
+        const endTime = minutesToTime24(interval.end);
+        if (ruleSeenStarts.has(startTime)) continue;
+        ruleSeenStarts.add(startTime);
+        ruleSlots.push({
+          startTime,
+          endTime,
+          label: formatTime12h(startTime),
+          available: false,
+          spotsTotal: 1,
+          spotsRemaining: 0,
+        });
+      }
+
+      for (const gap of openGaps) {
+        for (
+          let cursor = gap.start;
+          cursor + durationMinutes <= gap.end;
+          cursor += durationMinutes
+        ) {
+          const h = Math.floor(cursor / 60);
+          const m = cursor % 60;
+          const startTime = minutesToTime24(cursor);
+          if (ruleSeenStarts.has(startTime)) continue;
+          ruleSeenStarts.add(startTime);
+          const endTime = addMinutes(startTime, durationMinutes);
+          const slotEpochMin = Math.floor(
+            Date.UTC(year, month - 1, day, h, m) / 60000
+          );
+          const meetsLeadTime = slotEpochMin >= leadCutoffEpochMin;
+          ruleSlots.push({
+            startTime,
+            endTime,
+            label: formatTime12h(startTime),
+            available: meetsLeadTime,
+            spotsTotal: 1,
+            spotsRemaining: 1,
+          });
+        }
+      }
+
+      ruleSlots.sort((a, b) => a.startTime.localeCompare(b.startTime));
+      for (const s of ruleSlots) {
+        if (seenStartTimes.has(s.startTime)) continue;
+        seenStartTimes.add(s.startTime);
+        slots.push(s);
+      }
+      continue;
+    }
+
     const stepMin =
       slotStepMinutes && slotStepMinutes >= 15
         ? slotStepMinutes
@@ -284,9 +385,9 @@ export function getAvailableSlots(params: {
     ) {
       const h = Math.floor(cursor / 60);
       const m = cursor % 60;
-      const startTime = `${h.toString().padStart(2, "0")}:${m
-        .toString()
-        .padStart(2, "0")}`;
+      const startTime = minutesToTime24(cursor);
+      if (seenStartTimes.has(startTime)) continue;
+      seenStartTimes.add(startTime);
       const endTime = addMinutes(startTime, durationMinutes);
 
       const slotEpochMin = Math.floor(

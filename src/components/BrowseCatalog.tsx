@@ -30,6 +30,13 @@ import {
   formatServiceStartingPrice,
   getLowestPriceCents,
 } from "@/lib/pricing";
+import {
+  RELATED_SKILL_CATEGORIES,
+  matchesExactLocationId,
+  matchesLocationOrTextQuery,
+  matchesSkillCategory,
+  parseSearchQuery,
+} from "@/lib/locationSearch";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { getAvailableSlots } from "@/lib/availability";
 import type {
@@ -44,6 +51,7 @@ import {
   ImportedListing,
   OfferingType,
   Service,
+  SkillCategory,
 } from "@/lib/types";
 import Link from "next/link";
 import { CoachAvatar } from "./CoachAvatar";
@@ -291,9 +299,7 @@ export function BrowseCatalog({
     const merged: GymLocation[] = [...LOCATIONS];
     for (const pin of mapPins) {
       const alreadyExists = merged.some((loc) =>
-        pin.name
-          .toLowerCase()
-          .includes(loc.name.toLowerCase().slice(0, 10))
+        matchesExactLocationId(loc.id, pin.id)
       );
       if (!alreadyExists) {
         merged.push({
@@ -304,7 +310,7 @@ export function BrowseCatalog({
           address: pin.address,
           city: pin.city,
           state: pin.state,
-          zip: "",
+          zip: pin.zip || "",
           county: `${pin.city}, ${pin.state}`,
           lat: pin.lat,
           lng: pin.lng,
@@ -363,32 +369,38 @@ export function BrowseCatalog({
     return distances.length > 0 ? Math.min(...distances) : null;
   }
 
-  function getExternalMiles(gymName: string): number | null {
-    if (!userCoords) return null;
-    const matched = allLocations.find(
-      (l) =>
-        gymName.toLowerCase().includes(l.name.toLowerCase().slice(0, 10)) ||
-        l.name.toLowerCase().includes(gymName.toLowerCase().slice(0, 10))
-    );
-    if (!matched) return null;
-    return getDistanceMiles(userCoords, { lat: matched.lat, lng: matched.lng });
-  }
-
-  const filteredNative = useMemo(() => {
-    if (bookingMode === "external") return [];
+  const matchingNativeAllModes = useMemo(() => {
     if (offeringType && offeringType !== "Private Lesson") return [];
-    const q = query.trim().toLowerCase();
+    const parsedQuery = parseSearchQuery(query);
 
     const list = liveServices.filter((service) => {
-      if (category && service.category !== category) return false;
+      if (
+        category &&
+        !matchesSkillCategory(
+          { category: service.category, title: service.title },
+          category
+        )
+      ) {
+        return false;
+      }
       if (coachId && service.coachId !== coachId) return false;
-      if (locationId && !service.locationIds.includes(locationId)) return false;
+      if (
+        locationId &&
+        !(service.locationIds || []).some((id) =>
+          matchesExactLocationId(locationId, id)
+        )
+      ) {
+        return false;
+      }
       if (stateFilter) {
         const coach =
           liveCoaches.find((c) => c.id === service.coachId) ||
           getCoachById(service.coachId);
         const matchesLocState = (service.locationIds || []).some(
-          (id) => getLocationById(id)?.state.toUpperCase() === stateFilter
+          (id) =>
+            (
+              allLocations.find((l) => l.id === id) || getLocationById(id)
+            )?.state.toUpperCase() === stateFilter
         );
         const matchesCoachState =
           coach?.state?.toUpperCase() === stateFilter;
@@ -408,7 +420,10 @@ export function BrowseCatalog({
         const locsToCheck = locationId
           ? [locationId]
           : Array.from(
-              new Set([...(service.locationIds || []), ...(coach.locationIds || [])])
+              new Set([
+                ...(service.locationIds || []),
+                ...(coach.locationIds || []),
+              ])
             );
         const minDuration = service.options?.[0]?.durationMinutes || 60;
         const hasOpenSlotOnDate = locsToCheck.some((locId) =>
@@ -423,27 +438,55 @@ export function BrowseCatalog({
         if (!hasOpenSlotOnDate) return false;
       }
 
-      if (q) {
+      if (parsedQuery.kind !== "empty") {
         const coach =
           liveCoaches.find((c) => c.id === service.coachId) ||
           getCoachById(service.coachId);
-        const venueTokens = (service.locationIds || [])
-          .map((locId) => allLocations.find((l) => l.id === locId))
-          .filter(Boolean)
-          .map((l) => `${l!.name} ${l!.city} ${l!.state} ${l!.address}`);
-        const haystack = [
-          service.title,
-          service.category,
-          service.shortDescription,
-          service.level,
-          coach?.name || "",
-          coach?.city || "",
-          coach?.state || "",
-          ...venueTokens,
-        ]
-          .join(" ")
-          .toLowerCase();
-        if (!haystack.includes(q)) return false;
+        const venueLocations = (service.locationIds || [])
+          .map(
+            (locId) =>
+              allLocations.find((l) => l.id === locId) || getLocationById(locId)
+          )
+          .filter((l): l is GymLocation => Boolean(l));
+
+        if (parsedQuery.kind === "location") {
+          const matchesAnyVenue = venueLocations.some((l) =>
+            matchesLocationOrTextQuery(parsedQuery, {
+              gymName: l.name,
+              city: l.city,
+              state: l.state,
+              zip: l.zip,
+              address: l.address,
+              county: l.county,
+            })
+          );
+          const matchesCoachHome =
+            venueLocations.length === 0 &&
+            matchesLocationOrTextQuery(parsedQuery, {
+              city: coach?.city || "",
+              state: coach?.state || "",
+            });
+          if (!matchesAnyVenue && !matchesCoachHome) return false;
+        } else {
+          const matchedText = matchesLocationOrTextQuery(parsedQuery, {
+            gymName: venueLocations.map((l) => l.name).join(" "),
+            city: venueLocations.map((l) => l.city).join(" "),
+            state: venueLocations.map((l) => l.state).join(" "),
+            zip: venueLocations.map((l) => l.zip).join(" "),
+            address: venueLocations.map((l) => l.address).join(" "),
+            county: venueLocations.map((l) => l.county).join(" "),
+            extraText: [
+              service.title,
+              service.category,
+              service.shortDescription,
+              service.level,
+              coach?.name || "",
+              coach?.city || "",
+              coach?.state || "",
+            ],
+          });
+          if (!matchedText) return false;
+        }
       }
       return true;
     });
@@ -459,7 +502,6 @@ export function BrowseCatalog({
       (a, b) => getLowestPriceCents(a) - getLowestPriceCents(b)
     );
   }, [
-    bookingMode,
     offeringType,
     query,
     category,
@@ -472,28 +514,40 @@ export function BrowseCatalog({
     liveServices,
     liveCoaches,
     liveBookings,
+    allLocations,
   ]);
+
+  const filteredNative =
+    bookingMode === "external" ? [] : matchingNativeAllModes;
 
   const visibleExternalGroups =
     bookingMode === "native" || coachId ? [] : externalGroups;
   const externalListingsCount =
     bookingMode === "native" || coachId ? 0 : extTotalListings;
 
-  // Gym markers with accurate offering counts for the interactive map (capped cleanly via mapPins)
+  const hasActiveFilter = Boolean(
+    debouncedQuery ||
+      stateFilter ||
+      category ||
+      locationId ||
+      offeringType ||
+      coachId ||
+      dateFilter ||
+      bookingMode !== "all"
+  );
+
+  // Gym markers with accurate offering counts for the interactive map (exact ID matching, active filters)
   const mapGyms = useMemo(() => {
-    const pinMap = new Map(mapPins.map((p) => [p.id, p]));
-    return allLocations.map((loc) => {
-      const nativeCount = SERVICES.filter(
-        (s) =>
-          s.locationIds.includes(loc.id) &&
-          (!category || s.category === category)
+    const items = allLocations.map((loc) => {
+      const nativeCount = filteredNative.filter((s) =>
+        (s.locationIds || []).some((id) => matchesExactLocationId(loc.id, id))
       ).length;
-      const pin = pinMap.get(loc.id);
-      const externalCount = pin
-        ? pin.externalCount
-        : mapPins.find((p) =>
-            p.name.toLowerCase().includes(loc.name.toLowerCase().slice(0, 10))
-          )?.externalCount || 0;
+      const externalCount =
+        bookingMode === "native" || coachId
+          ? 0
+          : mapPins
+              .filter((p) => matchesExactLocationId(loc.id, p.id))
+              .reduce((sum, p) => sum + p.externalCount, 0);
       return {
         location: loc,
         nativeCount,
@@ -501,7 +555,22 @@ export function BrowseCatalog({
         totalOfferings: nativeCount + externalCount,
       };
     });
-  }, [allLocations, mapPins, category]);
+
+    if (!hasActiveFilter) return items;
+    return items.filter(
+      (g) =>
+        g.totalOfferings > 0 ||
+        (locationId && matchesExactLocationId(locationId, g.location.id))
+    );
+  }, [
+    allLocations,
+    mapPins,
+    filteredNative,
+    bookingMode,
+    coachId,
+    hasActiveFilter,
+    locationId,
+  ]);
 
   const totalCount = filteredNative.length + externalListingsCount;
   const activeDropdownCount = [
@@ -632,7 +701,7 @@ export function BrowseCatalog({
           initialApproxCoords={initialApproxCoords}
           radiusMiles={radiusMiles}
           hasExplicitFilter={Boolean(
-            stateFilter || debouncedQuery || locationId
+            stateFilter || debouncedQuery || locationId || category
           )}
           onScrollToListings={() =>
             listingsRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -645,11 +714,11 @@ export function BrowseCatalog({
         {[
           {
             id: "all" as const,
-            label: `All (${liveServices.length + extTotalListings})`,
+            label: `All (${matchingNativeAllModes.length + extTotalListings})`,
           },
           {
             id: "native" as const,
-            label: `CheerSphere (${liveServices.length})`,
+            label: `CheerSphere (${matchingNativeAllModes.length})`,
           },
           {
             id: "external" as const,
@@ -1117,24 +1186,53 @@ export function BrowseCatalog({
         </div>
       )}
 
-      {!loadingImported && totalCount === 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center">
-          <h3 className="font-display font-bold text-lg text-slate-900">
-            No cheer offerings match those filters
-          </h3>
-          <p className="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
-            Try clearing a filter to see all native CheerSphere coaches and
-            auto-synced NJ gym offerings.
-          </p>
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="mt-5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
-          >
-            Show All Offerings
-          </button>
-        </div>
-      )}
+      {!loadingImported && totalCount === 0 && (() => {
+        const relatedSkills = category
+          ? RELATED_SKILL_CATEGORIES[category as SkillCategory] || []
+          : [];
+        return (
+          <div className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-12 text-center">
+            <h3 className="font-display font-bold text-lg text-slate-900">
+              {category
+                ? `No ${category} offerings ${
+                    query.trim() ? `found for "${query.trim()}"` : "listed yet"
+                  }`
+                : "No cheer offerings match those filters"}
+            </h3>
+            <p className="text-sm text-slate-600 mt-1.5 max-w-md mx-auto">
+              {relatedSkills.length > 0
+                ? "Explore a related skill below or clear your filters to browse all CheerSphere coaches and synced gyms."
+                : "Try clearing a filter to see all native CheerSphere coaches and auto-synced gym offerings."}
+            </p>
+            {relatedSkills.length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                  Related skills
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {relatedSkills.map((skill) => (
+                    <button
+                      key={skill}
+                      type="button"
+                      onClick={() => setCategory(skill)}
+                      className="px-4 py-2 rounded-full bg-brand-50 hover:bg-brand-100 border border-brand-200 text-brand-700 text-xs sm:text-sm font-semibold transition-colors"
+                    >
+                      {skill}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-5 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold"
+            >
+              Show All Offerings
+            </button>
+          </div>
+        );
+      })()}
     </div>
   );
 }

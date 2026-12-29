@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { COACHES, LOCATIONS, SERVICES } from "@/lib/data";
 import { formatServiceStartingPrice } from "@/lib/pricing";
+import {
+  matchesLocationOrTextQuery,
+  parseSearchQuery,
+} from "@/lib/locationSearch";
 import { Coach, GymLocation, Service } from "@/lib/types";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import type { GymsPageItem, GymsPageResponse } from "@/lib/catalogQuery";
@@ -167,16 +171,25 @@ export function GymsDirectory({
   }
 
   // Filter static founding partner gyms to match current search / state / radius
+  const parsedSearchQuery = parseSearchQuery(debouncedQuery);
   const matchingStaticGyms =
     directoryTab === "gyms"
       ? foundingPartnerLocations.filter((loc) => {
           if (stateFilter && loc.state.toUpperCase() !== stateFilter) {
             return false;
           }
-          if (debouncedQuery) {
-            const q = debouncedQuery.toLowerCase();
-            const hay = `${loc.name} ${loc.city} ${loc.state} ${loc.address} ${loc.county}`.toLowerCase();
-            if (!hay.includes(q)) return false;
+          if (
+            parsedSearchQuery.kind !== "empty" &&
+            !matchesLocationOrTextQuery(parsedSearchQuery, {
+              gymName: loc.name,
+              city: loc.city,
+              state: loc.state,
+              zip: loc.zip,
+              address: loc.address,
+              county: loc.county,
+            })
+          ) {
+            return false;
           }
           if (userCoords && radiusMiles > 0) {
             const d = getDistanceMiles(userCoords, {

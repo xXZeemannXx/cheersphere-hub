@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/pricing.test.ts"
+    "test": "node --test tests/pricing.test.ts tests/locationSearch.test.ts"
   },
   "dependencies": {
     "@stripe/react-stripe-js": "^3.1.1",

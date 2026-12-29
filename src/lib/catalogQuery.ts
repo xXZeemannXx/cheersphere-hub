@@ -1,6 +1,15 @@
 import { dbListGymSources, dbListImportedListings } from "./supabaseDb";
 import { LOCATIONS } from "./data";
 import { getDistanceMiles } from "./geo";
+import {
+  extractZip5,
+  getCanonicalLocationId,
+  isMappedPartnerSourceId,
+  matchesExactLocationId,
+  matchesLocationOrTextQuery,
+  matchesSkillCategory,
+  parseSearchQuery,
+} from "./locationSearch";
 import { GymSource, ImportedListing } from "./types";
 
 const CACHE_TTL_MS = 60_000;
@@ -74,9 +83,7 @@ export function isPublicReadySource(src: GymSource): boolean {
 }
 
 function isStaticPartnerDuplicate(src: GymSource): boolean {
-  return LOCATIONS.some((loc) =>
-    src.gymName.toLowerCase().includes(loc.name.toLowerCase().slice(0, 10))
-  );
+  return isMappedPartnerSourceId(src.id);
 }
 
 function normalizeState(raw?: string): string {
@@ -128,7 +135,7 @@ export async function queryGymsPage(
 ): Promise<GymsPageResponse> {
   const snapshot = await getCatalogSnapshot();
   const tab = params.tab === "clinics" ? "clinics" : "gyms";
-  const q = (params.q || "").trim().toLowerCase();
+  const parsedQuery = parseSearchQuery(params.q || "");
   const stateFilter = normalizeState(params.state);
   const page = Math.max(1, Math.floor(params.page || 1));
   const pageSize = Math.min(50, Math.max(1, Math.floor(params.pageSize || 24)));
@@ -166,19 +173,17 @@ export async function queryGymsPage(
 
     const srcListings = snapshot.listingsBySourceId.get(src.id) || [];
 
-    if (q) {
-      const gymHaystack = `${src.gymName} ${src.city} ${src.state} ${
-        src.address || ""
-      }`.toLowerCase();
-      const matchesGym = gymHaystack.includes(q);
-      const matchesListing =
-        !matchesGym &&
-        srcListings.some((l) =>
-          `${l.title} ${l.category} ${l.offeringType}`
-            .toLowerCase()
-            .includes(q)
-        );
-      if (!matchesGym && !matchesListing) continue;
+    if (parsedQuery.kind !== "empty") {
+      const matched = matchesLocationOrTextQuery(parsedQuery, {
+        gymName: src.gymName,
+        city: src.city,
+        state: src.state,
+        address: src.address,
+        extraText: srcListings.map(
+          (l) => `${l.title} ${l.category} ${l.offeringType}`
+        ),
+      });
+      if (!matched) continue;
     }
 
     const distanceMiles =
@@ -243,11 +248,13 @@ export interface BrowseGymGroup {
 
 export interface BrowseMapPin {
   id: string;
+  canonicalLocationId?: string;
   name: string;
   shortName: string;
   address: string;
   city: string;
   state: string;
+  zip?: string;
   lat: number;
   lng: number;
   externalCount: number;
@@ -283,7 +290,7 @@ export async function queryBrowsePage(
   params: BrowseQueryParams = {}
 ): Promise<BrowsePageResponse> {
   const snapshot = await getCatalogSnapshot();
-  const q = (params.q || "").trim().toLowerCase();
+  const parsedQuery = parseSearchQuery(params.q || "");
   const category = (params.category || "").trim();
   const offeringType = (params.type || "").trim();
   const locationId = (params.locationId || "").trim();
@@ -308,10 +315,6 @@ export async function queryBrowsePage(
     }
   }
 
-  const selectedStaticLoc = locationId
-    ? LOCATIONS.find((l) => l.id === locationId)
-    : undefined;
-
   const groupsMap = new Map<string, BrowseGymGroup>();
   let totalListings = 0;
 
@@ -319,34 +322,42 @@ export async function queryBrowsePage(
     const src = sourceById.get(item.sourceId);
     if (src && !isPublicReadySource(src)) continue;
 
-    if (category && item.category !== category) continue;
+    if (
+      category &&
+      !matchesSkillCategory(
+        {
+          category: item.category,
+          title: item.title,
+          gymName: src?.gymName || item.gymName,
+          scheduleNote: item.scheduleNote,
+        },
+        category
+      )
+    ) {
+      continue;
+    }
     if (offeringType && item.offeringType !== offeringType) continue;
     if (stateFilter && normalizeState(item.state || src?.state) !== stateFilter) {
       continue;
     }
-    if (locationId) {
-      const matchesSourceId = item.sourceId === locationId;
-      const matchesStaticName =
-        selectedStaticLoc &&
-        item.gymName
-          .toLowerCase()
-          .includes(selectedStaticLoc.name.toLowerCase().slice(0, 10));
-      if (!matchesSourceId && !matchesStaticName) continue;
+    if (locationId && !matchesExactLocationId(locationId, item.sourceId)) {
+      continue;
     }
-    if (q) {
-      const haystack = [
-        item.title,
-        item.gymName,
-        item.city,
-        item.state,
-        item.category,
-        item.offeringType,
-        item.coachLabel || "",
-        item.scheduleNote || "",
-      ]
-        .join(" ")
-        .toLowerCase();
-      if (!haystack.includes(q)) continue;
+    if (parsedQuery.kind !== "empty") {
+      const matched = matchesLocationOrTextQuery(parsedQuery, {
+        gymName: src?.gymName || item.gymName,
+        city: item.city || src?.city || "",
+        state: item.state || src?.state || "",
+        address: src?.address || item.address || "",
+        extraText: [
+          item.title,
+          item.category,
+          item.offeringType,
+          item.coachLabel || "",
+          item.scheduleNote || "",
+        ],
+      });
+      if (!matched) continue;
     }
 
     const lat = src?.lat ?? 0;
@@ -413,11 +424,13 @@ export async function queryBrowsePage(
       .slice(0, 150)
       .map((g) => ({
         id: g.sourceId,
+        canonicalLocationId: getCanonicalLocationId(g.sourceId),
         name: g.gymName,
         shortName: `${g.gymName} (${g.city}, ${g.state})`,
         address: g.address || `${g.city}, ${g.state}`,
         city: g.city,
         state: g.state,
+        zip: extractZip5(g.address) || "",
         lat: g.lat,
         lng: g.lng,
         externalCount: g.items.length,

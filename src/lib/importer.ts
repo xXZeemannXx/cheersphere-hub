@@ -1140,8 +1140,12 @@ export async function geocodeLocation(
 
 function inferCategory(text: string): SkillCategory {
   const t = text.toLowerCase();
+  if (/\bacro(?:bat(?:ic|ics)?)?\b/.test(t)) return "Acro";
+  if (/\ball[-\s]?girl\b|\bgroup\s*stunt|\b2[-\s]?man\b|\bbaskets?\b/.test(t))
+    return "All-Girl & Group Stunting";
   if (t.includes("stunt") || t.includes("coed")) return "Coed Stunting";
-  if (t.includes("flyer") || t.includes("flex") || t.includes("jump"))
+  if (/\bjumps?\b/.test(t) && !t.includes("flyer")) return "Jumps";
+  if (t.includes("flyer") || t.includes("flex") || t.includes("stretch"))
     return "Flyer Training";
   if (t.includes("strength") || t.includes("college") || t.includes("cond"))
     return "Strength & College Prep";

@@ -32,8 +32,8 @@ export default function PrivacyPage() {
               collect the information needed to run the marketplace: your name,
               email address, phone number, account role (Parent/Guardian, Coach,
               or Gym Owner), city/state, and — when booking a lesson — athlete
-              name, age, skill level, waiver/policy acceptance timestamps,
-              lesson credit balances, and optional training notes. Coaches may
+              name, age, skill level, waiver/policy acceptance timestamps, and
+              optional training notes. Coaches may
               also upload a profile photo, bio, schedule, and direct payment
               instructions.
             </p>
@@ -63,8 +63,8 @@ export default function PrivacyPage() {
             <p>
               We use your information to authenticate your account, show public
               coach profiles and gym listings, share booking details with the
-              specific coach you reserve, track coach-specific lesson credits,
-              send transactional booking confirmations/reminders, and improve
+              specific coach you reserve, send transactional booking
+              confirmations/reminders, and improve
               local search discovery. We never sell your personal information.
             </p>
             <p>

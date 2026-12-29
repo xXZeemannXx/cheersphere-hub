@@ -1,6 +1,7 @@
 import { Booking, Coach, GymLocation } from "./types";
 import { formatPrice } from "./data";
 import { formatTime12h } from "./availability";
+import { CANCELLATION_POLICY } from "./policies";
 
 const BASE_SITE_URL = "https://www.cheersphere.net";
 
@@ -126,7 +127,7 @@ export function renderBookingConfirmationEmail(
         <p style="margin:0;font-size:12px;color:#475569;">${escapeHtml(checkInNote)}</p>
       </div>
       <p style="margin:0 0 16px;font-size:12px;color:#475569;background:#fefce8;border:1px solid #fde68a;border-radius:10px;padding:10px 12px;">
-        <strong>Cancellation Policy:</strong> There are no refunds or credits for parent cancellations or no-shows. Full refunds apply if the coach cancels, the lesson cannot take place, or a refund is otherwise required (coaches may agree to reschedule instead).
+        <strong>Cancellation Policy:</strong> ${escapeHtml(CANCELLATION_POLICY.shortSummary)}
         <a href="${BASE_SITE_URL}/cancellation-policy" style="color:#1d4ed8;font-weight:600;">View policy</a>.
       </p>
       <a href="${BASE_SITE_URL}/booking/${encodeURIComponent(booking.id)}?code=${encodeURIComponent(booking.confirmationCode)}&email=${encodeURIComponent(booking.contactEmail)}" style="display:inline-block;background:#1d4ed8;color:#ffffff;text-decoration:none;font-size:13px;font-weight:700;padding:11px 18px;border-radius:10px;">
@@ -228,7 +229,7 @@ export function renderCancellationCreditEmail(
       </div>`
     : `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:16px 0;">
         <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:0.04em;">Cancellation Policy Applied — No Refund or Credit</p>
-        <p style="margin:0;font-size:12px;color:#475569;line-height:1.5;">Per CheerSphere&apos;s cancellation policy, parent cancellations and no-shows are not eligible for refunds or credits. If you and ${escapeHtml(coach.name)} agree to reschedule, your coach can move your session directly.</p>
+        <p style="margin:0;font-size:12px;color:#475569;line-height:1.5;">${escapeHtml(CANCELLATION_POLICY.manageBookingNotice)} If you and ${escapeHtml(coach.name)} agree to reschedule, your coach can move your session directly.</p>
       </div>`;
 
   const html = wrapEmailShell(

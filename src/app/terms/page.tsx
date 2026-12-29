@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CANCELLATION_POLICY, PAYMENT_POLICY } from "@/lib/policies";
 
 export const metadata = {
   title: "Terms of Service | CheerSphere",
@@ -75,13 +76,8 @@ export default function TermsPage() {
               4. Payments, Coach Pro Subscriptions &amp; Platform Fees
             </h2>
             <p>
-              Basic scheduling and accepting payments are free for coaches. For
-              direct-pay bookings, families settle payment directly with the
-              coach (e.g., Venmo, Zelle, or cash). When online card or Apple Pay
-              checkout is enabled for a coach, bookings confirm instantly with
-              full payment upfront and payment processing and coach payouts are
-              powered by <strong className="text-slate-900">Stripe</strong>.
-              Coaches set their own minimum booking notice.
+              Basic scheduling and accepting payments are free for coaches.{" "}
+              {PAYMENT_POLICY.instantBookingRule}
             </p>
             <ul className="list-disc list-inside space-y-1.5 pl-1">
               <li>
@@ -98,12 +94,8 @@ export default function TermsPage() {
                 <strong className="text-slate-900">
                   Online Booking Fees &amp; Refunds:
                 </strong>{" "}
-                On online Stripe bookings, the coach pays standard Stripe
-                processing fees (2.9% + $0.30) and CheerSphere&apos;s{" "}
-                <strong className="text-slate-900">1.5% booking fee</strong>.
-                If a refund is issued, CheerSphere refunds its 1.5% fee on the
-                amount refunded; the coach covers the original Stripe processing
-                fee.
+                {PAYMENT_POLICY.parentFeeClarification}{" "}
+                {PAYMENT_POLICY.refundFeeRule}
               </li>
               <li>
                 <strong className="text-slate-900">
@@ -122,12 +114,7 @@ export default function TermsPage() {
               5. Cancellations &amp; Refunds
             </h2>
             <p>
-              There are{" "}
-              <strong className="text-slate-900">no refunds or credits</strong>{" "}
-              when a parent cancels or does not show up. If the coach cancels,
-              the lesson cannot take place, or a refund is otherwise required,
-              we will refund the booking (coaches may agree to reschedule
-              instead). See our full{" "}
+              {CANCELLATION_POLICY.shortSummary} See our full{" "}
               <Link
                 href="/cancellation-policy"
                 className="text-brand-600 font-semibold hover:underline"

@@ -91,7 +91,8 @@ export default async function BrowsePage({
           Explore Cheer Lessons, Classes &amp; Gyms
         </h1>
         <p className="hidden sm:block text-slate-600 mt-2 max-w-2xl">
-          Book participating CheerSphere coaches directly (pay at lesson), or
+          Book participating CheerSphere coaches with no booking fees for
+          parents (pay online where available or directly to your coach), or
           jump straight to auto-synced classes, clinics, and floor rentals on
           Acuity &amp; iClassPro.
         </p>

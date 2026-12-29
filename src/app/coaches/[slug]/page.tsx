@@ -20,6 +20,11 @@ import {
 } from "@/lib/supabaseDb";
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachAvailabilityPreview } from "@/components/CoachAvailabilityPreview";
+import { isStripeConfigured } from "@/lib/stripe";
+import {
+  CANCELLATION_POLICY,
+  getCoachPaymentSummary,
+} from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +41,11 @@ export default async function CoachProfilePage({
   if (!coach) notFound();
 
   const services = getServicesForCoach(coach);
+  const onlineCheckoutEnabled = Boolean(
+    isStripeConfigured() &&
+      coach.stripe_account_id &&
+      coach.stripe_charges_enabled
+  );
   const locations = coach.locationIds
     .map((id) => allLocations.find((l) => l.id === id))
     .filter(Boolean);
@@ -367,15 +377,21 @@ export default async function CoachProfilePage({
               </p>
               <p>
                 <strong className="text-slate-900">Cancellation:</strong>{" "}
-                {coach.cancellationPolicy}
+                {CANCELLATION_POLICY.shortSummary}{" "}
+                <Link
+                  href="/cancellation-policy"
+                  className="font-semibold text-brand-600 hover:underline"
+                >
+                  Read full policy
+                </Link>
               </p>
               <p>
-                <strong className="text-slate-900">Payment:</strong> Pay{" "}
-                {coach.name.split(" ")[0]} directly via{" "}
-                {(coach.paymentMethods || ["Venmo", "Zelle", "Cash at Lesson"]).join(
-                  ", "
-                )}{" "}
-                — no online booking fees.
+                <strong className="text-slate-900">Payment:</strong>{" "}
+                {getCoachPaymentSummary(
+                  coach.name.split(" ")[0],
+                  coach.paymentMethods,
+                  onlineCheckoutEnabled
+                )}
               </p>
             </div>
           </div>

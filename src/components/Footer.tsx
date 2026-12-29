@@ -5,6 +5,7 @@ import Link from "next/link";
 import { MapPin, Mail, ShieldCheck } from "lucide-react";
 import { LOCATIONS } from "@/lib/data";
 import { GymLocation } from "@/lib/types";
+import { CANCELLATION_POLICY, PAYMENT_POLICY } from "@/lib/policies";
 
 export function Footer() {
   const [recentLocations, setRecentLocations] = useState<GymLocation[]>(
@@ -42,7 +43,7 @@ export function Footer() {
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400 font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
-              No Booking Fees
+              {PAYMENT_POLICY.noParentBookingFeePill}
             </span>
           </div>
 
@@ -110,7 +111,7 @@ export function Footer() {
             </p>
             <div className="flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium">
               <ShieldCheck className="w-3.5 h-3.5" />
-              No Booking Fees · Pay Coach Directly
+              {PAYMENT_POLICY.marketplaceTagline}
             </div>
           </div>
 
@@ -238,7 +239,7 @@ export function Footer() {
             href="/cancellation-policy"
             className="hidden sm:block hover:text-white transition-colors"
           >
-            No refunds/credits on parent cancels · Full refund if coach cancels
+            {CANCELLATION_POLICY.footerSummary}
           </Link>
         </div>
       </div>

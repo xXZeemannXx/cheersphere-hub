@@ -34,6 +34,11 @@ import { AvailableSlot } from "@/lib/availability";
 import { Coordinates, formatDistance, getDistanceMiles } from "@/lib/geo";
 import { CoachAvatar } from "./CoachAvatar";
 import type { MapGymItem } from "./GymMap";
+import {
+  CANCELLATION_POLICY,
+  PAYMENT_POLICY,
+  getSelectedPaymentCopy,
+} from "@/lib/policies";
 
 const GymMap = dynamic(() => import("./GymMap").then((m) => m.GymMap), {
   ssr: false,
@@ -502,6 +507,12 @@ export function BookingWizard() {
       (coach.stripe_account_id && coach.stripe_charges_enabled)
   );
   const willPayOnline = coachAcceptsOnline && paymentChoice === "online";
+  const selectedPaymentCopy = getSelectedPaymentCopy({
+    coachName: coach.name,
+    paymentMethods: coach.paymentMethods,
+    onlineEnabled: coachAcceptsOnline,
+    choice: paymentChoice,
+  });
 
   async function handleConfirmSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -985,7 +996,8 @@ export function BookingWizard() {
                     Choose your coach &amp; lesson
                   </h2>
                   <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                    No booking fees — pay your coach directly at the lesson.
+                    {PAYMENT_POLICY.noParentBookingFeeBadge} — pay online (where
+                    available) or directly to your coach.
                   </p>
                 </div>
                 {coachFilterId ? (
@@ -1182,7 +1194,10 @@ export function BookingWizard() {
                           {opt.label}
                         </p>
                         <p className="text-xs text-slate-500">
-                          {opt.durationMinutes} min · Pay coach directly
+                          {opt.durationMinutes} min ·{" "}
+                          {coachAcceptsOnline
+                            ? "Pay online or in person"
+                            : "Pay coach directly"}
                         </p>
                       </div>
                       <span className="font-display font-extrabold text-lg text-brand-700">
@@ -1522,18 +1537,17 @@ export function BookingWizard() {
             }`}
           >
             <div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display font-bold text-xl text-slate-900">
                   3. Athlete details &amp; confirm slot
                 </h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  No booking fees
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold whitespace-nowrap shrink-0">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  {PAYMENT_POLICY.noParentBookingFeeBadge}
                 </span>
               </div>
               <p className="text-sm text-slate-500 mt-1">
-                No credit card or account required. Reserve your time slot now
-                and pay your coach directly.
+                {selectedPaymentCopy.step3Intro}
               </p>
             </div>
 
@@ -1779,11 +1793,7 @@ export function BookingWizard() {
                   className="mt-1 w-4 h-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                 />
                 <span className="text-xs text-slate-600 leading-relaxed">
-                  I agree to the{" "}
-                  <strong className="text-slate-900">
-                    24-hour cancellation notice policy
-                  </strong>{" "}
-                  and understand first-time visitors complete{" "}
+                  I understand first-time visitors complete{" "}
                   {selectedLocation?.name
                     ? selectedLocation.name.endsWith("s")
                       ? `${selectedLocation.name}'`
@@ -1818,10 +1828,7 @@ export function BookingWizard() {
                   className="mt-0.5 w-4 h-4 rounded border-amber-400 text-brand-600 focus:ring-brand-500 shrink-0"
                 />
                 <span className="text-xs text-slate-800 leading-relaxed font-medium">
-                  I understand there are no refunds or credits if I cancel or do
-                  not show up. Full refunds apply only if the coach cancels, the
-                  lesson cannot take place, or a refund is otherwise required
-                  (coaches may agree to reschedule instead).{" "}
+                  {CANCELLATION_POLICY.checkoutAcknowledgement}{" "}
                   <a
                     href="/cancellation-policy"
                     target="_blank"
@@ -1935,9 +1942,7 @@ export function BookingWizard() {
                   : "Coach Rate"}
               </p>
               <p className="text-[11px] text-emerald-600 font-semibold">
-                {willPayOnline
-                  ? "Full payment upfront · card or Apple Pay"
-                  : "Pay coach directly · $0 due online"}
+                {selectedPaymentCopy.rateSubtext}
               </p>
             </div>
             <span className="font-display font-extrabold text-2xl text-slate-900">
@@ -1947,10 +1952,7 @@ export function BookingWizard() {
 
           <div className="rounded-xl bg-slate-50 p-3.5 flex items-start gap-2.5 text-xs text-slate-600">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-            <span>
-              Accepted by {coach.name.split(" ")[0]}:{" "}
-              {coach.paymentMethods.join(" · ")}
-            </span>
+            <span>{selectedPaymentCopy.summaryMethodText}</span>
           </div>
         </div>
       </aside>
@@ -1962,7 +1964,7 @@ export function BookingWizard() {
             <p className="font-display font-extrabold text-lg leading-none text-slate-900">
               {formatPrice(balanceDueCents)}{" "}
               <span className="text-[11px] font-semibold text-emerald-600">
-                {willPayOnline ? "online" : "at lesson"}
+                {selectedPaymentCopy.mobilePriceSuffix}
               </span>
             </p>
             <p className="text-[11px] text-slate-500 truncate mt-1">

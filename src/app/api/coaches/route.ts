@@ -9,6 +9,7 @@ import { verifyRequestUser } from "@/lib/serverAuth";
 import { verifyExternalIcsUrl } from "@/lib/icsBusy";
 import { isProCoach } from "@/lib/coachTier";
 import { isStripeConfigured } from "@/lib/stripe";
+import { CANCELLATION_POLICY } from "@/lib/policies";
 import { Coach } from "@/lib/types";
 
 function sanitizeCoachForCaller(
@@ -156,8 +157,7 @@ export async function POST(request: NextRequest) {
       rating: 0,
       reviewCount: 0,
       leadTimeHours: 12,
-      cancellationPolicy:
-        "Free cancellation or rescheduling up to 24 hours before your session.",
+      cancellationPolicy: CANCELLATION_POLICY.shortSummary,
       schedule:
         body.schedule && body.schedule.length > 0
           ? body.schedule

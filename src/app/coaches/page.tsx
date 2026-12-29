@@ -13,6 +13,7 @@ import {
 import { CoachAvatar } from "@/components/CoachAvatar";
 import { CoachAvailabilityPreview } from "@/components/CoachAvailabilityPreview";
 import { Reveal } from "@/components/Reveal";
+import { PAYMENT_POLICY } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,8 @@ export default async function CoachesPage() {
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             Private coaches for coed stunting, tumbling, flyer training, and
-            college prep. No booking fees — pay your coach directly.
+            college prep. {PAYMENT_POLICY.noParentBookingFeeBadge} — pay online
+            (where available) or directly to your coach.
           </p>
         </div>
         <Link

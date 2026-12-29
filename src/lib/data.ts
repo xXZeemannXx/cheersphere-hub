@@ -1,4 +1,5 @@
 import { Coach, GymLocation, Service, SkillCategory } from "./types";
+import { CANCELLATION_POLICY } from "./policies";
 
 export const SKILL_SUBCATEGORIES: Record<SkillCategory, string[]> = {
   Tumbling: [
@@ -207,8 +208,7 @@ export const COACHES: Coach[] = [
     rating: 5.0,
     reviewCount: 42,
     leadTimeHours: 8,
-    cancellationPolicy:
-      "Free reschedule or full refund up to 24 hours before your session. Within 24 hours, sessions may be rescheduled once at coach discretion.",
+    cancellationPolicy: CANCELLATION_POLICY.shortSummary,
     schedule: [
       { dayOfWeek: 1, startHour: 15, endHour: 20, locationId: "stingray-allstars-nj" },
       { dayOfWeek: 2, startHour: 15, endHour: 20, locationId: "nj-premier-allstars" },
@@ -276,8 +276,7 @@ export const COACHES: Coach[] = [
     rating: 4.9,
     reviewCount: 31,
     leadTimeHours: 12,
-    cancellationPolicy:
-      "24-hour notice required for cancellations or rescheduling. Full refund when canceled 24+ hours in advance.",
+    cancellationPolicy: CANCELLATION_POLICY.shortSummary,
     schedule: [
       { dayOfWeek: 1, startHour: 16, endHour: 20, locationId: "nj-premier-allstars" },
       { dayOfWeek: 3, startHour: 16, endHour: 20, locationId: "nj-premier-allstars" },
@@ -342,8 +341,7 @@ export const COACHES: Coach[] = [
     rating: 5.0,
     reviewCount: 27,
     leadTimeHours: 12,
-    cancellationPolicy:
-      "Cancel or reschedule free up to 24 hours before your lesson start time.",
+    cancellationPolicy: CANCELLATION_POLICY.shortSummary,
     schedule: [
       { dayOfWeek: 2, startHour: 16, endHour: 20, locationId: "world-cup-freehold" },
       { dayOfWeek: 3, startHour: 16, endHour: 20, locationId: "nj-premier-allstars" },

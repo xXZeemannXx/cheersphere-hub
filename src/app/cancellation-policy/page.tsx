@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CANCELLATION_POLICY, PAYMENT_POLICY } from "@/lib/policies";
 
 export const metadata = {
   title: "Cancellation Policy | CheerSphere",
@@ -23,13 +24,9 @@ export default function CancellationPolicyPage() {
         </div>
 
         <div className="rounded-2xl bg-brand-50/70 border border-brand-200 p-4 sm:p-5 text-sm text-brand-950 leading-relaxed">
-          <p className="font-bold">One Policy for Everyone</p>
+          <p className="font-bold">{CANCELLATION_POLICY.headline}</p>
           <p className="mt-1 text-xs sm:text-sm text-brand-900">
-            There are <strong>no refunds or credits</strong> when a parent
-            cancels or does not show up. If a <strong>coach cancels</strong>,
-            the lesson cannot take place, or a refund is otherwise required, we
-            will issue a <strong>full refund</strong>. Coaches may agree to
-            reschedule instead.
+            {CANCELLATION_POLICY.shortSummary}
           </p>
         </div>
 
@@ -38,50 +35,26 @@ export default function CancellationPolicyPage() {
             <h2 className="font-display font-bold text-base text-slate-900">
               1. Parent Cancellations &amp; No-Shows
             </h2>
-            <p>
-              When a parent or guardian cancels a confirmed private lesson or
-              clinic registration, or if an athlete does not show up,{" "}
-              <strong className="text-slate-900">
-                no refunds or credits are issued
-              </strong>
-              . Coaches may agree to reschedule your session directly inside
-              Coach Hub at their discretion.
-            </p>
+            <p>{CANCELLATION_POLICY.parentRule}</p>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
               2. Coach Cancellations, Unable-to-Occur Lessons &amp; Required Refunds
             </h2>
+            <p>{CANCELLATION_POLICY.coachRule}</p>
             <p>
-              If an independent coach cancels, the lesson cannot take place, or
-              a refund is otherwise required,{" "}
-              <strong className="text-slate-900">
-                the parent or guardian receives a full refund
-              </strong>{" "}
-              (unless both parties agree to reschedule instead). For online
-              Stripe bookings, refunds return to the original payment method.
-            </p>
-            <p>
-              <strong className="text-slate-900">Refund fee rule:</strong> When
-              an online booking is refunded, CheerSphere refunds its{" "}
-              <strong className="text-slate-900">1.5% booking fee</strong> on
-              the amount refunded. The coach covers the original Stripe
-              processing fee (2.9% + $0.30).
+              <strong className="text-slate-900">Refund fee rule:</strong>{" "}
+              {PAYMENT_POLICY.refundFeeRule}
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="font-display font-bold text-base text-slate-900">
-              3. Instant Booking &amp; Minimum Notice
+              3. Instant Booking, Parent Fees &amp; Minimum Notice
             </h2>
-            <p>
-              Bookings confirm instantly with{" "}
-              <strong className="text-slate-900">full payment upfront</strong>{" "}
-              when online card or Apple Pay checkout is active for the coach
-              (direct-pay coaches accept Venmo, Zelle, or cash). Each coach sets
-              their own minimum booking notice window inside Coach Hub.
-            </p>
+            <p>{PAYMENT_POLICY.instantBookingRule}</p>
+            <p>{PAYMENT_POLICY.parentFeeClarification}</p>
             <p>
               Before confirming any booking, parents and guardians must
               acknowledge this cancellation policy. The exact acceptance

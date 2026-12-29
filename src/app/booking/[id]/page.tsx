@@ -22,8 +22,13 @@ import { formatPrice } from "@/lib/data";
 import { formatTime12h } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
+import {
+  CANCELLATION_POLICY,
+  getBookingPaymentDisplay,
+} from "@/lib/policies";
 
 function buildIcsContent(booking: Booking): string {
+  const paymentDisplay = getBookingPaymentDisplay(booking);
   const datesToExport =
     Array.isArray(booking.seriesDates) && booking.seriesDates.length > 1
       ? booking.seriesDates
@@ -39,7 +44,7 @@ function buildIcsContent(booking: Booking): string {
       `DTEND;TZID=America/New_York:${dateCompact}T${endCompact}`,
       `SUMMARY:CheerSphere: ${booking.serviceTitle} with ${booking.coachName}`,
       `LOCATION:${booking.locationName}, ${booking.locationAddress}`,
-      `DESCRIPTION:Confirmation ${booking.confirmationCode} for ${booking.athleteName}. Pay coach directly.`,
+      `DESCRIPTION:Confirmation ${booking.confirmationCode} for ${booking.athleteName}. ${paymentDisplay.icsPaymentNote}`,
       "END:VEVENT",
     ];
   });
@@ -263,6 +268,7 @@ function BookingConfirmationInner() {
   }
 
   const isCancelled = booking.status === "cancelled";
+  const paymentDisplay = getBookingPaymentDisplay(booking);
 
   return (
     <div className="max-w-3xl mx-auto px-6 sm:px-8 py-12">
@@ -290,9 +296,7 @@ function BookingConfirmationInner() {
             </div>
           </div>
           <p className="mt-3 text-sm text-slate-200">
-            {isCancelled
-              ? "Your time slot has been released back to the coach's calendar."
-              : `Your spot with ${booking.coachName} is confirmed for ${booking.contactEmail}. No payment was charged online.`}
+            {paymentDisplay.headerSubtext}
           </p>
         </div>
 
@@ -371,30 +375,23 @@ function BookingConfirmationInner() {
               <Wallet className="w-5 h-5 text-brand-600 shrink-0 mt-0.5" />
               <div>
                 <p className="text-xs font-semibold uppercase text-slate-500">
-                  Pay Coach Directly
+                  {paymentDisplay.sectionHeading}
                 </p>
                 <p className="font-display font-extrabold text-lg text-slate-900 mt-0.5">
                   {formatPrice(booking.priceCents)}{" "}
                   <span className="text-xs font-semibold text-emerald-700">
-                    (
-                    {isCancelled
-                      ? "Cancelled"
-                      : booking.paidDirectly
-                      ? "Paid Directly ✓"
-                      : "Due at Lesson"}
-                    )
+                    ({paymentDisplay.statusLabel})
                   </span>
                 </p>
                 <p className="text-xs text-slate-500">
-                  {(booking.coachPaymentMethods || ["Venmo", "Zelle", "Cash"]).join(
-                    " · "
-                  )}
+                  {paymentDisplay.methodsLine}
                 </p>
-                {booking.coachPaymentInstructions && (
-                  <p className="text-xs font-medium text-brand-700 mt-1">
-                    {booking.coachPaymentInstructions}
-                  </p>
-                )}
+                {paymentDisplay.showCoachInstructions &&
+                  booking.coachPaymentInstructions && (
+                    <p className="text-xs font-medium text-brand-700 mt-1">
+                      {booking.coachPaymentInstructions}
+                    </p>
+                  )}
               </div>
             </div>
           </div>
@@ -490,6 +487,18 @@ function BookingConfirmationInner() {
               />
             )}
           </div>
+
+          {!isCancelled && (
+            <p className="text-xs text-slate-500 leading-relaxed pt-2 border-t border-slate-100">
+              {CANCELLATION_POLICY.manageBookingNotice}{" "}
+              <Link
+                href="/cancellation-policy"
+                className="font-semibold text-brand-600 hover:underline"
+              >
+                Read Cancellation Policy
+              </Link>
+            </p>
+          )}
         </div>
       </div>
     </div>

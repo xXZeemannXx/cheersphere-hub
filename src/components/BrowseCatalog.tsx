@@ -883,7 +883,7 @@ export function BrowseCatalog({
                 Coaches on CheerSphere ({coachGroups.length})
               </span>
               <span className="text-[11px] text-slate-500 hidden sm:inline">
-                Instant booking · Pay coach directly · No booking fees
+                Instant booking · Pay online or directly to coach · No booking fees for parents
               </span>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-4">

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Search, Mail, ArrowRight, ShieldCheck } from "lucide-react";
+import { CANCELLATION_POLICY } from "@/lib/policies";
 
 export default function ManageBookingsPage() {
   const router = useRouter();
@@ -60,7 +61,16 @@ export default function ManageBookingsPage() {
         <p className="text-sm text-slate-600 mt-2">
           Enter your CheerSphere confirmation code and the email address used
           when booking to view your reservation, download a calendar invite, or
-          cancel up to 24 hours before your lesson.
+          cancel your session.
+        </p>
+        <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+          {CANCELLATION_POLICY.manageBookingNotice}{" "}
+          <Link
+            href="/cancellation-policy"
+            className="font-semibold text-brand-600 hover:underline"
+          >
+            Read Cancellation Policy
+          </Link>
         </p>
 
         <form onSubmit={handleLookup} className="mt-6 space-y-4">

@@ -19,6 +19,7 @@ import {
 } from "@/lib/data";
 import { HeroSearch } from "@/components/HeroSearch";
 import { Reveal } from "@/components/Reveal";
+import { PAYMENT_POLICY } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export default function HomePage() {
 
             <p className="mt-2 sm:mt-4 text-xs sm:text-lg text-slate-300 leading-snug sm:leading-relaxed max-w-2xl">
               Search local coaches, gyms, and clinics in one place — with no
-              booking fees.
+              booking fees for parents.
             </p>
 
             {/* 4 Clean Action Buttons (Replaced listing counts!) */}
@@ -113,7 +114,7 @@ export default function HomePage() {
             <div className="mt-3.5 sm:mt-5 flex flex-wrap items-center justify-center sm:justify-start gap-x-4 sm:gap-x-5 gap-y-1.5 text-center text-[11px] sm:text-sm text-slate-300">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                No Booking Fees · Pay Your Coach Directly
+                {PAYMENT_POLICY.marketplaceTagline}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -273,8 +274,9 @@ export default function HomePage() {
                     2. Book with no booking fees
                   </h3>
                   <p className="mt-1 md:mt-2 text-xs md:text-sm text-slate-300 leading-relaxed">
-                    Reserve your time slot with zero extra fees and pay your
-                    coach directly — or sign up on the gym&apos;s website.
+                    Reserve your time slot with zero booking fees for parents —
+                    pay online (card or Apple Pay where available) or directly
+                    to your coach, or sign up on the gym&apos;s website.
                   </p>
                 </div>
               </div>

@@ -1,10 +1,10 @@
 import { Suspense } from "react";
 import { BookingWizard } from "@/components/BookingWizard";
+import { PAYMENT_POLICY } from "@/lib/policies";
 
 export const metadata = {
   title: "Reserve a Private Cheer Lesson | CheerSphere",
-  description:
-    "Select your lesson, gym location, and open time slot — no booking fees, pay your coach directly.",
+  description: PAYMENT_POLICY.bookPageDescription,
 };
 
 export default function BookPage() {
@@ -12,7 +12,7 @@ export default function BookPage() {
     <div className="max-w-7xl mx-auto px-6 sm:px-8 lg:px-10 py-10">
       <div className="mb-8">
         <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
-          Direct Coach Scheduling · $0 Due Online
+          {PAYMENT_POLICY.bookPageEyebrow}
         </p>
         <h1 className="font-display font-extrabold text-3xl text-slate-900 mt-1">
           Reserve Your Private Session

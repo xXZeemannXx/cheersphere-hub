@@ -83,6 +83,7 @@ import {
   DEFAULT_NOTIFICATION_SETTINGS,
   isProCoach,
 } from "@/lib/coachTier";
+import { CANCELLATION_POLICY } from "@/lib/policies";
 import { GymPicker } from "@/components/GymPicker";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
 import { SegmentedGlide } from "@/components/SegmentedGlide";
@@ -756,7 +757,7 @@ export default function CoachDashboardPage() {
             .filter(Boolean),
           paymentMethods: profileForm.paymentMethods,
           paymentInstructions: profileForm.paymentInstructions.trim(),
-          cancellationPolicy: profileForm.cancellationPolicy.trim(),
+          cancellationPolicy: CANCELLATION_POLICY.shortSummary,
           leadTimeHours: Number(profileForm.leadTimeHours) || 12,
         }),
       });
@@ -3988,19 +3989,19 @@ export default function CoachDashboardPage() {
                       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                         <div className="md:col-span-3">
                           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Cancellation Policy
+                            Cancellation Policy (Unified Across CheerSphere)
                           </label>
-                          <input
-                            type="text"
-                            value={profileForm.cancellationPolicy}
-                            onChange={(e) =>
-                              setProfileForm((p) => ({
-                                ...p,
-                                cancellationPolicy: e.target.value,
-                              }))
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
-                          />
+                          <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+                            {CANCELLATION_POLICY.shortSummary}{" "}
+                            <Link
+                              href="/cancellation-policy"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="font-semibold text-brand-600 hover:underline"
+                            >
+                              View full policy
+                            </Link>
+                          </div>
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1.5">

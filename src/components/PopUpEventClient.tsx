@@ -25,6 +25,11 @@ import {
 } from "@/lib/availability";
 import { authFetch } from "@/lib/authFetch";
 import { CoachAvatar } from "./CoachAvatar";
+import {
+  CANCELLATION_POLICY,
+  PAYMENT_POLICY,
+  getSelectedPaymentCopy,
+} from "@/lib/policies";
 
 interface SlotItem {
   startTime: string;
@@ -544,7 +549,7 @@ export function PopUpEventClient({
                       {formatPrice(priceCents)}
                     </p>
                     <p className="text-xs text-slate-500">
-                      per athlete · pay coach directly
+                      per athlete · {PAYMENT_POLICY.noParentBookingFeeBadge}
                     </p>
                   </div>
                 </div>
@@ -861,7 +866,9 @@ export function PopUpEventClient({
                         (eventFormat === "general_admission" ? 7500 : 4500)
                     )}
                   </strong>{" "}
-                  (Pay coach directly)
+                  {quickRegTarget.coach.onlineCheckoutEnabled
+                    ? "(Pay online or in person)"
+                    : "(Pay coach directly)"}
                 </p>
               </div>
               <button
@@ -1073,10 +1080,16 @@ export function PopUpEventClient({
                   className="mt-0.5 rounded border-slate-300 text-brand-600"
                 />
                 <span>
-                  {quickRegTarget.coach.onlineCheckoutEnabled &&
-                  paymentChoice === "online"
-                    ? "I agree to the gym waiver and understand full payment is collected upfront via Stripe."
-                    : "I agree to the gym waiver & understand payment is made directly to the coach (no CheerSphere booking fees)."}
+                  {
+                    getSelectedPaymentCopy({
+                      coachName: quickRegTarget.coach.name,
+                      paymentMethods: quickRegTarget.coach.paymentMethods,
+                      onlineEnabled: Boolean(
+                        quickRegTarget.coach.onlineCheckoutEnabled
+                      ),
+                      choice: paymentChoice,
+                    }).popupWaiverPaymentText
+                  }
                 </span>
               </label>
 
@@ -1092,10 +1105,7 @@ export function PopUpEventClient({
                   className="mt-0.5 rounded border-amber-400 text-brand-600 shrink-0"
                 />
                 <span>
-                  I understand there are no refunds or credits if I cancel or do
-                  not show up. Full refunds apply only if the coach cancels, the
-                  lesson cannot take place, or a refund is otherwise required
-                  (coaches may agree to reschedule instead).{" "}
+                  {CANCELLATION_POLICY.checkoutAcknowledgement}{" "}
                   <a
                     href="/cancellation-policy"
                     target="_blank"

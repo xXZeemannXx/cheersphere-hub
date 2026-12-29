@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -27,6 +28,41 @@ import {
 } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const coach = await dbGetCoachById(slug);
+  if (!coach) {
+    return {
+      title: "Coach Profile | CheerSphere",
+      description: "Browse verified independent cheerleading coaches on CheerSphere.",
+    };
+  }
+  const title = `${coach.name} — ${coach.role} | CheerSphere`;
+  const description =
+    coach.headline ||
+    `Book private cheer lessons with ${coach.name} in ${coach.city}, ${coach.state}.`;
+  const canonicalPath = `/coaches/${encodeURIComponent(coach.slug)}`;
+  const url = `https://www.cheersphere.net${canonicalPath}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: canonicalPath },
+    openGraph: {
+      title,
+      description,
+      url,
+      type: "profile",
+      ...(coach.photoUrl
+        ? { images: [{ url: coach.photoUrl, alt: coach.name }] }
+        : {}),
+    },
+  };
+}
 
 export default async function CoachProfilePage({
   params,

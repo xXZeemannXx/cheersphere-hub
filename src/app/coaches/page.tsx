@@ -21,6 +21,14 @@ export const metadata = {
   title: "Find Private Cheer Coaches | CheerSphere",
   description:
     "Browse verified independent cheerleading coaches for coed stunting, tumbling, flyer flexibility, and college tryout prep.",
+  alternates: { canonical: "/coaches" },
+  openGraph: {
+    title: "Find Private Cheer Coaches | CheerSphere",
+    description:
+      "Browse verified independent cheerleading coaches for coed stunting, tumbling, flyer flexibility, and college tryout prep.",
+    url: "https://www.cheersphere.net/coaches",
+    type: "website",
+  },
 };
 
 export default async function CoachesPage() {

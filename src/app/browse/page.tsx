@@ -10,6 +10,14 @@ export const metadata = {
   title: "Explore Cheer Lessons, Classes & Gyms | CheerSphere",
   description:
     "Filter private coed stunting, tumbling, flyer flexibility, and conditioning lessons by coach or gym.",
+  alternates: { canonical: "/browse" },
+  openGraph: {
+    title: "Explore Cheer Lessons, Classes & Gyms | CheerSphere",
+    description:
+      "Filter private coed stunting, tumbling, flyer flexibility, and conditioning lessons by coach or gym.",
+    url: "https://www.cheersphere.net/browse",
+    type: "website",
+  },
 };
 
 export default async function BrowsePage({

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -19,6 +20,20 @@ import { Reveal } from "@/components/Reveal";
 import { PAYMENT_POLICY } from "@/lib/policies";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Cheer Training, Coaches & Gyms | CheerSphere",
+  description:
+    "Find private cheer coaches, tumbling and stunting lessons, clinics, and gym floor space rentals with no booking fees for parents.",
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "Cheer Training, Coaches & Gyms | CheerSphere",
+    description:
+      "Find private cheer coaches, tumbling and stunting lessons, clinics, and gym floor space rentals with no booking fees for parents.",
+    url: "https://www.cheersphere.net/",
+    type: "website",
+  },
+};
 
 export default async function HomePage() {
   const services = await dbListAllServices();

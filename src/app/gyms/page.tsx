@@ -14,6 +14,14 @@ export const metadata = {
   title: "Cheer Gyms & Floor Space Rentals | CheerSphere",
   description:
     "Explore cheer gyms, browse coaches and auto-synced portals, or rent spring floor space.",
+  alternates: { canonical: "/gyms" },
+  openGraph: {
+    title: "Cheer Gyms & Floor Space Rentals | CheerSphere",
+    description:
+      "Explore cheer gyms, browse coaches and auto-synced portals, or rent spring floor space.",
+    url: "https://www.cheersphere.net/gyms",
+    type: "website",
+  },
 };
 
 export default async function GymsPage({

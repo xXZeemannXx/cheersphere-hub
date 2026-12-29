@@ -5,6 +5,14 @@ export const metadata = {
   title: "Cancellation Policy | CheerSphere",
   description:
     "CheerSphere's unified cancellation policy for all bookings, refund fee rules, instant booking terms, and Coach Pro subscription cancellation instructions.",
+  alternates: { canonical: "/cancellation-policy" },
+  openGraph: {
+    title: "Cancellation Policy | CheerSphere",
+    description:
+      "CheerSphere's unified cancellation policy for all bookings, refund fee rules, instant booking terms, and Coach Pro subscription cancellation instructions.",
+    url: "https://www.cheersphere.net/cancellation-policy",
+    type: "website",
+  },
 };
 
 export default function CancellationPolicyPage() {

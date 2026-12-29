@@ -5,6 +5,14 @@ export const metadata = {
   title: "Terms of Service | CheerSphere",
   description:
     "Terms of Service, marketplace disclaimer, Coach Pro subscription terms, and independent coach/gym policies for CheerSphere LLC.",
+  alternates: { canonical: "/terms" },
+  openGraph: {
+    title: "Terms of Service | CheerSphere",
+    description:
+      "Terms of Service, marketplace disclaimer, Coach Pro subscription terms, and independent coach/gym policies for CheerSphere LLC.",
+    url: "https://www.cheersphere.net/terms",
+    type: "website",
+  },
 };
 
 export default function TermsPage() {

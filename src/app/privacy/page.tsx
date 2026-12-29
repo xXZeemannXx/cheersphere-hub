@@ -4,6 +4,14 @@ export const metadata = {
   title: "Privacy Policy | CheerSphere",
   description:
     "How CheerSphere LLC collects, uses, and protects account, booking, and Stripe-processed payment information.",
+  alternates: { canonical: "/privacy" },
+  openGraph: {
+    title: "Privacy Policy | CheerSphere",
+    description:
+      "How CheerSphere LLC collects, uses, and protects account, booking, and Stripe-processed payment information.",
+    url: "https://www.cheersphere.net/privacy",
+    type: "website",
+  },
 };
 
 export default function PrivacyPage() {

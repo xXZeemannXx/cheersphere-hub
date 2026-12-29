@@ -13,6 +13,13 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Reserve a Private Cheer Lesson | CheerSphere",
   description: PAYMENT_POLICY.bookPageDescription,
+  alternates: { canonical: "/book" },
+  openGraph: {
+    title: "Reserve a Private Cheer Lesson | CheerSphere",
+    description: PAYMENT_POLICY.bookPageDescription,
+    url: "https://www.cheersphere.net/book",
+    type: "website",
+  },
 };
 
 export default async function BookPage() {

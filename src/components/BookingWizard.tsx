@@ -708,7 +708,7 @@ export function BookingWizard({
                       ? "bg-brand-50 text-brand-800"
                       : isDone
                       ? "text-slate-700 hover:bg-slate-50"
-                      : "text-slate-400 cursor-default"
+                      : "text-slate-600 cursor-default"
                   }`}
                 >
                   <span
@@ -813,7 +813,7 @@ export function BookingWizard({
                               : "Browse available coaches"}
                           </p>
                         </div>
-                        <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-brand-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-brand-600 group-hover:translate-x-0.5 transition-all shrink-0" />
                       </button>
                     );
                   })}
@@ -881,16 +881,17 @@ export function BookingWizard({
                 {/* Search + Use My Location */}
                 <div className="flex flex-col sm:flex-row gap-2">
                   <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
+                      aria-label="Filter by gym name, city, or state"
                       value={locationSearch}
                       onChange={(e) => {
                         setLocationSearch(e.target.value);
                         setMapSelectedLocId("");
                       }}
                       placeholder="Filter by gym name, city, or state..."
-                      className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                      className="w-full h-10 pl-10 pr-4 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                     />
                   </div>
                   <button
@@ -1134,16 +1135,17 @@ export function BookingWizard({
                   </button>
                   {filteredServices.length > 4 && (
                     <div className="relative flex-1 min-w-[180px]">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
+                        aria-label="Filter by coach name"
                         value={lessonSearch}
                         onChange={(e) => {
                           setLessonSearch(e.target.value);
                           setVisibleLimit(6);
                         }}
                         placeholder="Filter by coach name..."
-                        className="w-full h-8 pl-8 pr-3 rounded-full border border-slate-200 bg-slate-50 focus:bg-white text-xs"
+                        className="w-full h-8 pl-8 pr-3 rounded-full border border-slate-200 bg-slate-50 focus:bg-white text-xs placeholder:text-slate-500"
                       />
                     </div>
                   )}
@@ -1447,9 +1449,9 @@ export function BookingWizard({
             )}
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-3">
                 Available Dates at {selectedLocation?.shortName}
-              </label>
+              </p>
               {availabilityError ? (
                 <div
                   role="alert"
@@ -1501,9 +1503,9 @@ export function BookingWizard({
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-3">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-3">
                 Select Start Time ({selectedOption.durationMinutes} min session)
-              </label>
+              </p>
               {loadingSlots ? (
                 <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                   {Array.from({ length: 8 }).map((_, i) => (
@@ -1525,7 +1527,7 @@ export function BookingWizard({
                         onClick={() => setSelectedSlot(slot)}
                         className={`py-3 px-3 rounded-xl text-sm font-semibold border-2 transition-all ${
                           !slot.available
-                            ? "bg-slate-50 border-slate-100 text-slate-300 line-through cursor-not-allowed"
+                            ? "bg-slate-50 border-slate-100 text-slate-500 line-through cursor-not-allowed"
                             : active
                             ? "bg-brand-600 border-brand-600 text-white shadow-sm"
                             : "bg-white border-slate-200 text-slate-800 hover:border-brand-400"
@@ -1656,17 +1658,21 @@ export function BookingWizard({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label
+                  htmlFor="booking-athlete-name"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
                   Athlete Full Name *
                 </label>
                 <input
+                  id="booking-athlete-name"
                   type="text"
                   autoComplete="name"
                   required
                   value={athleteName}
                   onChange={(e) => setAthleteName(e.target.value)}
                   placeholder="e.g. Jordan Taylor"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
 
@@ -1714,41 +1720,53 @@ export function BookingWizard({
 
               {isMinor && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="booking-parent-name"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
                     Parent / Guardian Name *
                   </label>
                   <input
+                    id="booking-parent-name"
                     type="text"
                     autoComplete="name"
                     required
                     value={parentName}
                     onChange={(e) => setParentName(e.target.value)}
                     placeholder="e.g. Sarah Taylor"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label
+                  htmlFor="booking-contact-email"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
                   Confirmation Email *
                 </label>
                 <input
+                  id="booking-contact-email"
                   type="email"
                   autoComplete="email"
                   required
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
                   placeholder="parent@example.com"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label
+                  htmlFor="booking-contact-phone"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
                   Mobile Phone *
                 </label>
                 <input
+                  id="booking-contact-phone"
                   type="tel"
                   autoComplete="tel"
                   inputMode="tel"
@@ -1756,20 +1774,24 @@ export function BookingWizard({
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   placeholder="(732) 555-0199"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label
+                  htmlFor="booking-notes"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
                   Goals or Skills to Focus On (Optional)
                 </label>
                 <textarea
+                  id="booking-notes"
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Working on standing tuck, toss-to-hands, or college tryout video..."
-                  className="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full p-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -1996,7 +2018,7 @@ export function BookingWizard({
 
           {!service || !coach || !selectedOption || !selectedPaymentCopy ? (
             <div className="py-4 text-center space-y-2">
-              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center mx-auto">
                 <Calendar className="w-5 h-5" />
               </div>
               <p className="font-display font-bold text-sm text-slate-900">

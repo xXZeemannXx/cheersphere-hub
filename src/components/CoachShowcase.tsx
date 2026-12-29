@@ -70,7 +70,7 @@ export function CoachShowcase() {
                   {activeCoach.role}
                 </p>
                 <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                   {activeCoach.city}, {activeCoach.state} ·{" "}
                   {activeCoach.yearsExperience}+ yrs
                 </p>
@@ -169,7 +169,7 @@ export function CoachShowcase() {
                       {coach.role}
                     </p>
                     <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
-                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       {coach.city}, {coach.state} · {coach.yearsExperience}+ yrs
                     </p>
                   </div>

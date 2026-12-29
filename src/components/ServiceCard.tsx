@@ -69,13 +69,13 @@ export function ServiceCard({ service }: { service: Service }) {
         {/* Metadata */}
         <div className="mt-4 pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-600">
           <div className="flex items-center gap-2">
-            <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>
               {durations.join(" or ")} · {service.level} ({service.ageRange})
             </span>
           </div>
           <div className="flex items-start gap-2">
-            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.5" />
+            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
             <span className="line-clamp-1">
               {locations.map((l) => l?.shortName).join(" · ")}
             </span>

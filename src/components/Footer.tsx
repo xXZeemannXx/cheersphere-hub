@@ -47,42 +47,42 @@ export function Footer() {
             </span>
           </div>
 
-          <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs pt-2 border-t border-slate-800/80">
-            <Link href="/browse" className="hover:text-white transition-colors">
+          <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs pt-2 border-t border-slate-800/80">
+            <Link href="/browse" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors">
               Explore
             </Link>
-            <Link href="/coaches" className="hover:text-white transition-colors">
+            <Link href="/coaches" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors">
               Coaches
             </Link>
-            <Link href="/gyms" className="hover:text-white transition-colors">
+            <Link href="/gyms" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors">
               Gyms
             </Link>
-            <Link href="/account" className="hover:text-white transition-colors">
+            <Link href="/account" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors">
               Account
             </Link>
             <Link
               href="/dashboard"
-              className="hover:text-white transition-colors text-slate-400"
+              className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors text-slate-300"
             >
               Coach Hub
             </Link>
-            <Link href="/terms" className="hover:text-white transition-colors text-slate-400">
+            <Link href="/terms" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors text-slate-300">
               Terms
             </Link>
-            <Link href="/privacy" className="hover:text-white transition-colors text-slate-400">
+            <Link href="/privacy" className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors text-slate-300">
               Privacy
             </Link>
             <Link
               href="/cancellation-policy"
-              className="hover:text-white transition-colors text-slate-400"
+              className="inline-flex items-center min-h-[28px] py-1 hover:text-white transition-colors text-slate-300"
             >
               Cancellation Policy
             </Link>
           </div>
-          <div className="text-[11px] text-slate-400 space-y-0.5">
+          <div className="text-[11px] text-slate-300 space-y-0.5">
             <a
               href="mailto:cheerspheresupport@gmail.com"
-              className="inline-flex items-center gap-1 text-brand-300 hover:text-white transition-colors"
+              className="inline-flex items-center min-h-[28px] py-1 gap-1 text-brand-300 hover:text-white transition-colors"
             >
               <Mail className="w-3 h-3" />
               cheerspheresupport@gmail.com
@@ -105,7 +105,7 @@ export function Footer() {
                 CheerSphere
               </span>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
+            <p className="text-xs text-slate-300 leading-relaxed">
               Every cheer coach, class, clinic, and gym floor rental in one open
               marketplace.
             </p>
@@ -172,7 +172,7 @@ export function Footer() {
                     >
                       {loc.name}
                     </Link>{" "}
-                    <span className="text-[11px] text-slate-400">
+                    <span className="text-[11px] text-slate-300">
                       ({loc.city}, {loc.state})
                     </span>
                   </div>
@@ -212,25 +212,25 @@ export function Footer() {
                   cheerspheresupport@gmail.com
                 </a>
               </li>
-              <li className="text-[11px] text-slate-400">
+              <li className="text-[11px] text-slate-300">
                 CheerSphere LLC · New Jersey
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-4 md:mt-6 pt-3.5 md:pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1">
+        <div className="mt-4 md:mt-6 pt-3.5 md:pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-300">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-0.5">
             <p>© {new Date().getFullYear()} CheerSphere LLC.</p>
-            <Link href="/terms" className="hover:text-white transition-colors">
+            <Link href="/terms" className="inline-flex items-center min-h-[28px] py-1 md:min-h-0 md:py-0 hover:text-white transition-colors">
               Terms
             </Link>
-            <Link href="/privacy" className="hover:text-white transition-colors">
+            <Link href="/privacy" className="inline-flex items-center min-h-[28px] py-1 md:min-h-0 md:py-0 hover:text-white transition-colors">
               Privacy
             </Link>
             <Link
               href="/cancellation-policy"
-              className="hover:text-white transition-colors"
+              className="inline-flex items-center min-h-[28px] py-1 md:min-h-0 md:py-0 hover:text-white transition-colors"
             >
               Cancellation Policy
             </Link>

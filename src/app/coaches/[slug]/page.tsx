@@ -84,11 +84,11 @@ export default async function CoachProfilePage({
             </p>
             <div className="mt-1 sm:mt-2 flex flex-wrap items-center gap-x-3 sm:gap-x-5 gap-y-1 text-xs sm:text-sm text-slate-600">
               <span className="inline-flex items-center gap-1">
-                <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                <MapPin className="w-3.5 h-3.5 text-slate-500" />
                 {coach.city}, {coach.state}
               </span>
               <span className="inline-flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5 text-slate-400" />
+                <Clock className="w-3.5 h-3.5 text-slate-500" />
                 {coach.yearsExperience}+ yrs
               </span>
               <a
@@ -106,8 +106,8 @@ export default async function CoachProfilePage({
         <details className="mt-3 pt-2.5 border-t border-slate-100 sm:hidden group">
           <summary className="text-xs font-semibold text-brand-700 cursor-pointer list-none flex items-center justify-between">
             <span>About {coach.name.split(" ")[0]}, Certifications &amp; Contact</span>
-            <span className="text-[11px] text-slate-400 group-open:hidden">Show ▾</span>
-            <span className="text-[11px] text-slate-400 hidden group-open:inline">Hide ▴</span>
+            <span className="text-[11px] text-slate-600 group-open:hidden">Show ▾</span>
+            <span className="text-[11px] text-slate-600 hidden group-open:inline">Hide ▴</span>
           </summary>
           <div className="mt-2.5 space-y-3 text-xs text-slate-700">
             <p className="leading-relaxed">{coach.bio}</p>
@@ -312,7 +312,7 @@ export default async function CoachProfilePage({
                         />
                       ))}
                     </div>
-                    <span className="text-xs text-slate-400">{rev.date}</span>
+                    <span className="text-xs text-slate-500">{rev.date}</span>
                   </div>
                   <p className="text-sm text-slate-700">
                     &ldquo;{rev.text}&rdquo;

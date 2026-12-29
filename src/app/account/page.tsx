@@ -444,15 +444,24 @@ function AccountPortalInner() {
             </div>
           )}
           <form onSubmit={handleUpdateRecoveredPassword} className="space-y-4">
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Enter new password"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
-            />
+            <div>
+              <label
+                htmlFor="account-new-password"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
+                New Password
+              </label>
+              <input
+                id="account-new-password"
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password"
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm placeholder:text-slate-500"
+              />
+            </div>
             <button
               type="submit"
               disabled={updatingPassword}
@@ -762,13 +771,17 @@ function AccountPortalInner() {
                 onSubmit={handleSubmitGymPortalForApproval}
                 className="flex flex-col sm:flex-row gap-3"
               >
+                <label htmlFor="account-portal-url" className="sr-only">
+                  Gym booking portal URL
+                </label>
                 <input
+                  id="account-portal-url"
                   type="url"
                   required
                   value={portalSubmitUrl}
                   onChange={(e) => setPortalSubmitUrl(e.target.value)}
                   placeholder="https://app.acuityscheduling.com/... or https://portal.iclasspro.com/..."
-                  className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                  className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm placeholder:text-slate-500"
                 />
                 <button
                   type="submit"
@@ -810,10 +823,14 @@ function AccountPortalInner() {
                 className="grid grid-cols-1 sm:grid-cols-2 gap-4"
               >
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label
+                    htmlFor="account-rental-title"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
                     Space Title *
                   </label>
                   <input
+                    id="account-rental-title"
                     type="text"
                     required
                     value={rentalTitle}
@@ -823,10 +840,14 @@ function AccountPortalInner() {
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="account-rental-duration"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Duration
                     </label>
                     <input
+                      id="account-rental-duration"
                       type="text"
                       value={rentalDuration}
                       onChange={(e) => setRentalDuration(e.target.value)}
@@ -834,10 +855,14 @@ function AccountPortalInner() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    <label
+                      htmlFor="account-rental-price"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
                       Rate ($ USD)
                     </label>
                     <input
+                      id="account-rental-price"
                       type="number"
                       value={rentalPrice}
                       onChange={(e) => setRentalPrice(e.target.value)}
@@ -846,15 +871,19 @@ function AccountPortalInner() {
                   </div>
                 </div>
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label
+                    htmlFor="account-rental-url"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
                     Booking / Rental Portal URL (Acuity, iClassPro, or Gym Site)
                   </label>
                   <input
+                    id="account-rental-url"
                     type="text"
                     value={rentalUrl}
                     onChange={(e) => setRentalUrl(e.target.value)}
                     placeholder="https://app.acuityscheduling.com/..."
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white text-sm placeholder:text-slate-500"
                   />
                 </div>
                 <div className="sm:col-span-2 flex justify-end pt-1">
@@ -952,10 +981,14 @@ function AccountPortalInner() {
 
           {mode === "signup" && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label
+                htmlFor="account-name"
+                className="block text-xs font-semibold text-slate-700 mb-1.5"
+              >
                 {role === "gym" ? "Gym Name *" : "Full Name *"}
               </label>
               <input
+                id="account-name"
                 type="text"
                 required
                 value={name}
@@ -967,30 +1000,37 @@ function AccountPortalInner() {
                     ? "e.g. Coach Jordan Lee"
                     : "e.g. Sarah Taylor"
                 }
-                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
               />
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <label
+              htmlFor="account-email"
+              className="block text-xs font-semibold text-slate-700 mb-1.5"
+            >
               Email Address *
             </label>
             <input
+              id="account-email"
               type="email"
               required
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+              className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
             />
           </div>
 
           {mode !== "forgot" && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label
+                  htmlFor="account-password"
+                  className="block text-xs font-semibold text-slate-700"
+                >
                   Password *
                 </label>
                 {mode === "login" && (
@@ -1008,8 +1048,9 @@ function AccountPortalInner() {
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  id="account-password"
                   type="password"
                   required
                   minLength={6}
@@ -1023,7 +1064,7 @@ function AccountPortalInner() {
                       ? "Create a password (min 6 characters)"
                       : "Enter your password"
                   }
-                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full h-11 pl-10 pr-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -1032,29 +1073,37 @@ function AccountPortalInner() {
           {mode === "signup" && (
             <>
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label
+                  htmlFor="account-city"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
                   City &amp; State
                 </label>
                 <input
+                  id="account-city"
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="e.g. Dallas, TX or Freehold, NJ"
-                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                  className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                 />
               </div>
 
               {role === "parent" && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  <label
+                    htmlFor="account-extra"
+                    className="block text-xs font-semibold text-slate-700 mb-1.5"
+                  >
                     Athlete Name &amp; Level (Optional)
                   </label>
                   <input
+                    id="account-extra"
                     type="text"
                     value={extra}
                     onChange={(e) => setExtra(e.target.value)}
                     placeholder="e.g. Emma, Level 4 Flyer"
-                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
+                    className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm placeholder:text-slate-500"
                   />
                 </div>
               )}

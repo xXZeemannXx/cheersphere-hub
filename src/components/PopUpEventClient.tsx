@@ -666,7 +666,7 @@ export function PopUpEventClient({
                           {entry.coach.role}
                         </p>
                         <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                           <span>
                             {(() => {
                               const wins = getPopUpCoachWindowsForDate(

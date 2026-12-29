@@ -57,7 +57,7 @@ export function HeroSearch() {
           value={locationQuery}
           onChange={(e) => setLocationQuery(e.target.value)}
           placeholder="City, state, or ZIP"
-          className="w-full h-12 pl-10 pr-24 rounded-xl bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200/80 text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
+          className="w-full h-12 pl-10 pr-24 rounded-xl bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200/80 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-500"
         />
         <button
           type="button"

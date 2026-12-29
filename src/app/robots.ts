@@ -4,8 +4,12 @@ export default function robots(): MetadataRoute.Robots {
   return {
     rules: [
       {
+        userAgent: "Google-Calendar-Importer",
+        allow: ["/api/coaches/*/calendar.ics", "/api/coaches/"],
+      },
+      {
         userAgent: "*",
-        allow: "/",
+        allow: ["/", "/api/coaches/*/calendar.ics"],
         disallow: ["/api/", "/dashboard", "/importer", "/account", "/booking/"],
       },
     ],

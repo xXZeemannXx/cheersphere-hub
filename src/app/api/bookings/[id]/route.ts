@@ -11,7 +11,7 @@ import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
 import { isProCoach } from "@/lib/coachTier";
 import { sendCancellationEmail, sendRescheduledEmail } from "@/lib/email";
-import { getStripeServer } from "@/lib/stripe";
+import { calculatePlatformFeeCents, getStripeServer } from "@/lib/stripe";
 
 async function checkBookingAccess(
   request: NextRequest,
@@ -218,10 +218,64 @@ export async function PATCH(
           const refund = await stripe.refunds.create({
             payment_intent: existing.stripePaymentIntentId,
             reverse_transfer: true,
-            refund_application_fee: true,
+            refund_application_fee: false,
           });
           stripeRefundId = refund.id;
           issuedLiveRefund = true;
+
+          // Refund only CheerSphere's 1.5% platform fee back to the coach (coach covers original Stripe fee)
+          try {
+            const pi = await stripe.paymentIntents.retrieve(
+              existing.stripePaymentIntentId,
+              { expand: ["latest_charge.application_fee"] }
+            );
+            const latestCharge =
+              typeof pi.latest_charge === "object" && pi.latest_charge
+                ? pi.latest_charge
+                : null;
+            const appFeeObj =
+              latestCharge &&
+              typeof latestCharge.application_fee === "object" &&
+              latestCharge.application_fee
+                ? latestCharge.application_fee
+                : null;
+            const appFeeId =
+              appFeeObj?.id ||
+              (typeof latestCharge?.application_fee === "string"
+                ? latestCharge.application_fee
+                : null);
+            if (appFeeId) {
+              const paidCents = latestCharge?.amount || existing.priceCents;
+              const metadataFeeCents = Number(
+                pi.metadata?.platformFeeCents || 0
+              );
+              const platformFeeRefundCents =
+                metadataFeeCents > 0
+                  ? metadataFeeCents
+                  : calculatePlatformFeeCents(paidCents);
+              const maxRefundable =
+                appFeeObj && typeof appFeeObj.amount === "number"
+                  ? Math.max(
+                      0,
+                      appFeeObj.amount - (appFeeObj.amount_refunded || 0)
+                    )
+                  : platformFeeRefundCents;
+              const refundAmount = Math.min(
+                platformFeeRefundCents,
+                maxRefundable
+              );
+              if (refundAmount > 0) {
+                await stripe.applicationFees.createRefund(appFeeId, {
+                  amount: refundAmount,
+                });
+              }
+            }
+          } catch (feeRefundErr) {
+            console.error(
+              "Stripe platform fee partial refund warning:",
+              feeRefundErr
+            );
+          }
         } catch (err) {
           console.error("Stripe automatic refund error:", err);
           return NextResponse.json(

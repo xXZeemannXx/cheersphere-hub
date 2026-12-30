@@ -8,7 +8,9 @@ import {
 } from "@/lib/supabaseDb";
 import { verifyRequestUser } from "@/lib/serverAuth";
 import {
+  calculateDestinationApplicationFeeCents,
   calculatePlatformFeeCents,
+  calculateStripeProcessingFeeCents,
   getAppBaseUrl,
   getStripeProPriceId,
   getStripeServer,
@@ -209,7 +211,10 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const applicationFeeCents = calculatePlatformFeeCents(amountCents);
+    const stripeFeeCents = calculateStripeProcessingFeeCents(amountCents);
+    const platformFeeCents = calculatePlatformFeeCents(amountCents);
+    const applicationFeeCents =
+      calculateDestinationApplicationFeeCents(amountCents);
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       customer_email: booking.contactEmail,
@@ -234,6 +239,8 @@ export async function POST(request: NextRequest) {
           bookingId: booking.id,
           coachId: coach.id,
           confirmationCode: booking.confirmationCode,
+          stripeFeeCents: String(stripeFeeCents),
+          platformFeeCents: String(platformFeeCents),
         },
       },
       metadata: {

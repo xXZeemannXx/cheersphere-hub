@@ -196,3 +196,36 @@ test("legacy coed-flying-theodore record is preserved and aliased to Theodore's 
   assert.equal(resolved?.id, "svc_theodore-barr_coed-stunting_6sju");
   assert.equal(resolved ? formatServiceStartingPrice(resolved) : "", "$137");
 });
+
+test("Stripe Destination Charge application fee matches Coach Hub net payout calculator", () => {
+  const coachTierMod = loadTsModule<{
+    calculateNetPayout: (grossDollars: number) => {
+      grossCents: number;
+      stripeFeeCents: number;
+      platformFeeCents: number;
+      netCents: number;
+    };
+  }>("src/lib/coachTier.ts");
+
+  const stripeMod = loadTsModule<{
+    calculateStripeProcessingFeeCents: (amountCents: number) => number;
+    calculatePlatformFeeCents: (amountCents: number) => number;
+    calculateDestinationApplicationFeeCents: (amountCents: number) => number;
+  }>("src/lib/stripe.ts");
+
+  for (const grossDollars of [50, 100, 135, 137, 170]) {
+    const grossCents = grossDollars * 100;
+    const calc = coachTierMod.calculateNetPayout(grossDollars);
+    const stripeFee = stripeMod.calculateStripeProcessingFeeCents(grossCents);
+    const platformFee = stripeMod.calculatePlatformFeeCents(grossCents);
+    const appFee = stripeMod.calculateDestinationApplicationFeeCents(grossCents);
+
+    assert.equal(appFee, stripeFee + platformFee);
+    assert.equal(grossCents - appFee, calc.netCents);
+  }
+
+  assert.equal(stripeMod.calculateDestinationApplicationFeeCents(13500), 625);
+  assert.equal(13500 - 625, 12875);
+  assert.equal(stripeMod.calculateDestinationApplicationFeeCents(13700), 633);
+  assert.equal(13700 - 633, 13067);
+});

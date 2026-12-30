@@ -206,34 +206,72 @@ export function renderCoachBookingAlertEmail(
 export function renderCancellationCreditEmail(
   booking: Booking,
   coach: Coach,
-  opts?: { creditAmountCents?: number; isCoachRefund?: boolean }
+  opts?: {
+    creditAmountCents?: number;
+    isCoachRefund?: boolean;
+    cancelledByCoach?: boolean;
+    paymentContext?: "unpaid" | "paid_directly" | "stripe_paid";
+  }
 ): { parentSubject: string; coachSubject: string; html: string } {
   const timeRange = `${formatTime12h(booking.startTime)}–${formatTime12h(
     booking.endTime
   )} ET`;
+  const paymentContext = opts?.paymentContext;
   const isCoachRefund = Boolean(opts?.isCoachRefund);
+  const cancelledByCoach = Boolean(opts?.cancelledByCoach || isCoachRefund);
 
-  const parentSubject = isCoachRefund
-    ? `Lesson Cancelled by Coach (Full Refund): ${booking.serviceTitle} (${booking.date})`
-    : `Lesson Cancelled: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
+  const parentSubject =
+    paymentContext === "unpaid"
+      ? cancelledByCoach
+        ? `Lesson Cancelled by Coach: ${booking.serviceTitle} (${booking.date})`
+        : `Lesson Cancelled: ${booking.serviceTitle} with ${coach.name} (${booking.date})`
+      : isCoachRefund
+      ? `Lesson Cancelled by Coach (Full Refund): ${booking.serviceTitle} (${booking.date})`
+      : `Lesson Cancelled: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
 
-  const coachSubject = isCoachRefund
-    ? `[Coach Cancelled] ${booking.athleteName} · ${booking.date} (Full Refund)`
-    : `[Cancelled] ${booking.athleteName} · ${booking.date}`;
+  const coachSubject =
+    paymentContext === "unpaid"
+      ? cancelledByCoach
+        ? `[Coach Cancelled] ${booking.athleteName} · ${booking.date} (No Payment Collected)`
+        : `[Cancelled] ${booking.athleteName} · ${booking.date} (No Payment Collected)`
+      : isCoachRefund
+      ? `[Coach Cancelled] ${booking.athleteName} · ${booking.date} (Full Refund)`
+      : `[Cancelled] ${booking.athleteName} · ${booking.date}`;
 
-  const outcomeBox = isCoachRefund
-    ? `<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:12px;padding:14px;margin:16px 0;">
+  const outcomeBox =
+    paymentContext === "unpaid"
+      ? `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:16px 0;">
+        <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:0.04em;">No Payment Collected</p>
+        <p style="margin:0;font-size:12px;color:#475569;line-height:1.5;">No payment was collected through CheerSphere for this Pay-at-Lesson booking, so no refund is needed.</p>
+      </div>`
+      : isCoachRefund && paymentContext === "paid_directly"
+      ? `<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:12px;padding:14px;margin:16px 0;">
+        <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#5b21b6;text-transform:uppercase;letter-spacing:0.04em;">Full Refund Guarantee</p>
+        <p style="margin:0;font-size:14px;font-weight:700;color:#1e293b;">${formatPrice(booking.priceCents)} full refund applies</p>
+        <p style="margin:6px 0 0;font-size:12px;color:#475569;">Because the coach cancelled and this lesson was paid directly (Venmo/Zelle/Cash), your coach will issue your refund directly unless you agree to reschedule.</p>
+      </div>`
+      : isCoachRefund
+      ? `<div style="background:#f5f3ff;border:1px solid #c4b5fd;border-radius:12px;padding:14px;margin:16px 0;">
         <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#5b21b6;text-transform:uppercase;letter-spacing:0.04em;">Full Refund Guarantee</p>
         <p style="margin:0;font-size:14px;font-weight:700;color:#1e293b;">${formatPrice(booking.priceCents)} full refund applies</p>
         <p style="margin:6px 0 0;font-size:12px;color:#475569;">Because the coach cancelled or the lesson could not take place, you will receive a full refund unless you agree to reschedule.</p>
       </div>`
-    : `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:16px 0;">
+      : `<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:16px 0;">
         <p style="margin:0 0 4px;font-size:12px;font-weight:700;color:#334155;text-transform:uppercase;letter-spacing:0.04em;">Cancellation Policy Applied — No Refund or Credit</p>
         <p style="margin:0;font-size:12px;color:#475569;line-height:1.5;">${escapeHtml(CANCELLATION_POLICY.manageBookingNotice)} If you and ${escapeHtml(coach.name)} agree to reschedule, your coach can move your session directly.</p>
       </div>`;
 
+  const shellTitle =
+    paymentContext === "unpaid"
+      ? cancelledByCoach
+        ? "Lesson Cancelled by Coach"
+        : "Lesson Cancelled"
+      : isCoachRefund
+      ? "Lesson Cancelled — Full Refund"
+      : "Lesson Cancelled";
+
   const html = wrapEmailShell(
-    isCoachRefund ? "Lesson Cancelled — Full Refund" : "Lesson Cancelled",
+    shellTitle,
     `Confirmation Code: ${booking.confirmationCode}`,
     `
       <p style="margin:0 0 12px;">This reservation has been cancelled and the time slot has been reopened.</p>
@@ -421,7 +459,7 @@ export function renderBookingRescheduledEmail(
     location?.waiverNote ||
     "Please arrive 10 minutes early and confirm any required gym waiver is signed before stepping on the floor.";
 
-  const subject = `Lesson Time Updated: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
+  const subject = `Lesson Updated: ${booking.serviceTitle} with ${coach.name} (${booking.date})`;
 
   const previousRowHtml = booking.rescheduledFrom
     ? `<p style="margin:0 0 6px;font-size:12px;color:#78350f;"><strong>Previous Time:</strong> <span style="text-decoration:line-through;">${escapeHtml(
@@ -433,15 +471,22 @@ export function renderBookingRescheduledEmail(
       )} ET</span></p>`
     : "";
 
+  const paymentLabel =
+    booking.paymentStatus === "paid" && Boolean(booking.stripePaymentIntentId)
+      ? "Paid Online"
+      : Boolean(booking.paidDirectly) || booking.paymentStatus === "paid"
+      ? "Paid Directly"
+      : "Pay at Lesson";
+
   const html = wrapEmailShell(
-    "Your Lesson Time Was Updated",
+    "Your Lesson Was Updated",
     `Confirmation Code: ${booking.confirmationCode}`,
     `
       <p style="margin:0 0 12px;">Hi ${escapeHtml(
         booking.parentName || booking.athleteName
       )}, <strong>${escapeHtml(
       coach.name
-    )}</strong> updated the scheduled time for your lesson.</p>
+    )}</strong> updated your scheduled lesson.</p>
       <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:12px;padding:14px;margin:0 0 14px;">
         ${previousRowHtml}
         <p style="margin:0;font-size:14px;font-weight:800;color:#0f172a;">New Time: ${escapeHtml(
@@ -457,6 +502,7 @@ export function renderBookingRescheduledEmail(
           "Lesson",
           `${escapeHtml(booking.serviceTitle)} (${booking.durationMinutes} min)`
         )}
+        ${detailRow("Price", `${escapeHtml(formatPrice(booking.priceCents))} (${paymentLabel})`)}
         ${detailRow("Coach", escapeHtml(coach.name))}
         ${detailRow(
           "Gym Address",

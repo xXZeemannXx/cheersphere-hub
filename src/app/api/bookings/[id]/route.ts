@@ -3,6 +3,7 @@ import {
   dbGetBookingById,
   dbGetCoachById,
   dbGetLocationById,
+  dbGetServiceById,
   dbListBookings,
   dbUpdateBooking,
 } from "@/lib/supabaseDb";
@@ -107,6 +108,8 @@ export async function PATCH(
     note?: string;
     date?: string;
     startTime?: string;
+    serviceId?: string;
+    optionId?: string;
     code?: string;
     email?: string;
   };
@@ -130,6 +133,13 @@ export async function PATCH(
     }
 
     const cancelMode = body.cancelMode || "parent_cancel";
+    const isPaidOnline =
+      existing.paymentStatus === "paid" &&
+      Boolean(existing.stripePaymentIntentId);
+    const isPaidDirectly =
+      Boolean(existing.paidDirectly) ||
+      (existing.paymentStatus === "paid" && !existing.stripePaymentIntentId);
+    const isUnpaid = !isPaidOnline && !isPaidDirectly;
 
     if (cancelMode === "coach_refund_stub" || cancelMode === "coach_refund") {
       if (!access.isCoachOrAdmin) {
@@ -140,6 +150,60 @@ export async function PATCH(
           },
           { status: 403 }
         );
+      }
+
+      if (isUnpaid) {
+        const updated = await dbUpdateBooking(existing.id, {
+          status: "cancelled",
+          paymentStatus: "cancelled",
+          cancelledBy: "coach",
+        });
+        try {
+          const coach = await dbGetCoachById(existing.coachId);
+          if (coach && isProCoach(coach)) {
+            await sendCancellationEmail(updated || existing, coach, {
+              isCoachRefund: false,
+              cancelledByCoach: true,
+              paymentContext: "unpaid",
+            });
+          }
+        } catch (err) {
+          console.error("Cancellation email warning:", err);
+        }
+        const msg =
+          "Booking cancelled by coach — no payment had been collected.";
+        return NextResponse.json({
+          booking: updated,
+          cancelMessage: msg,
+          refundStubMessage: msg,
+        });
+      }
+
+      if (isPaidDirectly) {
+        const updated = await dbUpdateBooking(existing.id, {
+          status: "cancelled",
+          paymentStatus: "refunded",
+          cancelledBy: "coach",
+        });
+        try {
+          const coach = await dbGetCoachById(existing.coachId);
+          if (coach && isProCoach(coach)) {
+            await sendCancellationEmail(updated || existing, coach, {
+              isCoachRefund: true,
+              cancelledByCoach: true,
+              paymentContext: "paid_directly",
+            });
+          }
+        } catch (err) {
+          console.error("Cancellation email warning:", err);
+        }
+        const msg =
+          "Coach cancellation recorded. Since this was paid directly (Venmo/Zelle/Cash), please refund the family directly.";
+        return NextResponse.json({
+          booking: updated,
+          cancelMessage: msg,
+          refundStubMessage: msg,
+        });
       }
 
       const stripe = getStripeServer();
@@ -181,23 +245,27 @@ export async function PATCH(
         if (coach && isProCoach(coach)) {
           await sendCancellationEmail(updated || existing, coach, {
             isCoachRefund: true,
+            cancelledByCoach: true,
+            paymentContext: "stripe_paid",
           });
         }
       } catch (err) {
         console.error("Cancellation email warning:", err);
       }
+      const msg = issuedLiveRefund
+        ? "Coach cancellation recorded and full Stripe refund issued automatically."
+        : "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active.";
       return NextResponse.json({
         booking: updated,
-        refundStubMessage: issuedLiveRefund
-          ? "Coach cancellation recorded and full Stripe refund issued automatically."
-          : "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active.",
+        cancelMessage: msg,
+        refundStubMessage: msg,
       });
     }
 
     // Default: Parent cancellation or no-show -> no refunds or credits per unified policy
     const updated = await dbUpdateBooking(existing.id, {
       status: "cancelled",
-      paymentStatus: existing.paymentStatus === "paid" ? "paid" : "cancelled",
+      paymentStatus: isPaidOnline ? "paid" : "cancelled",
       cancelledBy: "parent",
     });
     try {
@@ -205,12 +273,23 @@ export async function PATCH(
       if (coach && isProCoach(coach)) {
         await sendCancellationEmail(updated || existing, coach, {
           isCoachRefund: false,
+          cancelledByCoach: false,
+          paymentContext: isUnpaid
+            ? "unpaid"
+            : isPaidOnline
+            ? "stripe_paid"
+            : "paid_directly",
         });
       }
     } catch (err) {
       console.error("Cancellation email warning:", err);
     }
-    return NextResponse.json({ booking: updated });
+    return NextResponse.json({
+      booking: updated,
+      cancelMessage: isUnpaid
+        ? "Booking cancelled — no payment had been collected."
+        : "Booking cancelled (no refund/credit per cancellation policy).",
+    });
   }
 
   if (
@@ -242,7 +321,54 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const nextEnd = addMinutes(nextStart, existing.durationMinutes || 60);
+    let nextServiceId = existing.serviceId;
+    let nextOptionId = existing.optionId;
+    let nextServiceTitle = existing.serviceTitle;
+    let nextDuration = existing.durationMinutes || 60;
+    let nextPriceCents = existing.priceCents;
+
+    if (
+      body.serviceId &&
+      (body.serviceId !== existing.serviceId ||
+        (body.optionId && body.optionId !== existing.optionId))
+    ) {
+      const targetService = await dbGetServiceById(body.serviceId);
+      if (!targetService || targetService.coachId !== existing.coachId) {
+        return NextResponse.json(
+          { error: "Selected lesson does not belong to this coach." },
+          { status: 400 }
+        );
+      }
+      const targetOption =
+        (body.optionId
+          ? targetService.options.find((o) => o.id === body.optionId)
+          : undefined) || targetService.options[0];
+      if (!targetOption) {
+        return NextResponse.json(
+          { error: "Selected lesson duration option not found." },
+          { status: 400 }
+        );
+      }
+      const isPaidOnline =
+        existing.paymentStatus === "paid" &&
+        Boolean(existing.stripePaymentIntentId);
+      if (isPaidOnline && targetOption.priceCents !== existing.priceCents) {
+        return NextResponse.json(
+          {
+            error:
+              "This lesson was already paid online via Stripe at a different price. Switch to a same-price lesson, or cancel/refund and rebook for a different price.",
+          },
+          { status: 400 }
+        );
+      }
+      nextServiceId = targetService.id;
+      nextOptionId = targetOption.id;
+      nextServiceTitle = targetService.title;
+      nextDuration = targetOption.durationMinutes;
+      nextPriceCents = targetOption.priceCents;
+    }
+
+    const nextEnd = addMinutes(nextStart, nextDuration);
     const toMins = (hhmm: string) => {
       const [h, m] = hhmm.split(":").map(Number);
       return (h || 0) * 60 + (m || 0);
@@ -268,17 +394,31 @@ export async function PATCH(
       );
     }
 
+    const timeChanged =
+      nextDate !== existing.date ||
+      nextStart !== existing.startTime ||
+      nextEnd !== existing.endTime;
+
     const updated = await dbUpdateBooking(existing.id, {
       date: nextDate,
       startTime: nextStart,
       endTime: nextEnd,
-      reminder24hSentAt: null,
-      rescheduledFrom: {
-        date: existing.date,
-        startTime: existing.startTime,
-        endTime: existing.endTime,
-        updatedAt: new Date().toISOString(),
-      },
+      serviceId: nextServiceId,
+      optionId: nextOptionId,
+      serviceTitle: nextServiceTitle,
+      durationMinutes: nextDuration,
+      priceCents: nextPriceCents,
+      reminder24hSentAt: timeChanged ? null : existing.reminder24hSentAt,
+      ...(timeChanged
+        ? {
+            rescheduledFrom: {
+              date: existing.date,
+              startTime: existing.startTime,
+              endTime: existing.endTime,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        : {}),
     });
     try {
       const [coach, location] = await Promise.all([

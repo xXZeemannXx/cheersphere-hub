@@ -1164,11 +1164,26 @@ export default function CoachDashboardPage() {
   );
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTime, setRescheduleTime] = useState("");
+  const [rescheduleServiceOptionKey, setRescheduleServiceOptionKey] =
+    useState("");
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null);
   const [savingReschedule, setSavingReschedule] = useState(false);
+
+  function getBookingCoachServices(coachId: string): Service[] {
+    const coach = coaches.find((c) => c.id === coachId);
+    if (coach && Array.isArray(coach.customServices)) {
+      return coach.customServices;
+    }
+    return getServicesByCoach(coachId);
+  }
 
   async function handleRescheduleBooking(bookingId: string) {
     if (!rescheduleDate || !rescheduleTime) return;
     setSavingReschedule(true);
+    setRescheduleError(null);
+    const [serviceId, optionId] = rescheduleServiceOptionKey
+      ? rescheduleServiceOptionKey.split("::")
+      : ["", ""];
     try {
       const res = await authFetch(`/api/bookings/${bookingId}`, {
         method: "PATCH",
@@ -1177,15 +1192,22 @@ export default function CoachDashboardPage() {
           action: "reschedule",
           date: rescheduleDate,
           startTime: rescheduleTime,
+          ...(serviceId ? { serviceId, optionId } : {}),
         }),
       });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.booking) {
         setBookings((prev) =>
           prev.map((b) => (b.id === bookingId ? data.booking : b))
         );
         setReschedulingBookingId(null);
+        setRescheduleError(null);
+        setRefundToastMsg("Lesson updated and family notified.");
+      } else {
+        setRescheduleError(data.error || "Could not update booking.");
       }
+    } catch {
+      setRescheduleError("Could not update booking.");
     } finally {
       setSavingReschedule(false);
     }
@@ -1229,16 +1251,13 @@ export default function CoachDashboardPage() {
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setCancellingBookingId(null);
-      if (cancelMode === "coach_refund_stub") {
-        setRefundToastMsg(
+      setRefundToastMsg(
+        data.cancelMessage ||
           data.refundStubMessage ||
-            "Coach cancellation recorded — full refund will process automatically once Stripe Connect is active."
-        );
-      } else {
-        setRefundToastMsg(
-          "Booking cancelled (no refund/credit per cancellation policy)."
-        );
-      }
+          (cancelMode === "coach_refund_stub"
+            ? "Coach cancellation recorded."
+            : "Booking cancelled.")
+      );
       loadAll();
     }
   }
@@ -2469,6 +2488,15 @@ export default function CoachDashboardPage() {
                                 const isPaid =
                                   Boolean(b.paidDirectly) ||
                                   b.paymentStatus === "paid";
+                                const isPaidOnline =
+                                  b.paymentStatus === "paid" &&
+                                  Boolean(b.stripePaymentIntentId);
+                                const isPaidDirectly =
+                                  Boolean(b.paidDirectly) ||
+                                  (b.paymentStatus === "paid" &&
+                                    !b.stripePaymentIntentId);
+                                const isUnpaid =
+                                  !isPaidOnline && !isPaidDirectly;
                                 const isPastSession = isBookingPast(b);
                                 const canModifySchedule =
                                   b.status === "confirmed" && !isPastSession;
@@ -2533,55 +2561,151 @@ export default function CoachDashboardPage() {
                                           {b.priorUnpaidFlags > 1 ? "s" : ""}
                                         </span>
                                       ) : null}
-                                      {isRescheduling && (
-                                        <div className="mt-2.5 rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2 max-w-md">
-                                          <p className="text-xs font-bold text-brand-900">
-                                            Reschedule {b.athleteName}
-                                          </p>
-                                          <div className="grid grid-cols-2 gap-2">
-                                            <input
-                                              type="date"
-                                              value={rescheduleDate}
-                                              onChange={(e) =>
-                                                setRescheduleDate(e.target.value)
-                                              }
-                                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                            />
-                                            <input
-                                              type="time"
-                                              step={60}
-                                              value={rescheduleTime}
-                                              onChange={(e) =>
-                                                setRescheduleTime(e.target.value)
-                                              }
-                                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs"
-                                            />
+                                      {isRescheduling && (() => {
+                                        const bookingServices =
+                                          getBookingCoachServices(b.coachId);
+                                        const currentKey = `${b.serviceId}::${b.optionId}`;
+                                        const hasCurrentInList =
+                                          bookingServices.some((s) =>
+                                            (s.options || []).some(
+                                              (o) =>
+                                                `${s.id}::${o.id}` === currentKey
+                                            )
+                                          );
+                                        return (
+                                          <div className="mt-2.5 rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2 max-w-md">
+                                            <p className="text-xs font-bold text-brand-900">
+                                              Edit / Reschedule {b.athleteName}
+                                            </p>
+                                            <div className="space-y-1">
+                                              <label
+                                                htmlFor={`edit-lesson-${b.id}`}
+                                                className="block text-[11px] font-semibold text-slate-700"
+                                              >
+                                                Lesson &amp; duration
+                                              </label>
+                                              <select
+                                                id={`edit-lesson-${b.id}`}
+                                                value={
+                                                  rescheduleServiceOptionKey ||
+                                                  currentKey
+                                                }
+                                                onChange={(e) => {
+                                                  setRescheduleServiceOptionKey(
+                                                    e.target.value
+                                                  );
+                                                  setRescheduleError(null);
+                                                }}
+                                                className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-base sm:text-xs text-slate-900"
+                                              >
+                                                {!hasCurrentInList && (
+                                                  <option value={currentKey}>
+                                                    {b.serviceTitle} —{" "}
+                                                    {b.durationMinutes}m (
+                                                    {formatPrice(b.priceCents)})
+                                                  </option>
+                                                )}
+                                                {bookingServices.map((svc) =>
+                                                  (svc.options || []).map(
+                                                    (opt) => {
+                                                      const optKey = `${svc.id}::${opt.id}`;
+                                                      const disabledDiffPrice =
+                                                        isPaidOnline &&
+                                                        opt.priceCents !==
+                                                          b.priceCents;
+                                                      return (
+                                                        <option
+                                                          key={optKey}
+                                                          value={optKey}
+                                                          disabled={
+                                                            disabledDiffPrice
+                                                          }
+                                                        >
+                                                          {svc.title} —{" "}
+                                                          {opt.durationMinutes}m
+                                                          (
+                                                          {formatPrice(
+                                                            opt.priceCents
+                                                          )}
+                                                          )
+                                                          {disabledDiffPrice
+                                                            ? " · Stripe price locked"
+                                                            : ""}
+                                                        </option>
+                                                      );
+                                                    }
+                                                  )
+                                                )}
+                                              </select>
+                                              {isPaidOnline && (
+                                                <p className="text-[11px] text-slate-600">
+                                                  Paid online via Stripe — only
+                                                  same-price lesson swaps can be
+                                                  saved directly.
+                                                </p>
+                                              )}
+                                            </div>
+                                            <div className="grid grid-cols-2 gap-2">
+                                              <input
+                                                type="date"
+                                                aria-label="Lesson date"
+                                                value={rescheduleDate}
+                                                onChange={(e) => {
+                                                  setRescheduleDate(
+                                                    e.target.value
+                                                  );
+                                                  setRescheduleError(null);
+                                                }}
+                                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-base sm:text-xs"
+                                              />
+                                              <input
+                                                type="time"
+                                                aria-label="Lesson start time"
+                                                step={60}
+                                                value={rescheduleTime}
+                                                onChange={(e) => {
+                                                  setRescheduleTime(
+                                                    e.target.value
+                                                  );
+                                                  setRescheduleError(null);
+                                                }}
+                                                className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-base sm:text-xs"
+                                              />
+                                            </div>
+                                            {rescheduleError && (
+                                              <p className="text-xs font-medium text-red-700">
+                                                {rescheduleError}
+                                              </p>
+                                            )}
+                                            <div className="flex items-center gap-2">
+                                              <button
+                                                type="button"
+                                                disabled={savingReschedule}
+                                                onClick={() =>
+                                                  handleRescheduleBooking(b.id)
+                                                }
+                                                className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
+                                              >
+                                                {savingReschedule
+                                                  ? "Saving..."
+                                                  : "Save"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  setReschedulingBookingId(
+                                                    null
+                                                  );
+                                                  setRescheduleError(null);
+                                                }}
+                                                className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                                              >
+                                                Cancel
+                                              </button>
+                                            </div>
                                           </div>
-                                          <div className="flex items-center gap-2">
-                                            <button
-                                              type="button"
-                                              disabled={savingReschedule}
-                                              onClick={() =>
-                                                handleRescheduleBooking(b.id)
-                                              }
-                                              className="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold"
-                                            >
-                                              {savingReschedule
-                                                ? "Saving..."
-                                                : "Save"}
-                                            </button>
-                                            <button
-                                              type="button"
-                                              onClick={() =>
-                                                setReschedulingBookingId(null)
-                                              }
-                                              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-                                            >
-                                              Cancel
-                                            </button>
-                                          </div>
-                                        </div>
-                                      )}
+                                        );
+                                      })()}
                                     </td>
                                     <td className="px-5 py-3.5 whitespace-nowrap">
                                       <div className="flex flex-col items-start gap-1">
@@ -2642,10 +2766,14 @@ export default function CoachDashboardPage() {
                                               );
                                               setRescheduleDate(b.date);
                                               setRescheduleTime(b.startTime);
+                                              setRescheduleServiceOptionKey(
+                                                `${b.serviceId}::${b.optionId}`
+                                              );
+                                              setRescheduleError(null);
                                             }}
                                             className="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                                           >
-                                            Reschedule
+                                            Edit / Reschedule
                                           </button>
                                         )}
                                         {canModifySchedule && (
@@ -2668,7 +2796,11 @@ export default function CoachDashboardPage() {
                                         cancellingBookingId === b.id && (
                                         <div className="mt-2 ml-auto max-w-xs rounded-xl bg-slate-50 border border-slate-200 p-2.5 space-y-1.5 text-left">
                                           <p className="text-[11px] font-bold text-slate-700">
-                                            Choose cancellation type:
+                                            {isUnpaid
+                                              ? "Cancel unpaid lesson (no payment collected):"
+                                              : isPaidDirectly
+                                              ? "Paid directly (Venmo / Zelle / Cash):"
+                                              : "Paid online via Stripe:"}
                                           </p>
                                           <button
                                             type="button"
@@ -2680,7 +2812,9 @@ export default function CoachDashboardPage() {
                                             }
                                             className="w-full px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold text-center"
                                           >
-                                            Parent Cancelled / No-Show (No Refund)
+                                            {isUnpaid
+                                              ? "Parent Cancelled / No-Show"
+                                              : "Parent Cancelled / No-Show (No Refund)"}
                                           </button>
                                           <button
                                             type="button"
@@ -2692,11 +2826,16 @@ export default function CoachDashboardPage() {
                                             }
                                             className="w-full px-2.5 py-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-800 text-[11px] font-bold text-center"
                                           >
-                                            Coach Cancelled / Refund Required (Full Refund)
+                                            {isUnpaid
+                                              ? "Coach Cancelled"
+                                              : isPaidDirectly
+                                              ? "Coach Cancelled (Refund Directly)"
+                                              : "Coach Cancelled / Refund Required (Full Stripe Refund)"}
                                           </button>
-                                          <p className="text-[10px] text-slate-500 text-center">
-                                            Agreeing to reschedule instead? Close
-                                            this and tap Move.
+                                          <p className="text-[10px] text-slate-600 text-center">
+                                            Need a different time or lesson
+                                            type? Close this and tap Edit /
+                                            Reschedule.
                                           </p>
                                           <button
                                             type="button"
@@ -2723,6 +2862,14 @@ export default function CoachDashboardPage() {
                             const isPaid =
                               Boolean(b.paidDirectly) ||
                               b.paymentStatus === "paid";
+                            const isPaidOnline =
+                              b.paymentStatus === "paid" &&
+                              Boolean(b.stripePaymentIntentId);
+                            const isPaidDirectly =
+                              Boolean(b.paidDirectly) ||
+                              (b.paymentStatus === "paid" &&
+                                !b.stripePaymentIntentId);
+                            const isUnpaid = !isPaidOnline && !isPaidDirectly;
                             const isPastSession = isBookingPast(b);
                             const canModifySchedule =
                               b.status === "confirmed" && !isPastSession;
@@ -2887,11 +3034,15 @@ export default function CoachDashboardPage() {
                                             );
                                             setRescheduleDate(b.date);
                                             setRescheduleTime(b.startTime);
+                                            setRescheduleServiceOptionKey(
+                                              `${b.serviceId}::${b.optionId}`
+                                            );
+                                            setRescheduleError(null);
                                           }}
                                           className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border border-brand-200 bg-white text-brand-700"
                                         >
                                           <Clock className="w-3.5 h-3.5" />
-                                          Reschedule
+                                          Edit / Reschedule
                                         </button>
                                       )}
                                       <button
@@ -2926,7 +3077,11 @@ export default function CoachDashboardPage() {
                                           {cancellingBookingId === b.id && (
                                             <div className="rounded-xl bg-white border border-slate-200 p-3 space-y-2">
                                               <p className="text-[11px] font-bold text-slate-700">
-                                                Choose cancellation type:
+                                                {isUnpaid
+                                                  ? "Cancel unpaid lesson (no payment collected):"
+                                                  : isPaidDirectly
+                                                  ? "Paid directly (Venmo / Zelle / Cash):"
+                                                  : "Paid online via Stripe:"}
                                               </p>
                                               <button
                                                 type="button"
@@ -2938,7 +3093,9 @@ export default function CoachDashboardPage() {
                                                 }
                                                 className="w-full min-h-[44px] rounded-xl bg-slate-800 text-white text-xs font-bold px-3"
                                               >
-                                                Parent Cancelled / No-Show (No Refund)
+                                                {isUnpaid
+                                                  ? "Parent Cancelled / No-Show"
+                                                  : "Parent Cancelled / No-Show (No Refund)"}
                                               </button>
                                               <button
                                                 type="button"
@@ -2950,11 +3107,16 @@ export default function CoachDashboardPage() {
                                                 }
                                                 className="w-full min-h-[44px] rounded-xl bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold px-3"
                                               >
-                                                Coach Cancelled / Refund Required (Full Refund)
+                                                {isUnpaid
+                                                  ? "Coach Cancelled"
+                                                  : isPaidDirectly
+                                                  ? "Coach Cancelled (Refund Directly)"
+                                                  : "Coach Cancelled / Refund Required (Full Stripe Refund)"}
                                               </button>
-                                              <p className="text-[10px] text-slate-500 text-center">
-                                                Agreeing to reschedule instead?
-                                                Close this and tap Move.
+                                              <p className="text-[10px] text-slate-600 text-center">
+                                                Need a different time or lesson
+                                                type? Close this and tap Edit /
+                                                Reschedule.
                                               </p>
                                               <button
                                                 type="button"
@@ -2971,55 +3133,148 @@ export default function CoachDashboardPage() {
                                       )}
                                     </div>
 
-                                    {reschedulingBookingId === b.id && (
-                                      <div className="rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2.5">
-                                        <p className="text-xs font-bold text-brand-900">
-                                          Reschedule {b.athleteName}
-                                        </p>
-                                        <div className="grid grid-cols-1 gap-2">
-                                          <input
-                                            type="date"
-                                            value={rescheduleDate}
-                                            onChange={(e) =>
-                                              setRescheduleDate(e.target.value)
-                                            }
-                                            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm"
-                                          />
-                                          <input
-                                            type="time"
-                                            step={60}
-                                            value={rescheduleTime}
-                                            onChange={(e) =>
-                                              setRescheduleTime(e.target.value)
-                                            }
-                                            className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-sm"
-                                          />
+                                    {reschedulingBookingId === b.id && (() => {
+                                      const bookingServices =
+                                        getBookingCoachServices(b.coachId);
+                                      const currentKey = `${b.serviceId}::${b.optionId}`;
+                                      const hasCurrentInList =
+                                        bookingServices.some((s) =>
+                                          (s.options || []).some(
+                                            (o) =>
+                                              `${s.id}::${o.id}` === currentKey
+                                          )
+                                        );
+                                      return (
+                                        <div className="rounded-xl bg-brand-50/70 border border-brand-200 p-3 space-y-2.5">
+                                          <p className="text-xs font-bold text-brand-900">
+                                            Edit / Reschedule {b.athleteName}
+                                          </p>
+                                          <div className="space-y-1">
+                                            <label
+                                              htmlFor={`edit-lesson-mobile-${b.id}`}
+                                              className="block text-[11px] font-semibold text-slate-700"
+                                            >
+                                              Lesson &amp; duration
+                                            </label>
+                                            <select
+                                              id={`edit-lesson-mobile-${b.id}`}
+                                              value={
+                                                rescheduleServiceOptionKey ||
+                                                currentKey
+                                              }
+                                              onChange={(e) => {
+                                                setRescheduleServiceOptionKey(
+                                                  e.target.value
+                                                );
+                                                setRescheduleError(null);
+                                              }}
+                                              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-base sm:text-xs text-slate-900"
+                                            >
+                                              {!hasCurrentInList && (
+                                                <option value={currentKey}>
+                                                  {b.serviceTitle} —{" "}
+                                                  {b.durationMinutes}m (
+                                                  {formatPrice(b.priceCents)})
+                                                </option>
+                                              )}
+                                              {bookingServices.map((svc) =>
+                                                (svc.options || []).map(
+                                                  (opt) => {
+                                                    const optKey = `${svc.id}::${opt.id}`;
+                                                    const disabledDiffPrice =
+                                                      isPaidOnline &&
+                                                      opt.priceCents !==
+                                                        b.priceCents;
+                                                    return (
+                                                      <option
+                                                        key={optKey}
+                                                        value={optKey}
+                                                        disabled={
+                                                          disabledDiffPrice
+                                                        }
+                                                      >
+                                                        {svc.title} —{" "}
+                                                        {opt.durationMinutes}m (
+                                                        {formatPrice(
+                                                          opt.priceCents
+                                                        )}
+                                                        )
+                                                        {disabledDiffPrice
+                                                          ? " · Stripe price locked"
+                                                          : ""}
+                                                      </option>
+                                                    );
+                                                  }
+                                                )
+                                              )}
+                                            </select>
+                                            {isPaidOnline && (
+                                              <p className="text-[11px] text-slate-600">
+                                                Paid online via Stripe — only
+                                                same-price lesson swaps can be
+                                                saved directly.
+                                              </p>
+                                            )}
+                                          </div>
+                                          <div className="grid grid-cols-1 gap-2">
+                                            <input
+                                              type="date"
+                                              aria-label="Lesson date"
+                                              value={rescheduleDate}
+                                              onChange={(e) => {
+                                                setRescheduleDate(
+                                                  e.target.value
+                                                );
+                                                setRescheduleError(null);
+                                              }}
+                                              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-base sm:text-xs"
+                                            />
+                                            <input
+                                              type="time"
+                                              aria-label="Lesson start time"
+                                              step={60}
+                                              value={rescheduleTime}
+                                              onChange={(e) => {
+                                                setRescheduleTime(
+                                                  e.target.value
+                                                );
+                                                setRescheduleError(null);
+                                              }}
+                                              className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-200 bg-white text-base sm:text-xs"
+                                            />
+                                          </div>
+                                          {rescheduleError && (
+                                            <p className="text-xs font-medium text-red-700">
+                                              {rescheduleError}
+                                            </p>
+                                          )}
+                                          <div className="flex gap-2">
+                                            <button
+                                              type="button"
+                                              disabled={savingReschedule}
+                                              onClick={() =>
+                                                handleRescheduleBooking(b.id)
+                                              }
+                                              className="flex-1 min-h-[44px] rounded-lg bg-brand-600 text-white text-xs font-bold"
+                                            >
+                                              {savingReschedule
+                                                ? "Saving..."
+                                                : "Save Changes"}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                setReschedulingBookingId(null);
+                                                setRescheduleError(null);
+                                              }}
+                                              className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
+                                            >
+                                              Discard
+                                            </button>
+                                          </div>
                                         </div>
-                                        <div className="flex gap-2">
-                                          <button
-                                            type="button"
-                                            disabled={savingReschedule}
-                                            onClick={() =>
-                                              handleRescheduleBooking(b.id)
-                                            }
-                                            className="flex-1 min-h-[44px] rounded-lg bg-brand-600 text-white text-xs font-bold"
-                                          >
-                                            {savingReschedule
-                                              ? "Moving..."
-                                              : "Save New Time"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setReschedulingBookingId(null)
-                                            }
-                                            className="min-h-[44px] px-4 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-600"
-                                          >
-                                            Discard
-                                          </button>
-                                        </div>
-                                      </div>
-                                    )}
+                                      );
+                                    })()}
                                   </div>
                                 )}
                               </div>

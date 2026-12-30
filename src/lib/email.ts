@@ -139,7 +139,12 @@ export async function sendBookingEmails(
 export async function sendCancellationEmail(
   booking: Booking,
   coach: Coach,
-  opts?: { creditAmountCents?: number; isCoachRefund?: boolean }
+  opts?: {
+    creditAmountCents?: number;
+    isCoachRefund?: boolean;
+    cancelledByCoach?: boolean;
+    paymentContext?: "unpaid" | "paid_directly" | "stripe_paid";
+  }
 ): Promise<{
   deliveredVia: "resend_live" | "preview_mode" | "pro_required";
   parentSubject?: string;

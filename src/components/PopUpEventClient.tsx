@@ -232,6 +232,7 @@ export function PopUpEventClient({
   });
 
   useEffect(() => {
+    setSlotsByCoach({});
     entries.forEach((entry) => {
       const svcId =
         selectedServiceByCoach[entry.coach.id] || entry.services[0]?.id;

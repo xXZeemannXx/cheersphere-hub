@@ -779,8 +779,33 @@ export function CoachPopUpEventsTab({
         <div ref={eventsListRef} className="order-2 space-y-4 scroll-mt-20">
           <div className="bg-white rounded-2xl border border-slate-200/90 shadow-card overflow-hidden">
             {loading ? (
-              <div className="p-6 text-center text-xs text-slate-500">
-                Loading your pop-up clinics...
+              <div
+                className="divide-y divide-slate-100"
+                role="status"
+                aria-label="Loading your pop-up clinics"
+              >
+                {Array.from({ length: 2 }).map((_, idx) => (
+                  <div key={idx} className="p-5 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        <div className="h-5 w-24 rounded-full bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                        <div className="h-5 w-56 max-w-full rounded-lg bg-slate-200/80 animate-pulse motion-reduce:animate-none" />
+                      </div>
+                      <div className="h-6 w-20 rounded-full bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="h-3.5 w-28 rounded-md bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                      <div className="h-3.5 w-32 rounded-md bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                      <div className="h-3.5 w-40 rounded-md bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <div className="h-9 w-28 rounded-xl bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                      <div className="h-9 w-24 rounded-xl bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                      <div className="h-9 w-24 rounded-xl bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                    </div>
+                  </div>
+                ))}
+                <span className="sr-only">Loading your pop-up clinics...</span>
               </div>
             ) : visibleEvents.length === 0 ? (
               <div className="px-5 py-8 text-center space-y-3">
@@ -1581,9 +1606,30 @@ export function CoachPopUpEventsTab({
 
                               {rosterLoadingByEvent[evt.id] &&
                               allEventBookings.length === 0 ? (
-                                <p className="text-xs text-slate-500 py-2">
-                                  Loading scheduled athletes...
-                                </p>
+                                <div
+                                  className="space-y-2 py-2"
+                                  role="status"
+                                  aria-label="Loading scheduled athletes"
+                                >
+                                  {Array.from({ length: 3 }).map((_, idx) => (
+                                    <div
+                                      key={idx}
+                                      className="rounded-xl border border-slate-200/80 bg-white px-3 py-2.5 flex items-center justify-between gap-3"
+                                    >
+                                      <div className="space-y-1.5 flex-1 min-w-0">
+                                        <div className="flex items-center gap-2">
+                                          <div className="h-3.5 w-20 rounded-md bg-slate-200/70 animate-pulse motion-reduce:animate-none" />
+                                          <div className="h-4 w-32 rounded-md bg-slate-200/80 animate-pulse motion-reduce:animate-none" />
+                                        </div>
+                                        <div className="h-3 w-44 max-w-full rounded-md bg-slate-100 animate-pulse motion-reduce:animate-none" />
+                                      </div>
+                                      <div className="h-6 w-20 rounded-full bg-slate-200/70 animate-pulse motion-reduce:animate-none shrink-0" />
+                                    </div>
+                                  ))}
+                                  <span className="sr-only">
+                                    Loading scheduled athletes...
+                                  </span>
+                                </div>
                               ) : visibleBookings.length === 0 ? (
                                 <p className="text-xs text-slate-500 py-2">
                                   No athletes scheduled yet

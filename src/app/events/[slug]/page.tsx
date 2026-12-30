@@ -6,6 +6,7 @@ import {
   getServicesForCoach,
 } from "@/lib/supabaseDb";
 import { PopUpEventClient } from "@/components/PopUpEventClient";
+import { PopUpEventSkeleton } from "./loading";
 import { isStripeConfigured } from "@/lib/stripe";
 
 export const dynamic = "force-dynamic";
@@ -98,13 +99,7 @@ export default async function PopUpEventPage({
   const publicEvent = { ...event, inviteCode: "" };
 
   return (
-    <Suspense
-      fallback={
-        <div className="max-w-5xl mx-auto px-6 py-16 text-center text-sm text-slate-500">
-          Loading pop-up clinic...
-        </div>
-      }
-    >
+    <Suspense fallback={<PopUpEventSkeleton />}>
       <PopUpEventClient event={publicEvent} entries={entries} />
     </Suspense>
   );

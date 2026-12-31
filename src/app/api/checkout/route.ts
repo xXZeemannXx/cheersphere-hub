@@ -20,6 +20,7 @@ import {
 } from "@/lib/availability";
 import { fetchExternalBusyBlocks } from "@/lib/icsBusy";
 import { sendBookingEmails } from "@/lib/email";
+import { sendBookingPushNotifications } from "@/lib/push";
 import { Booking } from "@/lib/types";
 
 interface ReservationPayload {
@@ -487,6 +488,7 @@ export async function POST(request: NextRequest) {
           coach,
           location
         );
+        await sendBookingPushNotifications(confirmedBooking, coach);
       }
 
       createdBookings.push(confirmedBooking);

@@ -11,6 +11,10 @@ import { verifyRequestUser } from "@/lib/serverAuth";
 import { addMinutes } from "@/lib/availability";
 import { isProCoach } from "@/lib/coachTier";
 import { sendCancellationEmail, sendRescheduledEmail } from "@/lib/email";
+import {
+  sendBookingCancelledPushNotifications,
+  sendBookingUpdatedPushNotifications,
+} from "@/lib/push";
 import { calculatePlatformFeeCents, getStripeServer } from "@/lib/stripe";
 
 async function checkBookingAccess(
@@ -160,15 +164,22 @@ export async function PATCH(
         });
         try {
           const coach = await dbGetCoachById(existing.coachId);
-          if (coach && isProCoach(coach)) {
-            await sendCancellationEmail(updated || existing, coach, {
-              isCoachRefund: false,
-              cancelledByCoach: true,
-              paymentContext: "unpaid",
-            });
+          if (coach) {
+            if (isProCoach(coach)) {
+              await sendCancellationEmail(updated || existing, coach, {
+                isCoachRefund: false,
+                cancelledByCoach: true,
+                paymentContext: "unpaid",
+              });
+            }
+            await sendBookingCancelledPushNotifications(
+              updated || existing,
+              coach,
+              { cancelledByCoach: true }
+            );
           }
         } catch (err) {
-          console.error("Cancellation email warning:", err);
+          console.error("Cancellation notification warning:", err);
         }
         const msg =
           "Booking cancelled by coach — no payment had been collected.";
@@ -187,15 +198,22 @@ export async function PATCH(
         });
         try {
           const coach = await dbGetCoachById(existing.coachId);
-          if (coach && isProCoach(coach)) {
-            await sendCancellationEmail(updated || existing, coach, {
-              isCoachRefund: true,
-              cancelledByCoach: true,
-              paymentContext: "paid_directly",
-            });
+          if (coach) {
+            if (isProCoach(coach)) {
+              await sendCancellationEmail(updated || existing, coach, {
+                isCoachRefund: true,
+                cancelledByCoach: true,
+                paymentContext: "paid_directly",
+              });
+            }
+            await sendBookingCancelledPushNotifications(
+              updated || existing,
+              coach,
+              { cancelledByCoach: true }
+            );
           }
         } catch (err) {
-          console.error("Cancellation email warning:", err);
+          console.error("Cancellation notification warning:", err);
         }
         const msg =
           "Coach cancellation recorded. Since this was paid directly (Venmo/Zelle/Cash), please refund the family directly.";
@@ -296,15 +314,22 @@ export async function PATCH(
       });
       try {
         const coach = await dbGetCoachById(existing.coachId);
-        if (coach && isProCoach(coach)) {
-          await sendCancellationEmail(updated || existing, coach, {
-            isCoachRefund: true,
-            cancelledByCoach: true,
-            paymentContext: "stripe_paid",
-          });
+        if (coach) {
+          if (isProCoach(coach)) {
+            await sendCancellationEmail(updated || existing, coach, {
+              isCoachRefund: true,
+              cancelledByCoach: true,
+              paymentContext: "stripe_paid",
+            });
+          }
+          await sendBookingCancelledPushNotifications(
+            updated || existing,
+            coach,
+            { cancelledByCoach: true }
+          );
         }
       } catch (err) {
-        console.error("Cancellation email warning:", err);
+        console.error("Cancellation notification warning:", err);
       }
       const msg = issuedLiveRefund
         ? "Coach cancellation recorded and full Stripe refund issued automatically."
@@ -324,19 +349,24 @@ export async function PATCH(
     });
     try {
       const coach = await dbGetCoachById(existing.coachId);
-      if (coach && isProCoach(coach)) {
-        await sendCancellationEmail(updated || existing, coach, {
-          isCoachRefund: false,
+      if (coach) {
+        if (isProCoach(coach)) {
+          await sendCancellationEmail(updated || existing, coach, {
+            isCoachRefund: false,
+            cancelledByCoach: false,
+            paymentContext: isUnpaid
+              ? "unpaid"
+              : isPaidOnline
+              ? "stripe_paid"
+              : "paid_directly",
+          });
+        }
+        await sendBookingCancelledPushNotifications(updated || existing, coach, {
           cancelledByCoach: false,
-          paymentContext: isUnpaid
-            ? "unpaid"
-            : isPaidOnline
-            ? "stripe_paid"
-            : "paid_directly",
         });
       }
     } catch (err) {
-      console.error("Cancellation email warning:", err);
+      console.error("Cancellation notification warning:", err);
     }
     return NextResponse.json({
       booking: updated,
@@ -479,11 +509,14 @@ export async function PATCH(
         dbGetCoachById(existing.coachId),
         dbGetLocationById(existing.locationId),
       ]);
-      if (coach && isProCoach(coach)) {
-        await sendRescheduledEmail(updated || existing, coach, location);
+      if (coach) {
+        if (isProCoach(coach)) {
+          await sendRescheduledEmail(updated || existing, coach, location);
+        }
+        await sendBookingUpdatedPushNotifications(updated || existing, coach);
       }
     } catch (err) {
-      console.error("Rescheduled email warning:", err);
+      console.error("Rescheduled notification warning:", err);
     }
     return NextResponse.json({ booking: updated });
   }

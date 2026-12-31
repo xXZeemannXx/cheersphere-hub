@@ -25,6 +25,7 @@ import { authFetch } from "@/lib/authFetch";
 import { getLinkedCoachIdForEmail, isOwnerAdminEmail } from "@/lib/admin";
 import { CoachOnboardingWizard } from "@/components/CoachOnboardingWizard";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { Booking } from "@/lib/types";
 import { formatTime12h } from "@/lib/availability";
 
@@ -523,6 +524,17 @@ function AccountPortalInner() {
             </button>
           </div>
         </div>
+
+        {/* PWA WEB PUSH ALERTS (all signed-in accounts) */}
+        <PushNotificationToggle
+          audience={
+            account.role === "coach"
+              ? "coach"
+              : account.role === "parent"
+              ? "parent"
+              : "account"
+          }
+        />
 
         {/* OWNER / ADMIN OPERATIONS PANEL */}
         {isAdmin && (

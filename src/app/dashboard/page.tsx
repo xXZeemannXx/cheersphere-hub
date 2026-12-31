@@ -86,6 +86,7 @@ import {
 import { CANCELLATION_POLICY } from "@/lib/policies";
 import { GymPicker } from "@/components/GymPicker";
 import { AddToHomeScreenButton } from "@/components/AddToHomeScreenButton";
+import { PushNotificationToggle } from "@/components/PushNotificationToggle";
 import { SegmentedGlide } from "@/components/SegmentedGlide";
 import { HoldToConfirmButton } from "@/components/HoldToConfirmButton";
 import { getSupabaseBrowserClient } from "@/lib/supabase";
@@ -3836,6 +3837,8 @@ export default function CoachDashboardPage() {
           {/* ---- TAB 4: NOTIFICATIONS & BILLING (plus Public Profile & Rules) ---- */}
           {coachTab === "notifications" && (
             <div className="space-y-5">
+              <PushNotificationToggle audience="coach" />
+
               {coachIsPro ? (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   {/* Automated Email Notification Controls */}

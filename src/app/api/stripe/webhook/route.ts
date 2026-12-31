@@ -11,6 +11,7 @@ import {
 } from "@/lib/supabaseDb";
 import { getStripeServer, getStripeWebhookSecrets } from "@/lib/stripe";
 import { sendBookingEmails } from "@/lib/email";
+import { sendBookingPushNotifications } from "@/lib/push";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -80,15 +81,13 @@ export async function POST(request: NextRequest) {
                   dbGetLocationById(booking.locationId),
                 ]);
                 if (coach) {
-                  await sendBookingEmails(
-                    updated || {
-                      ...booking,
-                      paymentStatus: "paid",
-                      paidDirectly: false,
-                    },
-                    coach,
-                    location
-                  );
+                  const finalBooking = updated || {
+                    ...booking,
+                    paymentStatus: "paid" as const,
+                    paidDirectly: false,
+                  };
+                  await sendBookingEmails(finalBooking, coach, location);
+                  await sendBookingPushNotifications(finalBooking, coach);
                 }
               } catch (err) {
                 console.error(

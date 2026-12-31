@@ -12,6 +12,10 @@ import {
   sendCoachDailyScheduleEmail,
   sendLessonReminderEmail,
 } from "@/lib/email";
+import {
+  sendCoachDailyDigestPush,
+  sendLessonReminderPush,
+} from "@/lib/push";
 import { Booking } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -77,12 +81,14 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
 
   let checked = 0;
   let sent = 0;
+  let sentPushReminders = 0;
   let previewed = 0;
   let skippedAlreadySent = 0;
   let skippedNonPro = 0;
   const matchedIds: string[] = [];
 
   let sentDigests = 0;
+  let sentPushDigests = 0;
   let previewedDigests = 0;
   let skippedAlreadySentDigests = 0;
   let skippedNonProDigests = 0;
@@ -100,10 +106,7 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
 
     for (const [coachId, coachBookings] of todayByCoach.entries()) {
       const coach = coachMap.get(coachId);
-      if (!coach || !isProCoach(coach)) {
-        skippedNonProDigests += 1;
-        continue;
-      }
+      if (!coach) continue;
       if (coach.lastDailyDigestDate === todayET) {
         skippedAlreadySentDigests += 1;
         continue;
@@ -113,18 +116,37 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
         previewedDigests += 1;
         continue;
       }
-      const res = await sendCoachDailyScheduleEmail(
+
+      let emailSent = false;
+      if (isProCoach(coach)) {
+        const res = await sendCoachDailyScheduleEmail(
+          coach,
+          todayET,
+          coachBookings
+        );
+        if (res.deliveredVia === "resend_live") {
+          sentDigests += 1;
+          emailSent = true;
+        } else if (res.deliveredVia === "preview_mode") {
+          previewedDigests += 1;
+        } else {
+          skippedNonProDigests += 1;
+        }
+      } else {
+        skippedNonProDigests += 1;
+      }
+
+      const pushRes = await sendCoachDailyDigestPush(
         coach,
         todayET,
         coachBookings
       );
-      if (res.deliveredVia === "resend_live") {
-        sentDigests += 1;
+      if (pushRes.sent > 0) {
+        sentPushDigests += pushRes.sent;
+      }
+
+      if (emailSent || pushRes.sent > 0) {
         await dbUpdateCoach(coach.id, { lastDailyDigestDate: todayET });
-      } else if (res.deliveredVia === "preview_mode") {
-        previewedDigests += 1;
-      } else {
-        skippedNonProDigests += 1;
       }
     }
 
@@ -139,10 +161,7 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
         continue;
       }
       const coach = coachMap.get(booking.coachId);
-      if (!coach || !isProCoach(coach)) {
-        skippedNonPro += 1;
-        continue;
-      }
+      if (!coach) continue;
 
       matchedIds.push(booking.id);
       if (dryRun) {
@@ -150,19 +169,37 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
         continue;
       }
 
-      const loc = locationMap.get(booking.locationId);
-      const result = await sendLessonReminderEmail(booking, coach, loc, {
-        timing: "same_day_afternoon",
-      });
-      if (result.deliveredVia === "resend_live") {
-        sent += 1;
+      let emailSent = false;
+      if (isProCoach(coach)) {
+        const loc = locationMap.get(booking.locationId);
+        const result = await sendLessonReminderEmail(booking, coach, loc, {
+          timing: "same_day_afternoon",
+        });
+        if (result.deliveredVia === "resend_live") {
+          sent += 1;
+          emailSent = true;
+        } else if (result.deliveredVia === "preview_mode") {
+          previewed += 1;
+        } else {
+          skippedNonPro += 1;
+        }
+      } else {
+        skippedNonPro += 1;
+      }
+
+      const pushRes = await sendLessonReminderPush(
+        booking,
+        coach,
+        "same_day_afternoon"
+      );
+      if (pushRes.sent > 0) {
+        sentPushReminders += pushRes.sent;
+      }
+
+      if (emailSent || pushRes.sent > 0) {
         await dbUpdateBooking(booking.id, {
           reminder24hSentAt: new Date().toISOString(),
         });
-      } else if (result.deliveredVia === "preview_mode") {
-        previewed += 1;
-      } else {
-        skippedNonPro += 1;
       }
     }
   } else {
@@ -177,10 +214,7 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
         continue;
       }
       const coach = coachMap.get(booking.coachId);
-      if (!coach || !isProCoach(coach)) {
-        skippedNonPro += 1;
-        continue;
-      }
+      if (!coach) continue;
 
       matchedIds.push(booking.id);
       if (dryRun) {
@@ -188,19 +222,37 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
         continue;
       }
 
-      const loc = locationMap.get(booking.locationId);
-      const result = await sendLessonReminderEmail(booking, coach, loc, {
-        timing: "night_before_morning",
-      });
-      if (result.deliveredVia === "resend_live") {
-        sent += 1;
+      let emailSent = false;
+      if (isProCoach(coach)) {
+        const loc = locationMap.get(booking.locationId);
+        const result = await sendLessonReminderEmail(booking, coach, loc, {
+          timing: "night_before_morning",
+        });
+        if (result.deliveredVia === "resend_live") {
+          sent += 1;
+          emailSent = true;
+        } else if (result.deliveredVia === "preview_mode") {
+          previewed += 1;
+        } else {
+          skippedNonPro += 1;
+        }
+      } else {
+        skippedNonPro += 1;
+      }
+
+      const pushRes = await sendLessonReminderPush(
+        booking,
+        coach,
+        "night_before_morning"
+      );
+      if (pushRes.sent > 0) {
+        sentPushReminders += pushRes.sent;
+      }
+
+      if (emailSent || pushRes.sent > 0) {
         await dbUpdateBooking(booking.id, {
           reminder24hSentAt: new Date().toISOString(),
         });
-      } else if (result.deliveredVia === "preview_mode") {
-        previewed += 1;
-      } else {
-        skippedNonPro += 1;
       }
     }
   }
@@ -214,12 +266,14 @@ async function runReminders(dryRun: boolean, windowParam: ReminderWindow) {
     hourET,
     checked,
     sent,
+    sentPushReminders,
     previewed,
     skippedAlreadySent,
     skippedNonPro,
     matchedIds,
     digests: {
       sent: sentDigests,
+      sentPushDigests,
       previewed: previewedDigests,
       skippedAlreadySent: skippedAlreadySentDigests,
       skippedNonPro: skippedNonProDigests,

@@ -76,6 +76,9 @@ export function getSelectedPaymentCopy(params: {
     rateSubtext: willPayOnline
       ? "Full payment upfront · Card or Apple Pay · $0 parent fee"
       : "Pay coach directly · $0 due online · $0 parent fee",
+    rateSubtextLines: willPayOnline
+      ? ["Full payment upfront", "Card or Apple Pay - $0 parent fee"]
+      : ["Pay coach directly", "$0 due online - $0 parent fee"],
     summaryMethodText: willPayOnline
       ? "Paying online via Stripe: Card or Apple Pay · $0 booking fee for parents"
       : `Accepted by ${firstName}: ${methodsDot} · $0 due online`,

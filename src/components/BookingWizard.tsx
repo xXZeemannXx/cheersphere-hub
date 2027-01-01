@@ -2074,18 +2074,25 @@ export function BookingWizard({
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-200 flex items-center justify-between">
-                <div>
+              <div className="pt-4 border-t border-slate-200 flex items-start justify-between gap-4">
+                <div className="min-w-0">
                   <p className="text-xs text-slate-500">
                     {repeatWeeks > 1
                       ? `Coach Rate (per lesson × ${repeatWeeks})`
                       : "Coach Rate"}
                   </p>
-                  <p className="text-[11px] text-emerald-600 font-semibold">
-                    {selectedPaymentCopy.rateSubtext}
-                  </p>
+                  <div className="mt-0.5 space-y-0.5">
+                    {selectedPaymentCopy.rateSubtextLines.map((line) => (
+                      <p
+                        key={line}
+                        className="text-[11px] leading-snug text-emerald-700 font-semibold"
+                      >
+                        {line}
+                      </p>
+                    ))}
+                  </div>
                 </div>
-                <span className="font-display font-extrabold text-2xl text-slate-900">
+                <span className="font-display font-extrabold text-2xl text-slate-900 shrink-0 tabular-nums">
                   {formatPrice(balanceDueCents)}
                 </span>
               </div>
